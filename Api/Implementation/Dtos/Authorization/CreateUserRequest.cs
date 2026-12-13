@@ -25,8 +25,8 @@ public class CreateUserRequest
     [RegularExpression(@"^\d{4,6}$", ErrorMessage = "PIN must be between 4 and 6 digits.")]
     public string? Pin { get; set; }
 
-    /// <summary>Password for Manager / Owner / Cashier roles. Minimum 6 characters.</summary>
-    [MinLength(6, ErrorMessage = "Password must be at least 6 characters.")]
+    /// <summary>Password for Manager / Owner / Cashier roles. Minimum 8 characters.</summary>
+    [MinLength(8, ErrorMessage = "Password must be at least 8 characters.")]
     public string? Password { get; set; }
 
     /// <summary>Default shifts for the staff member. Required for floor/kitchen roles, optional for Managers.</summary>

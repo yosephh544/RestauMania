@@ -11,15 +11,53 @@ namespace RestaurantManagement.Api.Controllers.Authentication;
 
 [ApiController]
 [Route("api/v1/auth")]
+// Responses carry tokens and profile data: never let a browser or proxy cache them.
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class AuthController : ApiControllerBase
 {
     private readonly IAuthService _authService;
     private readonly IPasswordResetService _passwordResetService;
+    private readonly ILoginEnvelopeService _loginEnvelope;
 
-    public AuthController(IAuthService authService, IPasswordResetService passwordResetService)
+    public AuthController(
+        IAuthService authService,
+        IPasswordResetService passwordResetService,
+        ILoginEnvelopeService loginEnvelope)
     {
         _authService = authService;
         _passwordResetService = passwordResetService;
+        _loginEnvelope = loginEnvelope;
+    }
+
+    /// <summary>
+    /// Returns the server's current public key and a one-time challenge for an encrypted sign-in.
+    /// </summary>
+    [HttpGet("login-key")]
+    [AllowAnonymous]
+    [EnableRateLimiting("login-key")]
+    [ProducesResponseType(typeof(Infrustructure.Common.Responses.ApiResponse<LoginKeyResponse>), 200)]
+    public IActionResult LoginKey()
+    {
+        return OkResponse(_loginEnvelope.IssueChallenge(), "Sign-in key issued.");
+    }
+
+    /// <summary>
+    /// Password or PIN sign-in with the credentials encrypted to the key from GET /auth/login-key
+    /// (ECDH P-256, HKDF-SHA256, AES-256-GCM). Each challenge works once.
+    /// </summary>
+    [HttpPost("secure-login")]
+    [AllowAnonymous]
+    [EnableRateLimiting("auth")]
+    [ProducesResponseType(typeof(Infrustructure.Common.Responses.ApiResponse<AuthResponse>), 200)]
+    public async Task<IActionResult> SecureLogin([FromBody] EncryptedLoginRequest request, CancellationToken ct)
+    {
+        var response = _loginEnvelope.Open(request) switch
+        {
+            LoginRequest password => await _authService.LoginAsync(password, ct),
+            PinLoginRequest pin => await _authService.PinLoginAsync(pin, ct),
+            _ => throw new InvalidOperationException("Unexpected sign-in payload.")
+        };
+        return OkResponse(response, "Login successful.");
     }
 
     /// <summary>
@@ -31,6 +69,7 @@ public class AuthController : ApiControllerBase
     [ProducesResponseType(typeof(Infrustructure.Common.Responses.ApiResponse<AuthResponse>), 200)]
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken ct)
     {
+        _loginEnvelope.EnsurePlaintextLoginAllowed();
         var response = await _authService.LoginAsync(request, ct);
         return OkResponse(response, "Login successful.");
     }
@@ -44,6 +83,7 @@ public class AuthController : ApiControllerBase
     [ProducesResponseType(typeof(Infrustructure.Common.Responses.ApiResponse<AuthResponse>), 200)]
     public async Task<IActionResult> PinLogin([FromBody] PinLoginRequest request, CancellationToken ct)
     {
+        _loginEnvelope.EnsurePlaintextLoginAllowed();
         var response = await _authService.PinLoginAsync(request, ct);
         return OkResponse(response, "PIN login successful.");
     }

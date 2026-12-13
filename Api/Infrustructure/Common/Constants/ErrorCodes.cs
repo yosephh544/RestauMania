@@ -19,6 +19,9 @@ public static class ErrorCodes
     public const string InternalServerError = "INTERNAL_SERVER_ERROR";
     public const string UnexpectedException = "UNEXPECTED_EXCEPTION";
 
+    public const string LoginKeyExpired = "LOGIN_KEY_EXPIRED";
+    public const string EncryptedLoginRequired = "ENCRYPTED_LOGIN_REQUIRED";
+
     public const string InventoryDisabled = "INVENTORY_DISABLED";
     public const string OnlineServicesDisabled = "ONLINE_SERVICES_DISABLED";
 }

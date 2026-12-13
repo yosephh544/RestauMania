@@ -8,6 +8,21 @@ using RestaurantManagement.Infrustructure.Common.Constants;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Machine-local secrets (connection string, bootstrap password) live in
+// appsettings.Local.json, which git ignores. Environment variables and the command line
+// are re-added afterwards so they still win over the file, as they do for appsettings.json.
+builder.Configuration
+    .AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true)
+    .AddEnvironmentVariables()
+    .AddCommandLine(args);
+
+if (!builder.Environment.IsDevelopment()
+    && (builder.Configuration["Jwt:Key"]?.StartsWith("dev_only", StringComparison.OrdinalIgnoreCase) ?? false))
+{
+    throw new InvalidOperationException(
+        "Jwt:Key is the development key from launchSettings.json. Set a private random key for this environment.");
+}
+
 // ── Application Services ──────────────────────────────────────────────────────
 builder.Services.AddDatabase(builder.Configuration);
 builder.Services.AddMemoryCache();
@@ -56,6 +71,19 @@ builder.Services.AddRateLimiter(options =>
             _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 20,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+
+    // Fetching a sign-in key precedes every encrypted sign-in, so it gets its own
+    // allowance instead of halving the "auth" one.
+    options.AddPolicy("login-key", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 30,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0,
                 AutoReplenishment = true

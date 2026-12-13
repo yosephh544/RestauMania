@@ -19,7 +19,7 @@ public class JwtTokenService : IJwtTokenService
         _configuration = configuration;
     }
 
-    public string GenerateAccessToken(User user, Guid? activeBranchId = null)
+    public string GenerateAccessToken(User user, Guid? activeBranchId = null, Guid? sessionId = null)
     {
         var secret = _configuration["Jwt:Key"]?.Trim();
         if (string.IsNullOrWhiteSpace(secret) || secret.Length < 32)
@@ -34,8 +34,11 @@ public class JwtTokenService : IJwtTokenService
             .Distinct()
             .ToList() ?? new List<string>();
 
+        var now = DateTime.UtcNow;
         var claims = new List<Claim>
         {
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")),
+            new(JwtRegisteredClaimNames.Iat, EpochTime.GetIntDate(now).ToString(), ClaimValueTypes.Integer64),
             new(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new(ClaimTypes.Name, user.FullName),
             new(ClaimTypes.Role, roleName),
@@ -43,6 +46,9 @@ public class JwtTokenService : IJwtTokenService
             new("username", user.Username),
             new("role", roleName)
         };
+
+        if (sessionId is { } session && session != Guid.Empty)
+            claims.Add(new Claim(SessionClaimNames.SessionId, session.ToString()));
 
         if (!string.IsNullOrWhiteSpace(user.Phone))
             claims.Add(new Claim(ClaimTypes.MobilePhone, user.Phone));
@@ -56,13 +62,14 @@ public class JwtTokenService : IJwtTokenService
 
         claims.AddRange(permissionNames.Select(permission => new Claim("permission", permission)));
 
-        var expiryMinutes = int.TryParse(_configuration["Jwt:ExpiryMinutes"], out var exp) ? exp : 60;
+        var expiryMinutes = int.TryParse(_configuration["Jwt:ExpiryMinutes"], out var exp) ? exp : 15;
 
         var token = new JwtSecurityToken(
             issuer: _configuration["Jwt:Issuer"] ?? "RestaurantManagementApi",
             audience: _configuration["Jwt:Audience"] ?? "RestaurantManagementClient",
             claims: claims,
-            expires: DateTime.UtcNow.AddMinutes(expiryMinutes),
+            notBefore: now,
+            expires: now.AddMinutes(expiryMinutes),
             signingCredentials: creds
         );
 

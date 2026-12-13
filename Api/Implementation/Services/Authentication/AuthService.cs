@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
@@ -20,6 +21,12 @@ public class AuthService : IAuthService
 {
     private const int MaxFailedAttempts = 5;
     private static readonly TimeSpan LockoutWindow = TimeSpan.FromMinutes(15);
+    /// <summary>
+    /// Two requests (e.g. a duplicated browser tab) can present the same refresh token a moment
+    /// apart. Inside this window the late request is refused without treating it as a stolen
+    /// token, so the user is not signed out everywhere by an honest race.
+    /// </summary>
+    private static readonly TimeSpan RotationGraceWindow = TimeSpan.FromSeconds(30);
     private static readonly string DummyPasswordHash = BCrypt.Net.BCrypt.HashPassword("timing-equalizer-placeholder");
 
     private readonly RestaurantDbContext _dbContext;
@@ -29,6 +36,7 @@ public class AuthService : IAuthService
     private readonly IConfiguration _configuration;
     private readonly IMemoryCache _cache;
     private readonly ILogger<AuthService> _logger;
+    private readonly IHttpContextAccessor _httpContextAccessor;
 
     public AuthService(
         RestaurantDbContext dbContext,
@@ -37,7 +45,8 @@ public class AuthService : IAuthService
         IShiftService shiftService,
         IConfiguration configuration,
         IMemoryCache cache,
-        ILogger<AuthService> logger)
+        ILogger<AuthService> logger,
+        IHttpContextAccessor httpContextAccessor)
     {
         _dbContext = dbContext;
         _jwtTokenService = jwtTokenService;
@@ -46,6 +55,7 @@ public class AuthService : IAuthService
         _configuration = configuration;
         _cache = cache;
         _logger = logger;
+        _httpContextAccessor = httpContextAccessor;
     }
 
     public Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken ct = default) =>
@@ -122,6 +132,13 @@ public class AuthService : IAuthService
 
         // A rotated token being presented again means it leaked. Kill the whole
         // family instead of just rejecting this request.
+        if (existingToken.IsRevoked
+            && existingToken.RevokedReason == RefreshTokenRevokeReasons.Rotated
+            && existingToken.RevokedAt >= DateTime.UtcNow - RotationGraceWindow)
+        {
+            throw new UnauthorizedException(ErrorMessages.TokenExpired);
+        }
+
         if (existingToken.IsRevoked)
         {
             await _dbContext.RevokeActiveRefreshTokensAsync(existingToken.UserId, RefreshTokenRevokeReasons.ReuseDetected, ct);
@@ -166,20 +183,46 @@ public class AuthService : IAuthService
 
     public async Task LogoutAsync(LogoutRequest request, CancellationToken ct = default)
     {
-        var tokenHash = _jwtTokenService.HashToken(request.RefreshToken);
+        var userId = _currentUserService.RequireUserId();
+        var tokens = new List<RefreshToken>();
 
-        var token = await _dbContext.RefreshTokens
-            .FirstOrDefaultAsync(t => t.TokenHash == tokenHash, ct);
-
-        if (token != null)
+        // The refresh token named in the body, but only if it belongs to the caller:
+        // a signed-in user must not be able to end someone else's session.
+        if (!string.IsNullOrWhiteSpace(request.RefreshToken))
         {
-            token.Revoke(RefreshTokenRevokeReasons.LoggedOut);
-            if (!string.IsNullOrEmpty(request.DeviceToken) && token.DeviceToken == request.DeviceToken)
-            {
-                token.DeviceToken = null; // Unregister push token
-            }
-            await _dbContext.SaveChangesAsync(ct);
+            var tokenHash = _jwtTokenService.HashToken(request.RefreshToken);
+            var named = await _dbContext.RefreshTokens
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(t => t.TokenHash == tokenHash && t.UserId == userId, ct);
+            if (named is not null)
+                tokens.Add(named);
         }
+
+        // The session the access token itself belongs to, so logout works even when the
+        // client lost its refresh token, and the access token stops working immediately.
+        var sessionClaim = _httpContextAccessor.HttpContext?.User.FindFirst(SessionClaimNames.SessionId)?.Value;
+        if (Guid.TryParse(sessionClaim, out var sessionId) && tokens.All(t => t.Id != sessionId))
+        {
+            var current = await _dbContext.RefreshTokens
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(t => t.Id == sessionId && t.UserId == userId, ct);
+            if (current is not null)
+                tokens.Add(current);
+        }
+
+        if (tokens.Count == 0)
+            return;
+
+        foreach (var token in tokens)
+        {
+            if (!token.IsRevoked)
+                token.Revoke(RefreshTokenRevokeReasons.LoggedOut);
+
+            if (!string.IsNullOrEmpty(request.DeviceToken) && token.DeviceToken == request.DeviceToken)
+                token.DeviceToken = null; // Unregister push token
+        }
+
+        await _dbContext.SaveChangesAsync(ct);
     }
 
     public async Task<EncryptedStaffProfileDto> GetCurrentUserProfileAsync(CancellationToken ct = default)
@@ -443,16 +486,18 @@ public class AuthService : IAuthService
 
     private async Task<AuthResponse> GenerateAuthResponseAsync(User user, string? deviceToken, Guid activeBranchId, CancellationToken ct)
     {
-        var expiryMinutes = int.TryParse(_configuration["Jwt:ExpiryMinutes"], out var minutes) ? minutes : 60;
+        var expiryMinutes = int.TryParse(_configuration["Jwt:ExpiryMinutes"], out var minutes) ? minutes : 15;
         var refreshExpiryDays = int.TryParse(_configuration["Jwt:RefreshTokenExpiryDays"], out var days) ? days : 7;
 
-        var accessToken = _jwtTokenService.GenerateAccessToken(user, activeBranchId);
+        // The refresh token's id doubles as the session id carried in the access token.
+        var sessionId = Guid.NewGuid();
+        var accessToken = _jwtTokenService.GenerateAccessToken(user, activeBranchId, sessionId);
         var rawRefreshToken = _jwtTokenService.GenerateRefreshToken();
         var hashedRefreshToken = _jwtTokenService.HashToken(rawRefreshToken);
 
         var refreshTokenEntity = new RefreshToken
         {
-            Id = Guid.NewGuid(),
+            Id = sessionId,
             UserId = user.Id,
             ActiveBranchId = activeBranchId == Guid.Empty ? null : activeBranchId,
             TokenHash = hashedRefreshToken,

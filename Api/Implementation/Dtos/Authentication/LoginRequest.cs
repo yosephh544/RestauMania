@@ -9,6 +9,7 @@ public class LoginRequest
     public string Username { get; set; } = default!;
 
     [Required(ErrorMessage = "Password is required.")]
+    [MaxLength(128, ErrorMessage = "Password cannot exceed 128 characters.")]
     public string Password { get; set; } = default!;
 
     /// <summary>Optional device token for push notifications (FCM/APNS).</summary>

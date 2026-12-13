@@ -91,7 +91,29 @@ public static class ServiceCollectionExtensions
                 ValidateAudience = true,
                 ValidAudience = configuration["Jwt:Audience"] ?? "RestaurantManagementClient",
                 ValidateLifetime = true,
+                RequireExpirationTime = true,
+                RequireSignedTokens = true,
+                ValidAlgorithms = new[] { SecurityAlgorithms.HmacSha256 },
                 ClockSkew = TimeSpan.Zero
+            };
+            options.Events = new JwtBearerEvents
+            {
+                // Signature and expiry alone cannot tell that the user logged out or that the
+                // account was locked down: check the server-side session as well.
+                OnTokenValidated = async context =>
+                {
+                    var db = context.HttpContext.RequestServices.GetRequiredService<RestaurantDbContext>();
+                    var issuedAt = context.SecurityToken switch
+                    {
+                        Microsoft.IdentityModel.JsonWebTokens.JsonWebToken jwt => jwt.IssuedAt,
+                        System.IdentityModel.Tokens.Jwt.JwtSecurityToken jwt => jwt.IssuedAt,
+                        _ => DateTime.MinValue
+                    };
+                    var failure = await SessionTokenValidator.ValidateAsync(
+                        db, context.Principal!, issuedAt, context.HttpContext.RequestAborted);
+                    if (failure is not null)
+                        context.Fail(failure);
+                }
             };
         });
 
@@ -181,6 +203,7 @@ public static class ServiceCollectionExtensions
 
         // Domain Services
         services.AddScoped<IAuthService, AuthService>();
+        services.AddSingleton<ILoginEnvelopeService, LoginEnvelopeService>();
         services.AddScoped<IPasswordResetService, PasswordResetService>();
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IRoleService, RoleService>();

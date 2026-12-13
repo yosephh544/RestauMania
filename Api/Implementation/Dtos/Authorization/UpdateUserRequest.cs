@@ -21,7 +21,7 @@ public class UpdateUserRequest
     [RegularExpression(@"^\d{4,6}$", ErrorMessage = "PIN must be between 4 and 6 digits.")]
     public string? Pin { get; set; }
 
-    [MinLength(6, ErrorMessage = "Password must be at least 6 characters.")]
+    [MinLength(8, ErrorMessage = "Password must be at least 8 characters.")]
     public string? Password { get; set; }
 
     /// <summary>Replacement set of default shifts. Omit to leave the current assignments unchanged.</summary>

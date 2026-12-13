@@ -7,6 +7,13 @@ public static class TenantClaimNames
     public const string BranchId = "branchId";
 }
 
+/// <summary>JWT claim names that bind an access token to its server-side sign-in session.</summary>
+public static class SessionClaimNames
+{
+    /// <summary>Id of the refresh token issued together with the access token.</summary>
+    public const string SessionId = "sessionId";
+}
+
 /// <summary>Request headers the platform SuperAdmin uses to select a tenant or branch.</summary>
 public static class TenantHeaders
 {

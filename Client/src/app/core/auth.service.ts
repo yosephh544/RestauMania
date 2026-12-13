@@ -1,5 +1,7 @@
 import { computed, inject, Injectable } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ApiService } from './api.service';
+import { encryptLogin, LoginKey, LoginKind } from './login-crypto';
 import { Role } from './models';
 import { RESPONSE_ENCRYPTION_KEY } from './api.config';
 import { ApiProfile, EncryptedApiProfile, SessionService } from './session.service';
@@ -54,17 +56,19 @@ export class AuthService {
   readonly isAuthed = computed(() => this.session.profile() !== null);
 
   async login(username: string, password: string): Promise<string | null> {
-    return this.signIn('/auth/login', { username: username.trim(), password });
+    return this.signIn('password', { username: username.trim(), password });
   }
 
   async loginPin(username: string, pin: string): Promise<string | null> {
-    return this.signIn('/auth/pin-login', { username: username.trim(), pin: pin.trim() });
+    return this.signIn('pin', { username: username.trim(), pin: pin.trim() });
   }
 
   async logout(): Promise<void> {
     const refreshToken = this.session.refreshToken();
     try {
-      if (refreshToken) await this.api.post('/auth/logout', { refreshToken });
+      // The API also ends the session behind the access token, so call it even when the
+      // refresh token is missing; that makes the access token unusable straight away.
+      if (refreshToken || this.session.accessToken()) await this.api.post('/auth/logout', { refreshToken });
     } catch {
       // Session is cleared locally even if the server call fails.
     } finally {
@@ -168,9 +172,26 @@ export class AuthService {
     return new TextDecoder().decode(decrypted);
   }
 
-  private async signIn(path: string, body: unknown): Promise<string | null> {
+  /**
+   * Credentials are never sent readable: they are encrypted to a one-time server key
+   * (see login-crypto.ts). If the server restarted or the key expired between the two
+   * calls, fetch a fresh key and try once more.
+   */
+  private async secureSignIn(kind: LoginKind, credentials: object): Promise<TokenResponse> {
+    for (let attempt = 0; ; attempt += 1) {
+      const key = await this.api.get<LoginKey>('/auth/login-key');
+      try {
+        return await this.api.post<TokenResponse>('/auth/secure-login', encryptLogin(kind, key, credentials));
+      } catch (error) {
+        const code = error instanceof HttpErrorResponse ? (error.error as { errorCode?: string } | null)?.errorCode : null;
+        if (code !== 'LOGIN_KEY_EXPIRED' || attempt > 0) throw error;
+      }
+    }
+  }
+
+  private async signIn(kind: LoginKind, credentials: object): Promise<string | null> {
     try {
-      const tokens = await this.api.post<TokenResponse>(path, body);
+      const tokens = await this.secureSignIn(kind, credentials);
       const claims = this.readJwtClaims(tokens.accessToken);
       const profile: ApiProfile = {
         id: String(claims['userId'] ?? claims['nameidentifier'] ?? claims['sub'] ?? ''),
