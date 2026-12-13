@@ -63,7 +63,7 @@ public class PlatformRestaurantsController : ApiControllerBase
         [FromBody] UpdateRestaurantModulesRequest request,
         CancellationToken ct)
         => OkResponse(await _platformService.SetRestaurantModulesAsync(restaurantId, request, ct),
-            request.QrMenuAllowed is null
+            request.OnlineServicesAllowed is null
                 ? request.InventoryAllowed
                     ? "Inventory module is now available to this restaurant."
                     : "Inventory module withdrawn from this restaurant."

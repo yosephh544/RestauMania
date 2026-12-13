@@ -202,8 +202,8 @@ public class PlatformService : IPlatformService
     {
         var restaurant = await LoadRestaurantAsync(restaurantId, ct);
         restaurant.InventoryAllowed = request.InventoryAllowed;
-        if (request.QrMenuAllowed is { } qrMenuAllowed)
-            restaurant.QrMenuAllowed = qrMenuAllowed;
+        if (request.OnlineServicesAllowed is { } onlineServicesAllowed)
+            restaurant.OnlineServicesAllowed = onlineServicesAllowed;
         restaurant.UpdatedAt = DateTime.UtcNow;
 
         await _dbContext.SaveChangesAsync(ct);
@@ -607,7 +607,7 @@ public class PlatformService : IPlatformService
         Country = restaurant.Country,
         IsActive = restaurant.IsActive,
         InventoryAllowed = restaurant.InventoryAllowed,
-        QrMenuAllowed = restaurant.QrMenuAllowed,
+        OnlineServicesAllowed = restaurant.OnlineServicesAllowed,
         BranchCount = branchCount,
         StaffCount = staffCount,
         HasOwner = hasOwner,
@@ -639,7 +639,7 @@ public class PlatformService : IPlatformService
         CoverImageUrl = restaurant.CoverImageUrl,
         IsActive = restaurant.IsActive,
         InventoryAllowed = restaurant.InventoryAllowed,
-        QrMenuAllowed = restaurant.QrMenuAllowed,
+        OnlineServicesAllowed = restaurant.OnlineServicesAllowed,
         CreatedAt = restaurant.CreatedAt,
         UpdatedAt = restaurant.UpdatedAt,
         BranchCount = restaurant.Branches.Count,

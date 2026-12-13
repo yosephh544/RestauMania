@@ -7,7 +7,7 @@ namespace RestaurantManagement.Infrustructure.Models.Orders;
 /// An order a customer placed by scanning the restaurant's QR menu. It waits in the
 /// branch's QR order inbox until a staff member accepts it, which turns it into a
 /// regular <see cref="Order"/> owned by that staff member, or rejects it.
-/// Only restaurants whose QR menu module is enabled by the SuperAdmin can receive these.
+/// Only restaurants whose online services are enabled by the SuperAdmin can receive these.
 /// </summary>
 public class CustomerOrder : BranchScopedEntity
 {

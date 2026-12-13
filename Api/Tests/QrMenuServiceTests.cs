@@ -46,12 +46,12 @@ public sealed class QrMenuServiceTests
         public Guid WaiterId { get; } = Guid.NewGuid();
         public QrMenuService Service { get; }
 
-        public Fixture(bool qrMenuAllowed = true, bool restaurantActive = true)
+        public Fixture(bool onlineServicesAllowed = true, bool restaurantActive = true)
         {
             Db.Restaurants.Add(new Restaurant
             {
                 Id = RestaurantId, Name = "Majete Corner", Slug = "majete",
-                IsActive = restaurantActive, QrMenuAllowed = qrMenuAllowed
+                IsActive = restaurantActive, OnlineServicesAllowed = onlineServicesAllowed
             });
             Db.Branches.Add(new Branch
             {
@@ -96,23 +96,35 @@ public sealed class QrMenuServiceTests
     }
 
     [Fact]
-    public async Task PublicMenu_IsServed_WhenModuleEnabled()
+    public async Task PublicMenu_IsServed_WithOrderingFlag_WhenOrderingEnabled()
     {
         await using var fx = new Fixture();
 
         var menu = await fx.Service.GetMenuAsync("majete");
 
         Assert.Equal("Majete Corner", menu.RestaurantName);
+        Assert.True(menu.OnlineServicesEnabled);
         Assert.Single(menu.Branches);
         Assert.Equal(2, Assert.Single(menu.Categories).Items.Count);
     }
 
-    [Theory]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    public async Task PublicMenu_IsNotFound_WhenModuleDisabledOrRestaurantSuspended(bool allowed, bool active)
+    [Fact]
+    public async Task PublicMenu_IsAlwaysServed_ButOrderingIsRefused_WhenOrderingDisabled()
     {
-        await using var fx = new Fixture(qrMenuAllowed: allowed, restaurantActive: active);
+        await using var fx = new Fixture(onlineServicesAllowed: false);
+
+        var menu = await fx.Service.GetMenuAsync("majete");
+
+        Assert.False(menu.OnlineServicesEnabled);
+        Assert.Equal(2, Assert.Single(menu.Categories).Items.Count);
+        await Assert.ThrowsAsync<ConflictException>(() => fx.Service.PlaceOrderAsync("majete", fx.DineIn()));
+        Assert.Empty(await fx.Db.CustomerOrders.ToListAsync());
+    }
+
+    [Fact]
+    public async Task PublicMenu_IsNotFound_WhenRestaurantSuspended()
+    {
+        await using var fx = new Fixture(restaurantActive: false);
 
         await Assert.ThrowsAsync<NotFoundException>(() => fx.Service.GetMenuAsync("majete"));
         await Assert.ThrowsAsync<NotFoundException>(() => fx.Service.PlaceOrderAsync("majete", fx.DineIn()));

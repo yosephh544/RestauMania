@@ -55,6 +55,7 @@ public class RestaurantDbContext : DbContext
     public DbSet<OrderCancellation> OrderCancellations { get; set; }
     public DbSet<CustomerOrder> CustomerOrders { get; set; }
     public DbSet<CustomerOrderItem> CustomerOrderItems { get; set; }
+    public DbSet<TableBooking> TableBookings { get; set; }
 
     // ── Financial & Gateway ───────────────────────────────────────────────────
     public DbSet<Payment> Payments { get; set; }
@@ -112,6 +113,7 @@ public class RestaurantDbContext : DbContext
         modelBuilder.Entity<OrderCancellation>().ToTable("order_cancellations");
         modelBuilder.Entity<CustomerOrder>().ToTable("customer_orders");
         modelBuilder.Entity<CustomerOrderItem>().ToTable("customer_order_items");
+        modelBuilder.Entity<TableBooking>().ToTable("table_bookings");
         modelBuilder.Entity<Payment>().ToTable("payments");
         modelBuilder.Entity<WaiterTip>().ToTable("waiter_tips");
         modelBuilder.Entity<Role>().ToTable("roles");
@@ -157,7 +159,7 @@ public class RestaurantDbContext : DbContext
             entity.Property(r => r.CoverImageUrl).HasMaxLength(400);
             entity.Property(r => r.IsActive).HasDefaultValue(true);
             entity.Property(r => r.InventoryAllowed).HasDefaultValue(true);
-            entity.Property(r => r.QrMenuAllowed).HasDefaultValue(false);
+            entity.Property(r => r.OnlineServicesAllowed).HasDefaultValue(false);
             entity.Property(r => r.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
             entity.HasMany(r => r.Branches).WithOne(b => b.Restaurant!)
                 .HasForeignKey(b => b.RestaurantId).OnDelete(DeleteBehavior.Restrict);
@@ -749,6 +751,23 @@ public class RestaurantDbContext : DbContext
             entity.Property(i => i.MenuItemName).IsRequired().HasMaxLength(150);
             entity.Property(i => i.UnitPrice).HasPrecision(10, 2);
             entity.Property(i => i.Notes).HasMaxLength(500);
+        });
+
+        modelBuilder.Entity<TableBooking>(entity =>
+        {
+            entity.HasKey(b => b.Id);
+            entity.Property(b => b.Id).HasDefaultValueSql("NEWSEQUENTIALID()");
+            entity.Property(b => b.Code).IsRequired().HasMaxLength(20);
+            entity.Property(b => b.CustomerName).IsRequired().HasMaxLength(80);
+            entity.Property(b => b.CustomerPhone).IsRequired().HasMaxLength(30);
+            entity.Property(b => b.Notes).HasMaxLength(500);
+            // Concurrency token so two staff members cannot handle the same request at once.
+            entity.Property(b => b.Status).IsRequired().HasConversion<string>().HasMaxLength(20).IsConcurrencyToken();
+            entity.Property(b => b.TableNumber).HasMaxLength(20);
+            entity.Property(b => b.StaffNote).HasMaxLength(250);
+            entity.Property(b => b.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(b => new { b.BranchId, b.ReservedFor });
+            entity.HasIndex(b => new { b.BranchId, b.Status });
         });
 
         modelBuilder.Entity<OrderItem>(entity =>

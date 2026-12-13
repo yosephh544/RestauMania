@@ -67,10 +67,10 @@ public sealed class PlatformModuleTests
 
         var service = new PlatformService(db);
         var detail = await service.SetRestaurantModulesAsync(restaurantId,
-            new UpdateRestaurantModulesRequest { InventoryAllowed = true, QrMenuAllowed = true });
+            new UpdateRestaurantModulesRequest { InventoryAllowed = true, OnlineServicesAllowed = true });
 
-        Assert.True(detail.QrMenuAllowed);
-        Assert.True((await db.Restaurants.AsNoTracking().SingleAsync()).QrMenuAllowed);
+        Assert.True(detail.OnlineServicesAllowed);
+        Assert.True((await db.Restaurants.AsNoTracking().SingleAsync()).OnlineServicesAllowed);
     }
 
     [Fact]
@@ -81,17 +81,17 @@ public sealed class PlatformModuleTests
         await using var db = Database("PlatformModules_" + Guid.NewGuid().ToString("N"));
         db.Restaurants.Add(new Restaurant { Id = restaurantId, Name = "Test", Slug = "test", IsActive = true });
         await db.SaveChangesAsync();
-        Assert.False((await db.Restaurants.AsNoTracking().SingleAsync()).QrMenuAllowed);
+        Assert.False((await db.Restaurants.AsNoTracking().SingleAsync()).OnlineServicesAllowed);
 
         var service = new PlatformService(db);
         await service.SetRestaurantModulesAsync(restaurantId,
-            new UpdateRestaurantModulesRequest { InventoryAllowed = true, QrMenuAllowed = true });
+            new UpdateRestaurantModulesRequest { InventoryAllowed = true, OnlineServicesAllowed = true });
 
         // A caller that only knows about inventory must not switch the QR menu off.
         var detail = await service.SetRestaurantModulesAsync(restaurantId,
             new UpdateRestaurantModulesRequest { InventoryAllowed = false });
 
-        Assert.True(detail.QrMenuAllowed);
+        Assert.True(detail.OnlineServicesAllowed);
         Assert.False(detail.InventoryAllowed);
     }
 }

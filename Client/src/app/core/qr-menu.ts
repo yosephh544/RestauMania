@@ -1,9 +1,9 @@
 import QRCode from 'qrcode';
 
 /**
- * Customer QR menu helpers. The menu link and QR code only exist for restaurants
- * whose QR menu module is enabled by the SuperAdmin (Restaurant.QrMenuAllowed);
- * callers must check that flag before rendering either of them.
+ * Customer QR menu helpers. Every active restaurant has a public menu link and QR
+ * code. Online ordering and table booking from it are a SuperAdmin-controlled
+ * module (Restaurant.OnlineServicesAllowed); check that flag before offering them.
  */
 
 export interface QrMenuLinkOptions {
@@ -63,12 +63,17 @@ export interface QrMenuItem {
   unitPrice: number;
   isAvailable: boolean;
   imageUrl?: string | null;
+  /** 0 not applicable (drinks), 1 fasting, 2 non-fasting. */
+  fastingType?: number;
+  isFeatured?: boolean;
 }
 
 export interface QrMenuCategory {
   id: string;
   name: string;
   description?: string | null;
+  /** 1 food, 2 beverage, 3 extra. */
+  type?: number;
   items: QrMenuItem[];
 }
 
@@ -86,6 +91,31 @@ export interface QrMenu {
   description?: string | null;
   logoUrl?: string | null;
   coverImageUrl?: string | null;
+  /** Online ordering and booking are available; otherwise the menu is view-only. */
+  onlineServicesEnabled: boolean;
   branches: QrMenuBranch[];
   categories: QrMenuCategory[];
+}
+
+export type TableBookingStatus = 'PENDING' | 'CONFIRMED' | 'DECLINED' | 'CANCELLED';
+
+/** What the customer sees about their own booking request. */
+export interface PublicTableBooking {
+  id: string;
+  code: string;
+  status: TableBookingStatus;
+  partySize: number;
+  reservedFor: string;
+  tableNumber?: string | null;
+  staffNote?: string | null;
+}
+
+/** Staff view of a booking request. */
+export interface TableBooking extends PublicTableBooking {
+  customerName: string;
+  customerPhone: string;
+  notes?: string | null;
+  branchId: string;
+  createdAt: string;
+  handledAt?: string | null;
 }

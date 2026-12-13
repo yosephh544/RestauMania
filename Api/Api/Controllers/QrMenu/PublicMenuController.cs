@@ -9,8 +9,8 @@ namespace RestaurantManagement.Api.Controllers.QrMenu;
 
 /// <summary>
 /// Customer QR menu: the page behind each restaurant's public menu link and QR code.
-/// Anonymous, but every call answers 404 unless the SuperAdmin enabled the QR menu
-/// module for the restaurant.
+/// Anonymous. The menu is served for every active restaurant; ordering answers 409
+/// unless the SuperAdmin enabled online services (ordering and booking) for the restaurant.
 /// </summary>
 [ApiController]
 [AllowAnonymous]
@@ -18,10 +18,12 @@ namespace RestaurantManagement.Api.Controllers.QrMenu;
 public class PublicMenuController : ApiControllerBase
 {
     private readonly IQrMenuService _qrMenuService;
+    private readonly ITableBookingService _bookings;
 
-    public PublicMenuController(IQrMenuService qrMenuService)
+    public PublicMenuController(IQrMenuService qrMenuService, ITableBookingService bookings)
     {
         _qrMenuService = qrMenuService;
+        _bookings = bookings;
     }
 
     /// <summary>Restaurant branding, branches and the categorized menu for customers.</summary>
@@ -48,4 +50,22 @@ public class PublicMenuController : ApiControllerBase
     [ProducesResponseType(typeof(Infrustructure.Common.Responses.ApiResponse<CustomerOrderResponse>), 200)]
     public async Task<IActionResult> GetOrder([FromRoute] string slug, [FromRoute] Guid customerOrderId, CancellationToken ct)
         => OkResponse(await _qrMenuService.GetCustomerOrderAsync(slug, customerOrderId, ct));
+
+    /// <summary>Requests a table booking; staff confirm or decline it.</summary>
+    [HttpPost("bookings")]
+    [EnableRateLimiting("public-orders")]
+    [ProducesResponseType(typeof(Infrustructure.Common.Responses.ApiResponse<PublicTableBookingResponse>), 201)]
+    public async Task<IActionResult> RequestBooking(
+        [FromRoute] string slug,
+        [FromBody] RequestTableBookingRequest request,
+        CancellationToken ct)
+        => CreatedResponse(await _bookings.RequestAsync(slug, request, ct),
+            "Your booking request was sent. The restaurant will confirm it shortly.");
+
+    /// <summary>Lets the customer follow their booking request.</summary>
+    [HttpGet("bookings/{bookingId:guid}")]
+    [EnableRateLimiting("public-menu")]
+    [ProducesResponseType(typeof(Infrustructure.Common.Responses.ApiResponse<PublicTableBookingResponse>), 200)]
+    public async Task<IActionResult> GetBooking([FromRoute] string slug, [FromRoute] Guid bookingId, CancellationToken ct)
+        => OkResponse(await _bookings.GetPublicAsync(slug, bookingId, ct));
 }

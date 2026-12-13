@@ -15,7 +15,7 @@ const POLL_MS = 15_000;
 /**
  * Staff inbox for orders customers sent from the QR menu. Accepting one turns it
  * into a regular order owned by the accepting staff member. Only reachable from
- * the navigation while the SuperAdmin keeps the QR menu enabled; the API refuses
+ * the navigation while the SuperAdmin keeps online services enabled; the API refuses
  * every call otherwise.
  */
 @Component({
@@ -41,8 +41,8 @@ const POLL_MS = 15_000;
         <div class="card card-pad">
           <div class="empty">
             <app-icon name="qr" />
-            <strong>{{ 'QR menu is not enabled' | t }}</strong>
-            <p>{{ 'The platform administrator has not enabled the customer QR menu for this restaurant.' | t }}</p>
+            <strong>{{ 'Online ordering is not enabled' | t }}</strong>
+            <p>{{ 'The platform administrator has not enabled online ordering and booking for this restaurant.' | t }}</p>
           </div>
         </div>
       } @else if (!orders().length) {
@@ -121,7 +121,7 @@ export class QrOrdersPage implements OnInit, OnDestroy {
 
   protected readonly money = money;
   protected readonly minutesSince = minutesSince;
-  protected readonly enabled = computed(() => this.store.settings().qrMenuAllowed);
+  protected readonly enabled = computed(() => this.store.settings().onlineServicesAllowed);
   protected readonly orders = signal<CustomerOrder[]>([]);
   protected readonly loading = signal(false);
   protected readonly busy = signal<string | null>(null);

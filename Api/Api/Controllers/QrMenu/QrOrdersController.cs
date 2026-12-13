@@ -16,7 +16,7 @@ namespace RestaurantManagement.Api.Controllers.QrMenu;
 /// </summary>
 [ApiController]
 [Authorize]
-[RequireQrMenuEnabled]
+[RequireOnlineServicesEnabled]
 [Route("api/v1/qr-orders")]
 public class QrOrdersController : ApiControllerBase
 {

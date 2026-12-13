@@ -5,8 +5,9 @@ namespace RestaurantManagement.Implementation.Interfaces.QrMenu;
 
 /// <summary>
 /// Customer QR menu: the public menu and ordering behind a restaurant's menu link,
-/// and the staff inbox that turns customer orders into regular orders. Every public
-/// call is refused unless the SuperAdmin enabled the module for the restaurant.
+/// and the staff inbox that turns customer orders into regular orders. The menu is
+/// public for every active restaurant; ordering is refused unless the SuperAdmin
+/// enabled online ordering for the restaurant.
 /// </summary>
 public interface IQrMenuService
 {

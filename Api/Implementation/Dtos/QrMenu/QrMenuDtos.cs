@@ -11,6 +11,10 @@ public class QrMenuResponse
     public string? Description { get; init; }
     public string? LogoUrl { get; init; }
     public string? CoverImageUrl { get; init; }
+
+    /// <summary>True when the SuperAdmin enabled online services (ordering and booking); otherwise the menu is view-only.</summary>
+    public bool OnlineServicesEnabled { get; init; }
+
     public List<QrMenuBranchResponse> Branches { get; init; } = new();
     public List<PublicMenuCategoryResponse> Categories { get; init; } = new();
 }
@@ -96,6 +100,77 @@ public class CustomerOrderItemResponse
 }
 
 public class RejectCustomerOrderRequest
+{
+    [MaxLength(250, ErrorMessage = "Reason cannot exceed 250 characters.")]
+    public string? Reason { get; set; }
+}
+
+/// <summary>Table booking a customer requests from the public menu.</summary>
+public class RequestTableBookingRequest
+{
+    /// <summary>Branch to book at. Optional when the restaurant has a single active branch.</summary>
+    public Guid? BranchId { get; set; }
+
+    [MaxLength(20)]
+    public string? BranchCode { get; set; }
+
+    [Required(ErrorMessage = "Enter your name.")]
+    [MaxLength(80, ErrorMessage = "Name cannot exceed 80 characters.")]
+    public string CustomerName { get; set; } = default!;
+
+    [Required(ErrorMessage = "Enter a phone number so the restaurant can reach you.")]
+    [MaxLength(30, ErrorMessage = "Phone cannot exceed 30 characters.")]
+    public string CustomerPhone { get; set; } = default!;
+
+    [Range(1, 50, ErrorMessage = "Party size must be between 1 and 50.")]
+    public int PartySize { get; set; }
+
+    /// <summary>Requested arrival time. Send it with a UTC offset (ISO 8601).</summary>
+    public DateTimeOffset ReservedFor { get; set; }
+
+    [MaxLength(500, ErrorMessage = "Notes cannot exceed 500 characters.")]
+    public string? Notes { get; set; }
+}
+
+public class TableBookingResponse
+{
+    public Guid Id { get; init; }
+    public string Code { get; init; } = default!;
+    public string Status { get; init; } = default!;
+    public string CustomerName { get; init; } = default!;
+    public string CustomerPhone { get; init; } = default!;
+    public int PartySize { get; init; }
+    public DateTime ReservedFor { get; init; }
+    public string? Notes { get; init; }
+    public string? TableNumber { get; init; }
+    public string? StaffNote { get; init; }
+    public Guid BranchId { get; init; }
+    public DateTime CreatedAt { get; init; }
+    public DateTime? HandledAt { get; init; }
+}
+
+/// <summary>Customer-safe view of a booking: no phone number.</summary>
+public class PublicTableBookingResponse
+{
+    public Guid Id { get; init; }
+    public string Code { get; init; } = default!;
+    public string Status { get; init; } = default!;
+    public int PartySize { get; init; }
+    public DateTime ReservedFor { get; init; }
+    public string? TableNumber { get; init; }
+    public string? StaffNote { get; init; }
+}
+
+public class ConfirmTableBookingRequest
+{
+    [MaxLength(20, ErrorMessage = "Table number cannot exceed 20 characters.")]
+    public string? TableNumber { get; set; }
+
+    [MaxLength(250, ErrorMessage = "Note cannot exceed 250 characters.")]
+    public string? Note { get; set; }
+}
+
+public class DeclineTableBookingRequest
 {
     [MaxLength(250, ErrorMessage = "Reason cannot exceed 250 characters.")]
     public string? Reason { get; set; }

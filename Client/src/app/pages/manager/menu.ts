@@ -69,9 +69,13 @@ interface MenuDraft {
         </div>
       </div>
 
-      @if (store.settings().qrMenuAllowed && store.settings().slug) {
+      @if (store.settings().slug) {
         <div style="margin-bottom: 18px">
-          <app-qr-menu-card [slug]="store.settings().slug" [restaurantName]="store.settings().restaurant" />
+          <app-qr-menu-card
+            [slug]="store.settings().slug"
+            [restaurantName]="store.settings().restaurant"
+            [onlineServices]="store.settings().onlineServicesAllowed"
+          />
         </div>
       }
 

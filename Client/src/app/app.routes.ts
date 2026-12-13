@@ -214,6 +214,13 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/qr-orders/inbox').then((m) => m.QrOrdersPage),
       },
       {
+        path: 'bookings',
+        canActivate: [roleGuard],
+        data: { roles: [Role.Cashier, Role.Manager, Role.Owner] },
+        title: 'Bookings · Majete Corner',
+        loadComponent: () => import('./pages/bookings/bookings').then((m) => m.BookingsPage),
+      },
+      {
         path: 'inventory',
         canActivate: [roleGuard],
         data: { roles: [Role.Manager, Role.Owner] },

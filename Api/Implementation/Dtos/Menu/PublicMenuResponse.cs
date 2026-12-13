@@ -1,3 +1,5 @@
+using RestaurantManagement.Infrustructure.Enums.Menu;
+
 namespace RestaurantManagement.Implementation.Dtos.Menu;
 
 /// <summary>
@@ -9,6 +11,10 @@ public class PublicMenuCategoryResponse
     public string Name { get; init; } = default!;
     public string? Description { get; init; }
     public int DisplayOrder { get; init; }
+
+    /// <summary>Food, Beverage or Extra, so customers can filter the menu.</summary>
+    public MenuCategoryType Type { get; init; } = MenuCategoryType.Food;
+
     public List<PublicMenuItemResponse> Items { get; init; } = new();
 }
 
@@ -24,6 +30,11 @@ public class PublicMenuItemResponse
     public decimal UnitPrice { get; init; }
     public bool IsAvailable { get; init; }
     public string? ImageUrl { get; init; }
+
+    /// <summary>Fasting suitability, so customers observing a fast can filter the menu.</summary>
+    public MenuItemFastingType FastingType { get; init; }
+
+    public bool IsFeatured { get; init; }
 }
 
 public class PublicMenuResponse

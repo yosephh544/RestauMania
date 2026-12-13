@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using RestaurantManagement.Implementation.Dtos.Menu;
 using RestaurantManagement.Implementation.Dtos.Orders;
@@ -17,7 +16,6 @@ namespace RestaurantManagement.Implementation.Services.QrMenu;
 
 public class QrMenuService : IQrMenuService
 {
-    private const string CodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private const int InboxHistoryLimit = 50;
 
     private readonly RestaurantDbContext _dbContext;
@@ -38,7 +36,8 @@ public class QrMenuService : IQrMenuService
 
     public async Task<QrMenuResponse> GetMenuAsync(string slug, CancellationToken ct = default)
     {
-        var restaurant = await LoadEnabledRestaurantAsync(slug, ct);
+        // The menu itself is public for every active restaurant; only ordering is gated.
+        var restaurant = await PublicRestaurantLookup.LoadActiveAsync(_dbContext, slug, ct);
 
         var branches = await _dbContext.Branches
             .IgnoreQueryFilters()
@@ -71,6 +70,7 @@ public class QrMenuService : IQrMenuService
                 Name = c.Name,
                 Description = c.Description,
                 DisplayOrder = c.DisplayOrder,
+                Type = c.Type,
                 Items = c.MenuItems
                     .Where(i => i.RestaurantId == restaurant.Id)
                     .OrderBy(i => i.DisplayOrder)
@@ -83,7 +83,9 @@ public class QrMenuService : IQrMenuService
                         Description = i.Description,
                         UnitPrice = i.UnitPrice,
                         IsAvailable = i.IsAvailable,
-                        ImageUrl = i.ImageUrl
+                        ImageUrl = i.ImageUrl,
+                        FastingType = i.FastingType,
+                        IsFeatured = i.IsFeatured
                     })
                     .ToList()
             })
@@ -96,6 +98,7 @@ public class QrMenuService : IQrMenuService
             Description = restaurant.Description,
             LogoUrl = restaurant.LogoUrl,
             CoverImageUrl = restaurant.CoverImageUrl,
+            OnlineServicesEnabled = restaurant.OnlineServicesAllowed,
             Branches = branches.Select(b => new QrMenuBranchResponse
             {
                 Id = b.Id,
@@ -113,12 +116,12 @@ public class QrMenuService : IQrMenuService
         PlaceCustomerOrderRequest request,
         CancellationToken ct = default)
     {
-        var restaurant = await LoadEnabledRestaurantAsync(slug, ct);
+        var restaurant = await PublicRestaurantLookup.LoadWithOnlineServicesAsync(_dbContext, slug, ct);
 
         if (request.Items is null || request.Items.Count == 0)
             throw new ValidationException("Items", "Order must contain at least one item.");
 
-        var branchId = await ResolveBranchAsync(restaurant.Id, request.BranchId, request.BranchCode, ct);
+        var branchId = await PublicRestaurantLookup.ResolveBranchAsync(_dbContext, restaurant.Id, request.BranchId, request.BranchCode, ct);
 
         var orderType = WireFormat.TryParseOrderType(request.OrderType ?? "DINE_IN", out var parsed)
             ? parsed
@@ -142,7 +145,7 @@ public class QrMenuService : IQrMenuService
         {
             Id = Guid.NewGuid(),
             BranchId = branchId,
-            Code = NewCode(),
+            Code = PublicRestaurantLookup.NewCode("QR"),
             OrderType = orderType,
             TableNumber = orderType == OrderType.DineIn ? tableNumber : null,
             CustomerName = Clean(request.CustomerName),
@@ -191,17 +194,16 @@ public class QrMenuService : IQrMenuService
         Guid customerOrderId,
         CancellationToken ct = default)
     {
-        var restaurant = await LoadEnabledRestaurantAsync(slug, ct);
+        var restaurant = await PublicRestaurantLookup.LoadWithOnlineServicesAsync(_dbContext, slug, ct);
 
         var order = await _dbContext.CustomerOrders
             .IgnoreQueryFilters()
             .AsNoTracking()
             .Include(o => o.Items)
-            .Where(o => o.Id == customerOrderId &&
-                _dbContext.Branches.IgnoreQueryFilters()
-                    .Any(b => b.Id == o.BranchId && b.RestaurantId == restaurant.Id))
-            .FirstOrDefaultAsync(ct)
-            ?? throw new NotFoundException("CustomerOrder", customerOrderId);
+            .FirstOrDefaultAsync(o => o.Id == customerOrderId, ct);
+
+        if (order is null || !await PublicRestaurantLookup.BranchBelongsAsync(_dbContext, order.BranchId, restaurant.Id, ct))
+            throw new NotFoundException("CustomerOrder", customerOrderId);
 
         return Map(order);
     }
@@ -300,57 +302,6 @@ public class QrMenuService : IQrMenuService
 
     /* -------------------------------- helpers -------------------------------- */
 
-    /// <summary>
-    /// Finds an active restaurant by slug whose QR menu module is enabled. Anything
-    /// else is reported as not found so disabled restaurants expose nothing.
-    /// </summary>
-    private async Task<Restaurant> LoadEnabledRestaurantAsync(string slug, CancellationToken ct)
-    {
-        var normalized = (slug ?? string.Empty).Trim().ToLowerInvariant();
-        var restaurant = normalized.Length == 0
-            ? null
-            : await _dbContext.Restaurants
-                .IgnoreQueryFilters()
-                .AsNoTracking()
-                .FirstOrDefaultAsync(r => r.Slug == normalized, ct);
-
-        if (restaurant is null || !restaurant.IsActive || !restaurant.QrMenuAllowed)
-            throw new NotFoundException("This menu is not available.");
-
-        return restaurant;
-    }
-
-    private async Task<Guid> ResolveBranchAsync(Guid restaurantId, Guid? branchId, string? branchCode, CancellationToken ct)
-    {
-        var branches = await _dbContext.Branches
-            .IgnoreQueryFilters()
-            .AsNoTracking()
-            .Where(b => b.RestaurantId == restaurantId && b.IsActive)
-            .Select(b => new { b.Id, b.Code })
-            .ToListAsync(ct);
-
-        if (branchId is { } id)
-        {
-            return branches.Any(b => b.Id == id)
-                ? id
-                : throw new ValidationException("BranchId", "Choose a valid branch.");
-        }
-
-        var code = Clean(branchCode);
-        if (code is not null)
-        {
-            var match = branches.FirstOrDefault(b => string.Equals(b.Code, code, StringComparison.OrdinalIgnoreCase));
-            return match?.Id ?? throw new ValidationException("BranchCode", "Choose a valid branch.");
-        }
-
-        return branches.Count switch
-        {
-            1 => branches[0].Id,
-            0 => throw new NotFoundException("This menu is not available."),
-            _ => throw new ValidationException("BranchId", "Choose the branch you are ordering from.")
-        };
-    }
-
     private async Task<CustomerOrder> LoadPendingAsync(Guid customerOrderId, CancellationToken ct)
     {
         var customerOrder = await _dbContext.CustomerOrders
@@ -384,14 +335,6 @@ public class QrMenuService : IQrMenuService
         if (order.Notes is not null) parts.Add(order.Notes);
         var notes = string.Join(" · ", parts);
         return notes.Length <= 500 ? notes : notes[..500];
-    }
-
-    private static string NewCode()
-    {
-        Span<char> chars = stackalloc char[5];
-        for (var i = 0; i < chars.Length; i++)
-            chars[i] = CodeAlphabet[RandomNumberGenerator.GetInt32(CodeAlphabet.Length)];
-        return $"QR-{new string(chars)}";
     }
 
     private static string? Clean(string? value) =>

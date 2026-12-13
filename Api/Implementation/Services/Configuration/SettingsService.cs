@@ -215,7 +215,7 @@ public class SettingsService : ISettingsService
         AccountName = settings.AccountHolderName,
         PaymentQr = settings.PaymentQrUrl,
         InventoryAllowed = branding.Restaurant?.InventoryAllowed ?? true,
-        QrMenuAllowed = branding.Restaurant?.QrMenuAllowed ?? false,
+        OnlineServicesAllowed = branding.Restaurant?.OnlineServicesAllowed ?? false,
         InventoryBlockNegativeStock = settings.InventoryBlockNegativeStock,
         InventoryAdjustmentApprovalThreshold = settings.InventoryAdjustmentApprovalThreshold
     };

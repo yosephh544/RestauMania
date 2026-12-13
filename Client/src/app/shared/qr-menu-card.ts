@@ -12,7 +12,8 @@ export interface QrMenuCardBranch {
 
 /**
  * Shows a restaurant's public menu link and its QR code, with an optional table
- * number for table tents. Render it only when the QR menu module is enabled.
+ * number for table tents. The menu is public for every restaurant; the text says
+ * whether customers can also order and book from it.
  */
 @Component({
   selector: 'app-qr-menu-card',
@@ -22,7 +23,13 @@ export interface QrMenuCardBranch {
       <div class="card-head">
         <div>
           <div class="card-title">{{ 'Customer QR menu' | t }}</div>
-          <div class="card-sub">{{ 'Customers scan this code to see the menu and send their order to your staff.' | t }}</div>
+          <div class="card-sub">
+            @if (onlineServices()) {
+              {{ 'Customers scan this code to see the menu, order and book a table.' | t }}
+            } @else {
+              {{ 'Customers scan this code to see the menu. Online ordering and booking are off.' | t }}
+            }
+          </div>
         </div>
       </div>
       <div class="card-pad qr-body">
@@ -107,6 +114,7 @@ export class QrMenuCard {
   readonly slug = input.required<string>();
   readonly restaurantName = input<string>('');
   readonly branches = input<QrMenuCardBranch[]>([]);
+  readonly onlineServices = input<boolean>(false);
 
   protected readonly branch = signal('');
   protected readonly table = signal('');

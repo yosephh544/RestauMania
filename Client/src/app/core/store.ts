@@ -410,7 +410,7 @@ interface SettingsDto {
   accountName?: string | null;
   paymentQr?: string | null;
   inventoryAllowed: boolean;
-  qrMenuAllowed?: boolean;
+  onlineServicesAllowed?: boolean;
   inventoryBlockNegativeStock: boolean;
   inventoryAdjustmentApprovalThreshold: number;
 }
@@ -548,7 +548,7 @@ export class Store {
         accountName: dto.accountName ?? '',
         paymentQr: dto.paymentQr ?? '',
         inventoryAllowed: dto.inventoryAllowed,
-        qrMenuAllowed: dto.qrMenuAllowed ?? false,
+        onlineServicesAllowed: dto.onlineServicesAllowed ?? false,
         inventoryBlockNegativeStock: dto.inventoryBlockNegativeStock,
         inventoryAdjustmentApprovalThreshold: dto.inventoryAdjustmentApprovalThreshold,
       });
@@ -1536,7 +1536,7 @@ export class Store {
         accountName: saved.accountName ?? '',
         paymentQr: saved.paymentQr ?? '',
         inventoryAllowed: saved.inventoryAllowed,
-        qrMenuAllowed: saved.qrMenuAllowed ?? false,
+        onlineServicesAllowed: saved.onlineServicesAllowed ?? false,
         inventoryBlockNegativeStock: saved.inventoryBlockNegativeStock,
         inventoryAdjustmentApprovalThreshold: saved.inventoryAdjustmentApprovalThreshold,
       });
@@ -1552,7 +1552,7 @@ export class Store {
       this.settings.update((current) => ({
         ...current,
         inventoryAllowed: saved.inventoryAllowed,
-        qrMenuAllowed: saved.qrMenuAllowed ?? false,
+        onlineServicesAllowed: saved.onlineServicesAllowed ?? false,
         inventoryBlockNegativeStock: saved.inventoryBlockNegativeStock,
         inventoryAdjustmentApprovalThreshold: saved.inventoryAdjustmentApprovalThreshold,
       }));

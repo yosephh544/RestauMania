@@ -187,6 +187,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IMenuService, MenuService>();
         services.AddScoped<IOrderService, OrderService>();
         services.AddScoped<IQrMenuService, QrMenuService>();
+        services.AddScoped<ITableBookingService, TableBookingService>();
         services.AddScoped<IStationService, StationService>();
         services.AddScoped<IPaymentService, PaymentService>();
         services.AddScoped<IBankReachabilityService, BankReachabilityService>();

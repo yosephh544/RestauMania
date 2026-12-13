@@ -487,7 +487,7 @@ export interface Settings {
   paymentQr: string;
   inventoryAllowed: boolean;
   /** SuperAdmin switch for the customer QR menu (public menu link, QR code and ordering). */
-  qrMenuAllowed: boolean;
+  onlineServicesAllowed: boolean;
   inventoryBlockNegativeStock: boolean;
   inventoryAdjustmentApprovalThreshold: number;
 }
@@ -544,7 +544,7 @@ export const DEFAULT_SETTINGS: Settings = {
   accountName: '',
   paymentQr: '',
   inventoryAllowed: true,
-  qrMenuAllowed: false,
+  onlineServicesAllowed: false,
   inventoryBlockNegativeStock: false,
   inventoryAdjustmentApprovalThreshold: 0,
 };

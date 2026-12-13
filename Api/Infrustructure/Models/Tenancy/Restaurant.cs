@@ -28,12 +28,12 @@ public class Restaurant
     public bool InventoryAllowed { get; set; } = true;
 
     /// <summary>
-    /// Platform switch for the customer QR menu. While true the restaurant gets a
-    /// public menu link (and QR code) where customers can browse and place orders;
-    /// while false the link, QR code and customer ordering are unavailable. Off by
-    /// default because only some restaurants use it.
+    /// Platform switch for online customer services: ordering and table booking.
+    /// Every active restaurant always has a public menu link and QR code; while this
+    /// is true customers can also order and book from it. Off by default because
+    /// only some restaurants use it.
     /// </summary>
-    public bool QrMenuAllowed { get; set; }
+    public bool OnlineServicesAllowed { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? UpdatedAt { get; set; }
