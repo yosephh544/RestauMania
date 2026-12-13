@@ -78,8 +78,8 @@ public class UserService : IUserService
             Role = ParseLegacyRole(roleName),
             RoleId = role.Id,
             RoleEntity = role,
-            PinHash = string.IsNullOrWhiteSpace(request.Pin) ? null : BCrypt.Net.BCrypt.HashPassword(request.Pin),
-            PasswordHash = string.IsNullOrWhiteSpace(request.Password) ? null : BCrypt.Net.BCrypt.HashPassword(request.Password),
+            PinHash = string.IsNullOrWhiteSpace(request.Pin) ? null : CredentialHasher.Hash(request.Pin),
+            PasswordHash = string.IsNullOrWhiteSpace(request.Password) ? null : CredentialHasher.Hash(request.Password),
             IsActive = true,
             CreatedAt = DateTime.UtcNow
         };
@@ -205,12 +205,12 @@ public class UserService : IUserService
         var credentialsChanged = false;
         if (!string.IsNullOrWhiteSpace(request.Pin))
         {
-            user.PinHash = BCrypt.Net.BCrypt.HashPassword(request.Pin);
+            user.PinHash = CredentialHasher.Hash(request.Pin);
             credentialsChanged = true;
         }
         if (!string.IsNullOrWhiteSpace(request.Password))
         {
-            user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password);
+            user.PasswordHash = CredentialHasher.Hash(request.Password);
             credentialsChanged = true;
         }
 

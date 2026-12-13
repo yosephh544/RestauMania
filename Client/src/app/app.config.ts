@@ -3,6 +3,7 @@ import {
   ApplicationConfig,
   inject,
   Injectable,
+  provideAppInitializer,
   provideBrowserGlobalErrorListeners,
   provideZoneChangeDetection,
 } from '@angular/core';
@@ -11,6 +12,7 @@ import { Title } from '@angular/platform-browser';
 
 import { routes } from './app.routes';
 import { authInterceptor } from './core/auth.interceptor';
+import { IdleTimeoutService } from './core/idle-timeout.service';
 import { applyRouteTitle } from './core/i18n';
 
 @Injectable({ providedIn: 'root' })
@@ -34,5 +36,6 @@ export const appConfig: ApplicationConfig = {
       withInMemoryScrolling({ scrollPositionRestoration: 'top', anchorScrolling: 'enabled' }),
     ),
     { provide: TitleStrategy, useClass: LocalizedTitleStrategy },
+    provideAppInitializer(() => inject(IdleTimeoutService).start()),
   ],
 };

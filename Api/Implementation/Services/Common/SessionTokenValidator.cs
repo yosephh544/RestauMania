@@ -38,11 +38,15 @@ public static class SessionTokenValidator
             .IgnoreQueryFilters()
             .AsNoTracking()
             .Where(t => t.Id == sessionId)
-            .Select(t => new { t.UserId, t.IsRevoked, t.RevokedReason, UserActive = t.User.IsActive })
+            .Select(t => new { t.UserId, t.IsRevoked, t.RevokedReason, t.ExpiresAt, UserActive = t.User.IsActive })
             .FirstOrDefaultAsync(ct);
 
         if (session is null || session.UserId != userId)
             return "Session not found.";
+
+        // The session hit its maximum length (Jwt:MaxSessionHours): end its access tokens too.
+        if (session.ExpiresAt <= DateTime.UtcNow)
+            return "Session expired.";
 
         if (!session.UserActive)
             return "Account is deactivated.";

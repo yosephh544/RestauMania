@@ -97,6 +97,16 @@ public sealed class SessionSecurityTests
     }
 
     [Fact]
+    public async Task Session_past_its_maximum_length_is_refused()
+    {
+        await using var db = NewDb();
+        var (user, session) = await SeedAsync(db);
+        session.ExpiresAt = DateTime.UtcNow.AddMinutes(-1);
+        await db.SaveChangesAsync();
+        Assert.NotNull(await SessionTokenValidator.ValidateAsync(db, Principal(user.Id, session.Id), IssuedAt, default));
+    }
+
+    [Fact]
     public async Task Deactivated_account_is_refused()
     {
         await using var db = NewDb();

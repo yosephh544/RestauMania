@@ -13,6 +13,8 @@ using RestaurantManagement.Infrustructure.Models.Identity;
 using RestaurantManagement.Infrustructure.Models.Inventory;
 using RestaurantManagement.Infrustructure.Models.Tenancy;
 
+using RestaurantManagement.Implementation.Services.Common;
+
 namespace RestaurantManagement.Api.Extensions;
 
 public static class DatabaseSeeder
@@ -258,7 +260,7 @@ public static class DatabaseSeeder
                 account.UpdatedAt = DateTime.UtcNow;
             }
 
-            account.PasswordHash = BCrypt.Net.BCrypt.HashPassword(configuredPassword ?? generatedPassword!);
+            account.PasswordHash = CredentialHasher.Hash(configuredPassword ?? generatedPassword!);
             await db.SaveChangesAsync(ct);
 
             if (generatedPassword is not null)

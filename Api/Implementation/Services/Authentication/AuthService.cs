@@ -27,7 +27,6 @@ public class AuthService : IAuthService
     /// token, so the user is not signed out everywhere by an honest race.
     /// </summary>
     private static readonly TimeSpan RotationGraceWindow = TimeSpan.FromSeconds(30);
-    private static readonly string DummyPasswordHash = BCrypt.Net.BCrypt.HashPassword("timing-equalizer-placeholder");
 
     private readonly RestaurantDbContext _dbContext;
     private readonly IJwtTokenService _jwtTokenService;
@@ -59,10 +58,12 @@ public class AuthService : IAuthService
     }
 
     public Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken ct = default) =>
-        SignInAsync(request.Username, request.Password, user => user.PasswordHash, "Sign-in", request.DeviceToken, ct);
+        SignInAsync(request.Username, request.Password, user => user.PasswordHash,
+            (user, hash) => user.PasswordHash = hash, "Sign-in", request.DeviceToken, ct);
 
     public Task<AuthResponse> PinLoginAsync(PinLoginRequest request, CancellationToken ct = default) =>
-        SignInAsync(request.Username, request.Pin, user => user.PinHash, "PIN sign-in", request.DeviceToken, ct);
+        SignInAsync(request.Username, request.Pin, user => user.PinHash,
+            (user, hash) => user.PinHash = hash, "PIN sign-in", request.DeviceToken, ct);
 
     /// <summary>
     /// Shared password/PIN sign-in. Unknown users, wrong secrets and deactivated accounts
@@ -73,6 +74,7 @@ public class AuthService : IAuthService
         string rawUsername,
         string secret,
         Func<User, string?> storedHash,
+        Action<User, string> upgradeHash,
         string attemptKind,
         string? deviceToken,
         CancellationToken ct)
@@ -85,13 +87,13 @@ public class AuthService : IAuthService
 
         if (user is null)
         {
-            BCrypt.Net.BCrypt.Verify(secret, DummyPasswordHash);
+            CredentialHasher.VerifyDummy(secret);
             RegisterFailure(username);
             throw new UnauthorizedException(ErrorMessages.InvalidCredentials);
         }
 
         var hash = storedHash(user);
-        if (string.IsNullOrEmpty(hash) || !BCrypt.Net.BCrypt.Verify(secret, hash))
+        if (!CredentialHasher.Verify(secret, hash))
         {
             RegisterFailure(username);
             throw new UnauthorizedException(ErrorMessages.InvalidCredentials);
@@ -104,6 +106,13 @@ public class AuthService : IAuthService
         }
 
         _cache.Remove(FailureKey(username));
+
+        // Move bcrypt (or older Argon2) hashes to current Argon2id while the plaintext is at
+        // hand; saved together with the new session below.
+        if (CredentialHasher.NeedsRehash(hash)
+            && System.Text.Encoding.UTF8.GetByteCount(secret) <= CredentialHasher.MaxSecretBytes)
+            upgradeHash(user, CredentialHasher.Hash(secret));
+
         await _shiftService.EnsureCanSignInAsync(user, ct);
         var activeBranchId = await ResolveActiveBranchAsync(user, null, ct);
 
@@ -159,7 +168,10 @@ public class AuthService : IAuthService
         existingToken.Revoke(RefreshTokenRevokeReasons.Rotated);
 
         var activeBranchId = await ResolveActiveBranchAsync(existingToken.User, existingToken.ActiveBranchId, ct);
-        return await GenerateAuthResponseAsync(existingToken.User, existingToken.DeviceToken, activeBranchId, ct);
+        // The rotated token keeps the original deadline, so a session cannot be stretched past
+        // Jwt:MaxSessionHours by refreshing.
+        return await GenerateAuthResponseAsync(existingToken.User, existingToken.DeviceToken, activeBranchId, ct,
+            sessionExpiresAt: existingToken.ExpiresAt);
     }
 
     public async Task<AuthResponse> SwitchBranchAsync(SwitchBranchRequest request, CancellationToken ct = default)
@@ -178,7 +190,25 @@ public class AuthService : IAuthService
             throw new ForbiddenException("Only the owner can switch branches.");
 
         var activeBranchId = await ResolveActiveBranchAsync(user, request.BranchId, ct);
-        return await GenerateAuthResponseAsync(user, null, activeBranchId, ct);
+
+        // Switching branch continues the current session: retire its refresh token and keep
+        // its deadline instead of opening a second, fresh session.
+        DateTime? sessionExpiresAt = null;
+        var sessionClaim = _httpContextAccessor.HttpContext?.User.FindFirst(SessionClaimNames.SessionId)?.Value;
+        if (Guid.TryParse(sessionClaim, out var sessionId))
+        {
+            var current = await _dbContext.RefreshTokens
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(t => t.Id == sessionId && t.UserId == userId, ct);
+            if (current is not null)
+            {
+                sessionExpiresAt = current.ExpiresAt;
+                if (!current.IsRevoked)
+                    current.Revoke(RefreshTokenRevokeReasons.Rotated);
+            }
+        }
+
+        return await GenerateAuthResponseAsync(user, null, activeBranchId, ct, sessionExpiresAt);
     }
 
     public async Task LogoutAsync(LogoutRequest request, CancellationToken ct = default)
@@ -320,13 +350,13 @@ public class AuthService : IAuthService
                 throw new ValidationException("CurrentPassword", "Enter your current password.");
 
             if (string.IsNullOrEmpty(user.PasswordHash) ||
-                !BCrypt.Net.BCrypt.Verify(request.CurrentPassword, user.PasswordHash))
+                !CredentialHasher.Verify(request.CurrentPassword, user.PasswordHash))
                 throw new ValidationException("CurrentPassword", "Your current password is incorrect.");
 
             if (request.NewPassword == request.CurrentPassword)
                 throw new ValidationException("NewPassword", "Choose a password different from the current one.");
 
-            user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
+            user.PasswordHash = CredentialHasher.Hash(request.NewPassword!);
         }
 
         if (pinChange)
@@ -336,14 +366,14 @@ public class AuthService : IAuthService
                 if (string.IsNullOrEmpty(request.CurrentPin))
                     throw new ValidationException("CurrentPin", "Enter your current PIN.");
 
-                if (!BCrypt.Net.BCrypt.Verify(request.CurrentPin, user.PinHash))
+                if (!CredentialHasher.Verify(request.CurrentPin, user.PinHash))
                     throw new ValidationException("CurrentPin", "Your current PIN is incorrect.");
 
                 if (request.NewPin == request.CurrentPin)
                     throw new ValidationException("NewPin", "Choose a PIN different from the current one.");
             }
 
-            user.PinHash = BCrypt.Net.BCrypt.HashPassword(request.NewPin!);
+            user.PinHash = CredentialHasher.Hash(request.NewPin!);
         }
 
         user.UpdatedAt = DateTime.UtcNow;
@@ -359,7 +389,7 @@ public class AuthService : IAuthService
         if (!string.IsNullOrEmpty(user.PasswordHash))
         {
             if (string.IsNullOrEmpty(request.CurrentPassword) ||
-                !BCrypt.Net.BCrypt.Verify(request.CurrentPassword, user.PasswordHash))
+                !CredentialHasher.Verify(request.CurrentPassword, user.PasswordHash))
             {
                 throw new ValidationException("CurrentPassword",
                     "Enter your current password to confirm this change.");
@@ -370,7 +400,7 @@ public class AuthService : IAuthService
         if (!string.IsNullOrEmpty(user.PinHash))
         {
             if (string.IsNullOrEmpty(request.CurrentPin) ||
-                !BCrypt.Net.BCrypt.Verify(request.CurrentPin, user.PinHash))
+                !CredentialHasher.Verify(request.CurrentPin, user.PinHash))
             {
                 throw new ValidationException("CurrentPin",
                     "Enter your current PIN to confirm this change.");
@@ -484,10 +514,27 @@ public class AuthService : IAuthService
         return branchId.Value;
     }
 
-    private async Task<AuthResponse> GenerateAuthResponseAsync(User user, string? deviceToken, Guid activeBranchId, CancellationToken ct)
+    /// <param name="sessionExpiresAt">Deadline of the session being continued (refresh, branch
+    /// switch). Null for a new sign-in, which starts a new deadline.</param>
+    private async Task<AuthResponse> GenerateAuthResponseAsync(
+        User user,
+        string? deviceToken,
+        Guid activeBranchId,
+        CancellationToken ct,
+        DateTime? sessionExpiresAt = null)
     {
         var expiryMinutes = int.TryParse(_configuration["Jwt:ExpiryMinutes"], out var minutes) ? minutes : 15;
         var refreshExpiryDays = int.TryParse(_configuration["Jwt:RefreshTokenExpiryDays"], out var days) ? days : 7;
+        var maxSessionHours = int.TryParse(_configuration["Jwt:MaxSessionHours"], out var hours) ? hours : 12;
+
+        // A refresh token never outlives its session: at most Jwt:MaxSessionHours after the
+        // original sign-in (0 = no limit beyond the refresh token lifetime).
+        var now = DateTime.UtcNow;
+        var refreshExpiresAt = now.AddDays(refreshExpiryDays);
+        var deadline = sessionExpiresAt
+            ?? (maxSessionHours > 0 ? now.AddHours(maxSessionHours) : refreshExpiresAt);
+        if (deadline < refreshExpiresAt)
+            refreshExpiresAt = deadline;
 
         // The refresh token's id doubles as the session id carried in the access token.
         var sessionId = Guid.NewGuid();
@@ -501,7 +548,7 @@ public class AuthService : IAuthService
             UserId = user.Id,
             ActiveBranchId = activeBranchId == Guid.Empty ? null : activeBranchId,
             TokenHash = hashedRefreshToken,
-            ExpiresAt = DateTime.UtcNow.AddDays(refreshExpiryDays),
+            ExpiresAt = refreshExpiresAt,
             DeviceToken = deviceToken,
             CreatedAt = DateTime.UtcNow
         };

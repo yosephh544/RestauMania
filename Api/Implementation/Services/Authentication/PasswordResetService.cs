@@ -203,7 +203,7 @@ public class PasswordResetService : IPasswordResetService
             throw new ValidationException("Code", "Invalid or expired reset code.");
         }
 
-        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
+        user.PasswordHash = CredentialHasher.Hash(request.NewPassword);
         user.UpdatedAt = now;
 
         reset.Status = PasswordResetStatus.Completed;
@@ -228,16 +228,21 @@ public class PasswordResetService : IPasswordResetService
     private static string NormalizeCode(string code) =>
         new(code.Where(char.IsLetterOrDigit).Select(char.ToUpperInvariant).ToArray());
 
-    private static string Hash(string code) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(NormalizeCode(code))));
+    /// <summary>Reset codes are short, so they get the same slow Argon2id hash as passwords.</summary>
+    private static string Hash(string code) => CredentialHasher.Hash(NormalizeCode(code));
 
     private static bool HashMatches(string stored, string normalizedCode)
     {
-        var computed = Hash(normalizedCode);
-        if (computed.Length != stored.Length)
-            return false;
+        if (!IsLegacySha256(stored))
+            return CredentialHasher.Verify(normalizedCode, stored);
+
+        // Codes issued before the Argon2id switch (64 hex chars, SHA-256); they expire quickly.
+        var computed = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalizedCode)));
         return CryptographicOperations.FixedTimeEquals(
             Encoding.ASCII.GetBytes(computed),
             Encoding.ASCII.GetBytes(stored));
     }
+
+    private static bool IsLegacySha256(string stored) =>
+        stored.Length == 64 && stored.All(Uri.IsHexDigit);
 }
