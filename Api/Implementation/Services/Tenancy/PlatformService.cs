@@ -5,6 +5,7 @@ using RestaurantManagement.Implementation.Dtos.Tenancy;
 using RestaurantManagement.Implementation.Interfaces.Tenancy;
 using RestaurantManagement.Infrustructure.Common.Constants;
 using RestaurantManagement.Infrustructure.Common.Exceptions;
+using RestaurantManagement.Infrustructure.Common.Extensions;
 using RestaurantManagement.Infrustructure.Data;
 using RestaurantManagement.Infrustructure.Enums.Identity;
 using RestaurantManagement.Infrustructure.Models.Configuration;
@@ -136,13 +137,13 @@ public class PlatformService : IPlatformService
             Id = Guid.NewGuid(),
             Name = name,
             Slug = slug,
-            Description = Clean(request.Description),
-            Phone = Clean(request.Phone),
-            Email = Clean(request.Email),
+            Description = request.Description.TrimToNull(),
+            Phone = request.Phone.TrimToNull(),
+            Email = request.Email.TrimToNull(),
             Website = CleanUrl(request.Website, "Website"),
-            Address = Clean(request.Address),
-            City = Clean(request.City),
-            Country = Clean(request.Country),
+            Address = request.Address.TrimToNull(),
+            City = request.City.TrimToNull(),
+            Country = request.Country.TrimToNull(),
             LogoUrl = CleanUrl(request.LogoUrl, "LogoUrl"),
             CoverImageUrl = CleanUrl(request.CoverImageUrl, "CoverImageUrl"),
             IsActive = request.IsActive,
@@ -167,13 +168,13 @@ public class PlatformService : IPlatformService
         if (request.Slug is not null)
             restaurant.Slug = await EnsureUniqueSlugAsync(request.Slug, restaurant.Name, restaurant.Id, ct);
 
-        if (request.Description is not null) restaurant.Description = Clean(request.Description);
-        if (request.Phone is not null) restaurant.Phone = Clean(request.Phone);
-        if (request.Email is not null) restaurant.Email = Clean(request.Email);
+        if (request.Description is not null) restaurant.Description = request.Description.TrimToNull();
+        if (request.Phone is not null) restaurant.Phone = request.Phone.TrimToNull();
+        if (request.Email is not null) restaurant.Email = request.Email.TrimToNull();
         if (request.Website is not null) restaurant.Website = CleanUrl(request.Website, "Website");
-        if (request.Address is not null) restaurant.Address = Clean(request.Address);
-        if (request.City is not null) restaurant.City = Clean(request.City);
-        if (request.Country is not null) restaurant.Country = Clean(request.Country);
+        if (request.Address is not null) restaurant.Address = request.Address.TrimToNull();
+        if (request.City is not null) restaurant.City = request.City.TrimToNull();
+        if (request.Country is not null) restaurant.Country = request.Country.TrimToNull();
         if (request.LogoUrl is not null) restaurant.LogoUrl = CleanUrl(request.LogoUrl, "LogoUrl");
         if (request.CoverImageUrl is not null) restaurant.CoverImageUrl = CleanUrl(request.CoverImageUrl, "CoverImageUrl");
         if (request.IsActive.HasValue) restaurant.IsActive = request.IsActive.Value;
@@ -242,7 +243,7 @@ public class PlatformService : IPlatformService
             RestaurantId = restaurantId,
             Url = CleanUrl(request.Url, "Url")
                 ?? throw new ValidationException("Url", "Provide a photo URL."),
-            Caption = Clean(request.Caption),
+            Caption = request.Caption.TrimToNull(),
             SortOrder = request.SortOrder,
             CreatedAt = DateTime.UtcNow
         };
@@ -327,9 +328,9 @@ public class PlatformService : IPlatformService
             RestaurantId = restaurantId,
             Name = RequireText(request.Name, "Name"),
             Code = code,
-            Phone = Clean(request.Phone),
-            Address = Clean(request.Address),
-            City = Clean(request.City),
+            Phone = request.Phone.TrimToNull(),
+            Address = request.Address.TrimToNull(),
+            City = request.City.TrimToNull(),
             MapUrl = CleanUrl(request.MapUrl, "MapUrl"),
             IsActive = request.IsActive,
             CreatedAt = DateTime.UtcNow
@@ -444,9 +445,9 @@ public class PlatformService : IPlatformService
         if (request.Code is not null)
             branch.Code = await EnsureUniqueCodeAsync(restaurantId, request.Code, branch.Id, ct);
 
-        if (request.Phone is not null) branch.Phone = Clean(request.Phone);
-        if (request.Address is not null) branch.Address = Clean(request.Address);
-        if (request.City is not null) branch.City = Clean(request.City);
+        if (request.Phone is not null) branch.Phone = request.Phone.TrimToNull();
+        if (request.Address is not null) branch.Address = request.Address.TrimToNull();
+        if (request.City is not null) branch.City = request.City.TrimToNull();
         if (request.MapUrl is not null) branch.MapUrl = CleanUrl(request.MapUrl, "MapUrl");
         if (request.IsActive.HasValue) branch.IsActive = request.IsActive.Value;
 
@@ -539,16 +540,9 @@ public class PlatformService : IPlatformService
         return text;
     }
 
-    private static string? Clean(string? value)
-    {
-        if (value is null) return null;
-        var trimmed = value.Trim();
-        return trimmed.Length == 0 ? null : trimmed;
-    }
-
     private static string? CleanUrl(string? value, string field)
     {
-        var url = Clean(value);
+        var url = value.TrimToNull();
         if (url is null) return null;
 
         if (url.StartsWith('/'))

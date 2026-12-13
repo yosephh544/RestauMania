@@ -7,6 +7,8 @@ using RestaurantManagement.Infrustructure.Common.Exceptions;
 using RestaurantManagement.Infrustructure.Data;
 using RestaurantManagement.Infrustructure.Enums.Identity;
 using RestaurantManagement.Infrustructure.Models.Identity;
+using RestaurantManagement.Infrustructure.Common.Extensions;
+using RestaurantManagement.Infrustructure.Enums;
 
 namespace RestaurantManagement.Implementation.Services.Shifts;
 
@@ -250,8 +252,7 @@ public class ShiftService : IShiftService
 
     public async Task<MyShiftResponse> GetMyShiftAsync(CancellationToken ct = default)
     {
-        var userId = _currentUserService.UserId
-            ?? throw new UnauthorizedException();
+        var userId = _currentUserService.RequireUserId();
 
         var user = await _dbContext.Users
             .AsNoTracking()
@@ -604,7 +605,7 @@ public class ShiftService : IShiftService
         string? note,
         CancellationToken ct)
     {
-        var cleanedNote = NormalizeNote(note);
+        var cleanedNote = note.TrimToNull();
         var isDefault = await _dbContext.UserShifts
             .AnyAsync(us => us.UserId == user.Id && us.ShiftId == shiftId, ct);
 
@@ -652,7 +653,7 @@ public class ShiftService : IShiftService
         string? note,
         CancellationToken ct)
     {
-        var cleanedNote = NormalizeNote(note);
+        var cleanedNote = note.TrimToNull();
         var isDefault = await _dbContext.UserShifts
             .AnyAsync(us => us.UserId == user.Id && us.ShiftId == shiftId, ct);
 
@@ -730,8 +731,6 @@ public class ShiftService : IShiftService
             throw new ValidationException("Shift", "Start and end times cannot be the same.");
     }
 
-    private static string? NormalizeNote(string? note) =>
-        string.IsNullOrWhiteSpace(note) ? null : note.Trim();
 
     private static ShiftResponse MapShift(Shift shift) => new()
     {
@@ -749,7 +748,7 @@ public class ShiftService : IShiftService
         FullName = exception.User.FullName,
         ShiftId = exception.ShiftId,
         ShiftName = exception.Shift.Name,
-        Kind = exception.Kind.ToString().ToUpperInvariant(),
+        Kind = exception.Kind.ToWire(),
         Note = exception.Note
     };
 }

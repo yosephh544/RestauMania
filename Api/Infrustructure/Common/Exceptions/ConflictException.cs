@@ -1,3 +1,5 @@
+using RestaurantManagement.Infrustructure.Common.Constants;
+
 namespace RestaurantManagement.Infrustructure.Common.Exceptions;
 
 /// <summary>
@@ -7,8 +9,8 @@ namespace RestaurantManagement.Infrustructure.Common.Exceptions;
 public class ConflictException : AppException
 {
     public ConflictException(string message)
-        : base(message, 409, "CONFLICT") { }
+        : base(message, 409, ErrorCodes.Conflict) { }
 
     public ConflictException(string resource, string field, object value)
-        : base($"{resource} with {field} '{value}' already exists.", 409, "CONFLICT") { }
+        : base($"{resource} with {field} '{value}' already exists.", 409, ErrorCodes.Conflict) { }
 }

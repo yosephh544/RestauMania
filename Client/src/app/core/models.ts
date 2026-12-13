@@ -13,6 +13,7 @@ import {
   ShiftExceptionKind,
   Station,
   TableStatus,
+  UnitKind,
   VerificationState,
 } from './enums';
 
@@ -28,6 +29,11 @@ export const ROLE_LABEL: Record<Role, string> = {
   [Role.Bartender]: 'Bartender',
   [Role.Storekeeper]: 'Storekeeper',
 };
+
+/** Owner and platform SuperAdmin: the accounts that run the restaurant and cannot be managed by staff. */
+export function isAdminRole(role: Role | string | null | undefined): boolean {
+  return role === Role.SuperAdmin || role === Role.Owner;
+}
 
 export function roleLabel(role: Role | string): string {
   return translate(ROLE_LABEL[role as Role] ?? role);
@@ -740,6 +746,25 @@ export function money(n: number | null | undefined): string {
   return Number(n ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+export type ReportPeriod = 'today' | 'week' | 'month';
+
+/** Start of the reporting period in local time: midnight today, Monday of this week, or the 1st. */
+export function periodStart(period: ReportPeriod, now = new Date()): Date {
+  const from = new Date(now);
+  from.setHours(0, 0, 0, 0);
+  if (period === 'week') {
+    const sinceMonday = (from.getDay() + 6) % 7;
+    from.setDate(from.getDate() - sinceMonday);
+  } else if (period === 'month') {
+    from.setDate(1);
+  }
+  return from;
+}
+
+export function periodLabel(period: ReportPeriod): string {
+  return translate(period === 'today' ? 'Today' : period === 'week' ? 'This week' : 'This month');
+}
+
 export function minutesSince(iso: string): number {
   return Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
 }
@@ -867,7 +892,7 @@ export function orderTypeLabel(order: Order | KitchenTicket | Bill | null | unde
 /* Inventory                                                           */
 /* ------------------------------------------------------------------ */
 
-export type InventoryUnitKind = 'WEIGHT' | 'VOLUME' | 'COUNT';
+export type InventoryUnitKind = UnitKind;
 
 export interface InventoryCategory {
   id: string;
@@ -1088,7 +1113,7 @@ export interface SaveRecipeInput {
 }
 
 export const INVENTORY_UNIT_KIND_LABEL: Record<InventoryUnitKind, string> = {
-  WEIGHT: 'Weight',
-  VOLUME: 'Volume',
-  COUNT: 'Quantity',
+  [UnitKind.Weight]: 'Weight',
+  [UnitKind.Volume]: 'Volume',
+  [UnitKind.Count]: 'Quantity',
 };

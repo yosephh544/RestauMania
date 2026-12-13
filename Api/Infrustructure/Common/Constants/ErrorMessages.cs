@@ -20,6 +20,7 @@ public static class ErrorMessages
     public const string UserDeactivated = "This account has been deactivated. Contact your manager.";
     public const string TokenExpired = "Your session has expired. Please log in again.";
     public const string InvalidToken = "The provided token is invalid.";
+    public const string IdentityNotVerified = "User identity could not be verified from token.";
 
     // ── Menu ─────────────────────────────────────────────────────────────────
     public const string MenuCategoryNotFound = "Menu category not found.";

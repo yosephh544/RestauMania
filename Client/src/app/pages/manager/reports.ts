@@ -1,12 +1,11 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { locale, TranslatePipe, translate } from '../../core/i18n';
-import { CancellationItem, IssueReason, money, OrderReportItem, OrderStatus, OrderType, PaymentStatus, SalesSummary, Station, StationReport } from '../../core/models';
+import { CancellationItem, IssueReason, money, OrderReportItem, OrderStatus, OrderType, PaymentStatus, periodLabel, periodStart, ReportPeriod, SalesSummary, Station, StationReport } from '../../core/models';
 import { Store } from '../../core/store';
 import { ToastService } from '../../core/toast.service';
 import { Icon, IconName } from '../../shared/icon';
 
 type Tab = 'sales' | 'orders' | 'items' | 'waiters' | 'cancellations' | 'kitchen';
-type Period = 'today' | 'week' | 'month';
 type OrderFilter = 'all' | 'unpaid' | 'pending' | 'paid' | 'refunded';
 
 @Component({
@@ -697,7 +696,7 @@ export class ReportsPage implements OnInit {
 
   protected readonly money = money;
   protected readonly tab = signal<Tab>('sales');
-  protected readonly period = signal<Period>('today');
+  protected readonly period = signal<ReportPeriod>('today');
   protected readonly orderFilter = signal<OrderFilter>('all');
   protected readonly exportOpen = signal(false);
   protected readonly exporting = signal(false);
@@ -731,14 +730,10 @@ export class ReportsPage implements OnInit {
   }
 
   protected rangeLabel(): string {
-    return this.period() === 'today'
-      ? translate('Today')
-      : this.period() === 'week'
-        ? translate('This week')
-        : translate('This month');
+    return periodLabel(this.period());
   }
 
-  protected async setPeriod(period: Period): Promise<void> {
+  protected async setPeriod(period: ReportPeriod): Promise<void> {
     this.period.set(period);
     await this.reload();
   }
@@ -1245,14 +1240,7 @@ export class ReportsPage implements OnInit {
 
   private async reload(): Promise<void> {
     const now = new Date();
-    const from = new Date();
-    from.setHours(0, 0, 0, 0);
-    if (this.period() === 'week') {
-      const sinceMonday = (from.getDay() + 6) % 7;
-      from.setDate(from.getDate() - sinceMonday);
-    } else if (this.period() === 'month') {
-      from.setDate(1);
-    }
+    const from = periodStart(this.period(), now);
     await this.store.loadReports(from, now, this.appliedMenuItemIds());
   }
 }

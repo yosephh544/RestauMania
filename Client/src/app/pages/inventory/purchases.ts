@@ -1,11 +1,14 @@
 import { Component, computed, HostListener, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { locale, TranslatePipe, translate } from '../../core/i18n';
+import { TranslatePipe, translate } from '../../core/i18n';
 import {
+  defaultUnitId,
   INVENTORY_PAGE_SIZE,
   INVENTORY_SEARCH_DEBOUNCE_MS,
   InventoryLocationCode,
   InventoryPermissions,
+  locationByCode,
+  receiptDay,
 } from '../../core/inventory';
 import { money, PurchaseLineInput } from '../../core/models';
 import { Store } from '../../core/store';
@@ -315,9 +318,7 @@ export class InventoryPurchasesPage implements OnInit {
     return !!this.search().trim() || !!this.locationFilter || !!this.from || !!this.to;
   }
 
-  protected day(value: string): string {
-    return new Date(value).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
-  }
+  protected readonly day = receiptDay;
 
   protected onSearch(value: string): void {
     this.search.set(value);
@@ -350,9 +351,7 @@ export class InventoryPurchasesPage implements OnInit {
   }
 
   protected openNew(): void {
-    const main =
-      this.store.inventoryLocations().find((l) => l.code === InventoryLocationCode.Main) ??
-      this.store.inventoryLocations()[0];
+    const main = locationByCode(this.store.inventoryLocations(), InventoryLocationCode.Main);
     this.draft = {
       locationId: main?.id ?? '',
       receivedAt: new Date().toISOString().slice(0, 10),
@@ -380,7 +379,7 @@ export class InventoryPurchasesPage implements OnInit {
 
   protected onItemChange(line: PurchaseDraftLine): void {
     const units = this.unitsFor(line);
-    line.unitId = units.find((u) => u.isDefaultPurchase)?.unitId ?? units[0]?.unitId ?? '';
+    line.unitId = defaultUnitId(units);
   }
 
   protected lineTotal(line: PurchaseDraftLine): number {
@@ -453,7 +452,7 @@ export class InventoryPurchasesPage implements OnInit {
     const item = this.store.inventoryItems().find((i) => i.isActive) ?? this.store.inventoryItems()[0];
     return {
       itemId: item?.id ?? '',
-      unitId: item?.units.find((u) => u.isDefaultPurchase)?.unitId ?? item?.units[0]?.unitId ?? '',
+      unitId: defaultUnitId(item?.units),
       quantity: null,
       unitCost: null,
     };

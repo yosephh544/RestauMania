@@ -9,6 +9,7 @@ using RestaurantManagement.Infrustructure.Enums.Identity;
 using RestaurantManagement.Infrustructure.Enums.Billing;
 using RestaurantManagement.Infrustructure.Enums.Orders;
 using RestaurantManagement.Infrustructure.Models.Identity;
+using RestaurantManagement.Infrustructure.Common.Constants;
 
 namespace RestaurantManagement.Implementation.Services.Audit;
 
@@ -131,7 +132,7 @@ public class AuditService : IAuditService
         }
 
         var filtered = events.AsEnumerable();
-        if (!string.IsNullOrWhiteSpace(request.Kind) && !request.Kind.Equals("ALL", StringComparison.OrdinalIgnoreCase))
+        if (!QueryFilters.IsAll(request.Kind))
             filtered = filtered.Where(e => e.Kind.Equals(request.Kind, StringComparison.OrdinalIgnoreCase));
 
         if (!string.IsNullOrWhiteSpace(request.Search))

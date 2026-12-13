@@ -5,7 +5,7 @@ import { ActivatedRoute } from '@angular/router';
 import { assetUrl } from '../../core/api.config';
 import { ApiService } from '../../core/api.service';
 import { TranslatePipe } from '../../core/i18n';
-import { money } from '../../core/models';
+import { CustomerOrderStatus, money, OrderType, TableBookingStatus } from '../../core/models';
 import { CustomerOrder, PublicTableBooking, QrMenu, QrMenuItem } from '../../core/qr-menu';
 import { Icon } from '../../shared/icon';
 
@@ -67,12 +67,12 @@ const POLL_MS = 10_000;
         @if (booked(); as booking) {
           <section class="card card-pad pm-placed">
             @switch (booking.status) {
-              @case ('PENDING') {
+              @case (TableBookingStatus.Pending) {
                 <app-icon name="clock" />
                 <h2>{{ 'Booking request sent' | t }}</h2>
                 <p>{{ 'The restaurant will confirm your table shortly.' | t }}</p>
               }
-              @case ('CONFIRMED') {
+              @case (TableBookingStatus.Confirmed) {
                 <app-icon name="check-circle" style="color: var(--green)" />
                 <h2>{{ 'Booking confirmed' | t }}</h2>
                 @if (booking.tableNumber) {
@@ -81,7 +81,7 @@ const POLL_MS = 10_000;
               }
               @default {
                 <app-icon name="alert-circle" style="color: var(--red)" />
-                <h2>{{ (booking.status === 'CANCELLED' ? 'Booking cancelled' : 'Booking declined') | t }}</h2>
+                <h2>{{ (booking.status === TableBookingStatus.Cancelled ? 'Booking cancelled' : 'Booking declined') | t }}</h2>
               }
             }
             <div class="pm-code">{{ booking.code }}</div>
@@ -96,12 +96,12 @@ const POLL_MS = 10_000;
         @if (placed(); as order) {
           <section class="card card-pad pm-placed">
             @switch (order.status) {
-              @case ('PENDING') {
+              @case (CustomerOrderStatus.Pending) {
                 <app-icon name="clock" />
                 <h2>{{ 'Order sent' | t }}</h2>
                 <p>{{ 'A staff member will confirm your order shortly.' | t }}</p>
               }
-              @case ('ACCEPTED') {
+              @case (CustomerOrderStatus.Accepted) {
                 <app-icon name="check-circle" style="color: var(--green)" />
                 <h2>{{ 'Order confirmed' | t }}</h2>
                 <p>{{ 'Your order is being prepared.' | t }}</p>
@@ -298,11 +298,11 @@ const POLL_MS = 10_000;
                 }
 
                 <div class="pm-toggle">
-                  <button type="button" class="btn btn-sm" [class.btn-primary]="orderType === 'DINE_IN'" [class.btn-secondary]="orderType !== 'DINE_IN'" (click)="orderType = 'DINE_IN'">{{ 'Eat here' | t }}</button>
-                  <button type="button" class="btn btn-sm" [class.btn-primary]="orderType === 'TAKEAWAY'" [class.btn-secondary]="orderType !== 'TAKEAWAY'" (click)="orderType = 'TAKEAWAY'">{{ 'Takeaway' | t }}</button>
+                  <button type="button" class="btn btn-sm" [class.btn-primary]="orderType === OrderType.DineIn" [class.btn-secondary]="orderType !== OrderType.DineIn" (click)="orderType = OrderType.DineIn">{{ 'Eat here' | t }}</button>
+                  <button type="button" class="btn btn-sm" [class.btn-primary]="orderType === OrderType.Takeaway" [class.btn-secondary]="orderType !== OrderType.Takeaway" (click)="orderType = OrderType.Takeaway">{{ 'Takeaway' | t }}</button>
                 </div>
 
-                @if (orderType === 'DINE_IN') {
+                @if (orderType === OrderType.DineIn) {
                   <div class="field">
                     <label class="label">{{ 'Table number' | t }}</label>
                     <input class="input" maxlength="20" [(ngModel)]="tableNumber" [readonly]="tableFromLink" />
@@ -689,6 +689,9 @@ export class PublicMenuPage implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
 
   protected readonly money = money;
+  protected readonly OrderType = OrderType;
+  protected readonly CustomerOrderStatus = CustomerOrderStatus;
+  protected readonly TableBookingStatus = TableBookingStatus;
   protected readonly asset = assetUrl;
   protected readonly loading = signal(true);
   protected readonly menu = signal<QrMenu | null>(null);
@@ -723,7 +726,7 @@ export class PublicMenuPage implements OnInit, OnDestroy {
 
   protected slug = '';
   protected branchId = '';
-  protected orderType: 'DINE_IN' | 'TAKEAWAY' = 'DINE_IN';
+  protected orderType: OrderType.DineIn | OrderType.Takeaway = OrderType.DineIn;
   protected tableNumber = '';
   protected tableFromLink = false;
   protected customerName = '';
@@ -846,7 +849,7 @@ export class PublicMenuPage implements OnInit, OnDestroy {
         );
         if (this.booked()?.id !== id) return;
         this.booked.set(booking);
-        if (booking.status !== 'PENDING') this.stopBookingPolling();
+        if (booking.status !== TableBookingStatus.Pending) this.stopBookingPolling();
       } catch {
         // Keep the last known state.
       }
@@ -996,7 +999,7 @@ export class PublicMenuPage implements OnInit, OnDestroy {
       this.error.set('Choose the branch you are ordering from.');
       return;
     }
-    if (this.orderType === 'DINE_IN' && !this.tableNumber.trim()) {
+    if (this.orderType === OrderType.DineIn && !this.tableNumber.trim()) {
       this.error.set('Enter your table number so staff can find you.');
       return;
     }
@@ -1006,7 +1009,7 @@ export class PublicMenuPage implements OnInit, OnDestroy {
       const order = await this.api.post<CustomerOrder>(`/public/menu/${encodeURIComponent(this.slug)}/orders`, {
         branchId: this.branchId || null,
         orderType: this.orderType,
-        tableNumber: this.orderType === 'DINE_IN' ? this.tableNumber.trim() : null,
+        tableNumber: this.orderType === OrderType.DineIn ? this.tableNumber.trim() : null,
         customerName: this.customerName.trim() || null,
         customerPhone: this.customerPhone.trim() || null,
         notes: this.notes.trim() || null,
@@ -1038,7 +1041,7 @@ export class PublicMenuPage implements OnInit, OnDestroy {
         );
         if (this.placed()?.id !== id) return;
         this.placed.set(order);
-        if (order.status !== 'PENDING') this.stopPolling();
+        if (order.status !== CustomerOrderStatus.Pending) this.stopPolling();
       } catch {
         // Keep the last known state; the customer can still ask staff.
       }

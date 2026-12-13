@@ -48,8 +48,7 @@ public class OrderService : IOrderService
 
     public async Task<OrderResponse> CreateOrderAsync(CreateOrderRequest request, CancellationToken ct = default)
     {
-        var waiterId = _currentUserService.UserId
-            ?? throw new UnauthorizedException("Waiter identity could not be verified from token.");
+        var waiterId = _currentUserService.RequireUserId();
 
         if (request.Items == null || !request.Items.Any())
             throw new ValidationException(ErrorMessages.EmptyOrder);
@@ -355,7 +354,7 @@ public class OrderService : IOrderService
 
         // Reopen the whole order for the new lines while preserving each older
         // line's preparation and serving history.
-        RecalculateOrderStatus(order);
+        OrderStatusRules.Recalculate(order);
         order.ReadyAt = null;
         order.ServedAt = null;
 
@@ -466,7 +465,7 @@ public class OrderService : IOrderService
             item.UpdatedAt = now;
         }
 
-        RecalculateOrderStatus(order, now);
+        OrderStatusRules.Recalculate(order, now);
         order.UpdatedAt = now;
 
         await _dbContext.SaveChangesAsync(ct);
@@ -502,56 +501,17 @@ public class OrderService : IOrderService
         item.ServedAt = now;
         item.UpdatedAt = now;
 
-        RecalculateOrderStatus(order, now);
+        OrderStatusRules.Recalculate(order, now);
         order.UpdatedAt = now;
 
         await _dbContext.SaveChangesAsync(ct);
         return await GetOrderByIdAsync(orderId, ct);
     }
 
-    /// <summary>
-    /// The order is READY once every active line is ready or already served, and SERVED
-    /// once every line has been delivered. Any line still cooking keeps it PREPARING.
-    /// </summary>
-    private static void RecalculateOrderStatus(Order order, DateTime? at = null)
-    {
-        var now = at ?? DateTime.UtcNow;
-        var activeItems = order.OrderItems
-            .Where(i => i.ItemStatus != OrderItemStatus.Cancelled)
-            .ToList();
-
-        if (activeItems.Count == 0)
-            return;
-
-        if (activeItems.All(i => i.ItemStatus == OrderItemStatus.Served))
-        {
-            order.OrderStatus = OrderStatus.Served;
-            order.ServedAt ??= now;
-            return;
-        }
-
-        if (activeItems.All(i => i.ItemStatus == OrderItemStatus.Prepared || i.ItemStatus == OrderItemStatus.Served))
-        {
-            order.OrderStatus = OrderStatus.Ready;
-            order.ReadyAt ??= now;
-            return;
-        }
-
-        if (activeItems.Any(i => i.ItemStatus == OrderItemStatus.Prepared
-                || i.ItemStatus == OrderItemStatus.Served
-                || i.PreparingAt.HasValue))
-        {
-            order.OrderStatus = OrderStatus.Preparing;
-            order.PreparingAt ??= now;
-            return;
-        }
-
-        order.OrderStatus = OrderStatus.Pending;
-    }
 
     private static OrderType ParseOrderType(string? value) => WireFormat.TryParseOrderType(value, out var orderType)
         ? orderType
-        : throw new ValidationException("OrderType", "OrderType must be DINE_IN, TAKEAWAY or TAKEOUT.");
+        : throw new ValidationException("OrderType", $"OrderType must be {WireFormat.DineIn}, {WireFormat.Takeaway} or {WireFormat.Takeout}.");
 
     private async Task<Dictionary<Guid, int>> GetQueuePositionsAsync(CancellationToken ct)
     {

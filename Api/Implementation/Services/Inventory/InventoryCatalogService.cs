@@ -7,6 +7,8 @@ using RestaurantManagement.Infrustructure.Common.Exceptions;
 using RestaurantManagement.Infrustructure.Data;
 using RestaurantManagement.Infrustructure.Enums.Inventory;
 using RestaurantManagement.Infrustructure.Models.Inventory;
+using RestaurantManagement.Infrustructure.Common.Extensions;
+using RestaurantManagement.Infrustructure.Enums;
 
 namespace RestaurantManagement.Implementation.Services.Inventory;
 
@@ -47,8 +49,8 @@ public class InventoryCatalogService : IInventoryCatalogService
         {
             Id = Guid.NewGuid(),
             Name = name,
-            NameAm = TrimOrNull(request.NameAm),
-            Description = TrimOrNull(request.Description),
+            NameAm = request.NameAm.TrimToNull(),
+            Description = request.Description.TrimToNull(),
             SortOrder = request.SortOrder,
             IsActive = request.IsActive,
             CreatedAt = DateTime.UtcNow
@@ -68,8 +70,8 @@ public class InventoryCatalogService : IInventoryCatalogService
         await EnsureCategoryNameFreeAsync(name, id, ct);
 
         category.Name = name;
-        category.NameAm = TrimOrNull(request.NameAm);
-        category.Description = TrimOrNull(request.Description);
+        category.NameAm = request.NameAm.TrimToNull();
+        category.Description = request.Description.TrimToNull();
         category.SortOrder = request.SortOrder;
         category.IsActive = request.IsActive;
         category.UpdatedAt = DateTime.UtcNow;
@@ -104,7 +106,7 @@ public class InventoryCatalogService : IInventoryCatalogService
             Id = Guid.NewGuid(),
             Code = code,
             Name = name,
-            NameAm = TrimOrNull(request.NameAm),
+            NameAm = request.NameAm.TrimToNull(),
             Kind = request.Kind,
             DisplayOrder = request.DisplayOrder,
             IsActive = true
@@ -178,7 +180,7 @@ public class InventoryCatalogService : IInventoryCatalogService
         if (request.MinQuantity < 0)
             throw new ValidationException("MinQuantity", "The minimum stock level cannot be negative.");
 
-        var sku = TrimOrNull(request.Sku);
+        var sku = request.Sku.TrimToNull();
         if (sku is not null && await _db.InventoryItems.AnyAsync(i => i.Sku == sku, ct))
             throw new ConflictException($"SKU '{sku}' is already used by another item.");
 
@@ -191,9 +193,9 @@ public class InventoryCatalogService : IInventoryCatalogService
             CategoryId = category.Id,
             Category = category,
             Name = name,
-            NameAm = TrimOrNull(request.NameAm),
+            NameAm = request.NameAm.TrimToNull(),
             Sku = sku,
-            Notes = TrimOrNull(request.Notes),
+            Notes = request.Notes.TrimToNull(),
             BaseUnitId = baseUnit.Id,
             BaseUnit = baseUnit,
             MinQuantity = request.MinQuantity,
@@ -272,7 +274,7 @@ public class InventoryCatalogService : IInventoryCatalogService
         if (request.MinQuantity < 0)
             throw new ValidationException("MinQuantity", "The minimum stock level cannot be negative.");
 
-        var sku = TrimOrNull(request.Sku);
+        var sku = request.Sku.TrimToNull();
         if (sku is not null && await _db.InventoryItems.AnyAsync(i => i.Sku == sku && i.Id != id, ct))
             throw new ConflictException($"SKU '{sku}' is already used by another item.");
 
@@ -291,9 +293,9 @@ public class InventoryCatalogService : IInventoryCatalogService
         item.CategoryId = category.Id;
         item.Category = category;
         item.Name = name;
-        item.NameAm = TrimOrNull(request.NameAm);
+        item.NameAm = request.NameAm.TrimToNull();
         item.Sku = sku;
-        item.Notes = TrimOrNull(request.Notes);
+        item.Notes = request.Notes.TrimToNull();
         item.BaseUnitId = baseUnit.Id;
         item.BaseUnit = baseUnit;
         item.MinQuantity = request.MinQuantity;
@@ -432,7 +434,7 @@ public class InventoryCatalogService : IInventoryCatalogService
                 QuantityDelta = baseQuantity,
                 UnitCost = costPerBaseUnit,
                 ReferenceType = StockReferenceType.OpeningStock.ToString(),
-                Note = TrimOrNull(request.Note),
+                Note = request.Note.TrimToNull(),
                 CreatedByUserId = _currentUserService.UserId,
                 CreatedAt = now
             });
@@ -536,8 +538,6 @@ public class InventoryCatalogService : IInventoryCatalogService
         return trimmed;
     }
 
-    private static string? TrimOrNull(string? value)
-        => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static InventoryCategoryDto MapCategory(InventoryCategory category, int itemCount) => new()
     {
@@ -556,7 +556,7 @@ public class InventoryCatalogService : IInventoryCatalogService
         Code = unit.Code,
         Name = unit.Name,
         NameAm = unit.NameAm,
-        Kind = unit.Kind.ToString().ToUpperInvariant(),
+        Kind = unit.Kind.ToWire(),
         DisplayOrder = unit.DisplayOrder,
         IsActive = unit.IsActive
     };
@@ -583,7 +583,7 @@ public class InventoryCatalogService : IInventoryCatalogService
                 UnitId = u.UnitId,
                 Code = u.Unit?.Code ?? string.Empty,
                 Name = u.Unit?.Name ?? string.Empty,
-                Kind = u.Unit?.Kind.ToString().ToUpperInvariant() ?? string.Empty,
+                Kind = u.Unit?.Kind.ToWire() ?? string.Empty,
                 FactorToBase = u.FactorToBase,
                 IsDefaultPurchase = u.IsDefaultPurchase
             })

@@ -1,4 +1,7 @@
 import QRCode from 'qrcode';
+import { CustomerOrderStatus, OrderType, TableBookingStatus } from './enums';
+
+export { CustomerOrderStatus, TableBookingStatus };
 
 /**
  * Customer QR menu helpers. Every active restaurant has a public menu link and QR
@@ -27,8 +30,6 @@ export function qrCodeDataUrl(text: string, size = 320): Promise<string> {
   return QRCode.toDataURL(text, { width: size, margin: 2, errorCorrectionLevel: 'M' });
 }
 
-export type CustomerOrderStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED';
-
 export interface CustomerOrderItem {
   menuItemId: string;
   name: string;
@@ -41,7 +42,7 @@ export interface CustomerOrder {
   id: string;
   code: string;
   status: CustomerOrderStatus;
-  orderType: 'DINE_IN' | 'TAKEAWAY' | 'TAKEOUT';
+  orderType: OrderType;
   tableNumber?: string | null;
   customerName?: string | null;
   customerPhone?: string | null;
@@ -96,8 +97,6 @@ export interface QrMenu {
   branches: QrMenuBranch[];
   categories: QrMenuCategory[];
 }
-
-export type TableBookingStatus = 'PENDING' | 'CONFIRMED' | 'DECLINED' | 'CANCELLED';
 
 /** What the customer sees about their own booking request. */
 export interface PublicTableBooking {

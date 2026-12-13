@@ -10,6 +10,7 @@ using RestaurantManagement.Infrustructure.Common.Responses;
 using RestaurantManagement.Infrustructure.Data;
 using RestaurantManagement.Infrustructure.Enums.Inventory;
 using RestaurantManagement.Infrustructure.Models.Inventory;
+using RestaurantManagement.Infrustructure.Common.Extensions;
 
 namespace RestaurantManagement.Implementation.Services.Inventory;
 
@@ -57,7 +58,7 @@ public class InventoryStockService : IInventoryStockService
             LocationId = location.Id,
             Location = location,
             ReceivedAt = receivedAt,
-            Note = TrimOrNull(request.Note),
+            Note = request.Note.TrimToNull(),
             CreatedByUserId = _currentUserService.UserId,
             CreatedAt = now
         };
@@ -226,7 +227,7 @@ public class InventoryStockService : IInventoryStockService
                 FromLocation = from,
                 ToLocationId = to.Id,
                 ToLocation = to,
-                Note = TrimOrNull(request.Note),
+                Note = request.Note.TrimToNull(),
                 CreatedByUserId = _currentUserService.UserId,
                 CreatedAt = now
             };
@@ -393,21 +394,12 @@ public class InventoryStockService : IInventoryStockService
 
         foreach (var input in inputs)
         {
-            if (!items.TryGetValue(input.ItemId, out var item))
-                throw new ValidationException("Lines", "One of the selected items no longer exists.");
-
-            var itemUnit = ResolveUnit(item, input.UnitId);
-
-            if (input.Quantity <= 0)
-                throw new ValidationException("Lines", $"The quantity for '{item.Name}' must be greater than zero.");
+            var (item, itemUnit) = ResolveLine(items, input.ItemId, input.UnitId, input.Quantity);
 
             if (input.UnitCost < 0)
                 throw new ValidationException("Lines", $"The unit cost for '{item.Name}' cannot be negative.");
 
-            var baseQuantity = Math.Round(input.Quantity * itemUnit.FactorToBase, 3);
-            if (baseQuantity <= 0)
-                throw new ValidationException("Lines", $"The converted quantity for '{item.Name}' must be greater than zero.");
-
+            var baseQuantity = ToBaseQuantity(item, itemUnit, input.Quantity);
             var costPerBase = Math.Round(input.UnitCost / itemUnit.FactorToBase, 4);
 
             result.Add(new PreparedLine(
@@ -432,17 +424,8 @@ public class InventoryStockService : IInventoryStockService
 
         foreach (var input in inputs)
         {
-            if (!items.TryGetValue(input.ItemId, out var item))
-                throw new ValidationException("Lines", "One of the selected items no longer exists.");
-
-            var itemUnit = ResolveUnit(item, input.UnitId);
-
-            if (input.Quantity <= 0)
-                throw new ValidationException("Lines", $"The quantity for '{item.Name}' must be greater than zero.");
-
-            var baseQuantity = Math.Round(input.Quantity * itemUnit.FactorToBase, 3);
-            if (baseQuantity <= 0)
-                throw new ValidationException("Lines", $"The converted quantity for '{item.Name}' must be greater than zero.");
+            var (item, itemUnit) = ResolveLine(items, input.ItemId, input.UnitId, input.Quantity);
+            var baseQuantity = ToBaseQuantity(item, itemUnit, input.Quantity);
 
             result.Add(new PreparedLine(
                 item,
@@ -456,6 +439,32 @@ public class InventoryStockService : IInventoryStockService
         }
 
         return result;
+    }
+
+    /// <summary>Validates the item, its unit and a positive quantity for a document line.</summary>
+    private static (InventoryItem Item, InventoryItemUnit Unit) ResolveLine(
+        IReadOnlyDictionary<Guid, InventoryItem> items,
+        Guid itemId,
+        Guid unitId,
+        decimal quantity)
+    {
+        if (!items.TryGetValue(itemId, out var item))
+            throw new ValidationException("Lines", "One of the selected items no longer exists.");
+
+        var itemUnit = ResolveUnit(item, unitId);
+
+        if (quantity <= 0)
+            throw new ValidationException("Lines", $"The quantity for '{item.Name}' must be greater than zero.");
+
+        return (item, itemUnit);
+    }
+
+    private static decimal ToBaseQuantity(InventoryItem item, InventoryItemUnit itemUnit, decimal quantity)
+    {
+        var baseQuantity = Math.Round(quantity * itemUnit.FactorToBase, 3);
+        if (baseQuantity <= 0)
+            throw new ValidationException("Lines", $"The converted quantity for '{item.Name}' must be greater than zero.");
+        return baseQuantity;
     }
 
     private static InventoryItemUnit ResolveUnit(InventoryItem item, Guid unitId)
@@ -516,8 +525,6 @@ public class InventoryStockService : IInventoryStockService
             .Where(b => b.LocationId == locationId && itemIds.Contains(b.ItemId))
             .ToDictionaryAsync(b => b.ItemId, b => b, ct);
 
-    private static string? TrimOrNull(string? value)
-        => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static PurchaseReceiptDto MapPurchase(PurchaseReceipt receipt) => new()
     {

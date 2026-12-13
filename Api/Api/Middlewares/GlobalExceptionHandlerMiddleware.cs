@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using RestaurantManagement.Infrustructure.Common.Exceptions;
 using RestaurantManagement.Infrustructure.Common.Responses;
 using AppValidationException = RestaurantManagement.Infrustructure.Common.Exceptions.ValidationException;
+using RestaurantManagement.Infrustructure.Common.Constants;
 
 namespace RestaurantManagement.Api.Middlewares;
 
@@ -57,7 +58,7 @@ public class GlobalExceptionHandlerMiddleware
                 409,
                 ApiResponse<object?>.Fail(
                     "This record changed while it was being saved. Reload the page and try again.",
-                    "CONCURRENCY_CONFLICT")
+                    ErrorCodes.ConcurrencyConflict)
             ),
 
             // Fallback: log the full details server-side, return a sanitised 500
@@ -73,8 +74,8 @@ public class GlobalExceptionHandlerMiddleware
                 exception switch
                 {
                     AppException appEx => appEx.ErrorCode,
-                    DbUpdateConcurrencyException => "CONCURRENCY_CONFLICT",
-                    _ => "UNEXPECTED_EXCEPTION"
+                    DbUpdateConcurrencyException => ErrorCodes.ConcurrencyConflict,
+                    _ => ErrorCodes.UnexpectedException
                 },
                 context.Request.Method, context.Request.Path);
 
@@ -89,7 +90,7 @@ public class GlobalExceptionHandlerMiddleware
         // Never surface exception details: they can reveal schema, connection strings,
         // file paths, or other internal state. The full exception is logged above.
         return (500, ApiResponse<object?>.Fail(
-            "An unexpected error occurred. Please try again later.",
-            "INTERNAL_SERVER_ERROR"));
+            ErrorMessages.UnexpectedError,
+            ErrorCodes.InternalServerError));
     }
 }

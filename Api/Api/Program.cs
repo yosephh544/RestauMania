@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using RestaurantManagement.Api.Extensions;
 using RestaurantManagement.Api.Json;
 using RestaurantManagement.Infrustructure.Common.Responses;
+using RestaurantManagement.Infrustructure.Common.Constants;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -45,7 +46,7 @@ builder.Services.AddRateLimiter(options =>
         await context.HttpContext.Response.WriteAsJsonAsync(
             ApiResponse<object?>.Fail(
                 "Too many attempts. Wait a minute and try again.",
-                "RATE_LIMITED"),
+                ErrorCodes.RateLimited),
             cancellationToken: token);
     };
 

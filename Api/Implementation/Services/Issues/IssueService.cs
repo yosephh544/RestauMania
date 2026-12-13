@@ -43,10 +43,9 @@ public class IssueService : IIssueService
             query = query.Where(c => c.Order.WaiterId == waiterId);
         }
 
-        if (!string.IsNullOrWhiteSpace(request.Status) &&
-            !request.Status.Equals("ALL", StringComparison.OrdinalIgnoreCase))
+        if (!QueryFilters.IsAll(request.Status))
         {
-            var resolved = request.Status.Equals("RESOLVED", StringComparison.OrdinalIgnoreCase);
+            var resolved = request.Status!.Trim().Equals(QueryFilters.Resolved, StringComparison.OrdinalIgnoreCase);
             query = resolved
                 ? query.Where(c => c.ResolvedAt != null)
                 : query.Where(c => c.ResolvedAt == null);
@@ -69,8 +68,7 @@ public class IssueService : IIssueService
 
     public async Task<IssueResponse> ResolveAsync(Guid issueId, CancellationToken ct = default)
     {
-        var userId = _currentUserService.UserId
-            ?? throw new UnauthorizedException("User identity could not be verified.");
+        var userId = _currentUserService.RequireUserId();
 
         var issue = await _dbContext.OrderCancellations
             .Include(c => c.Order)

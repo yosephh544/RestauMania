@@ -9,6 +9,8 @@ using RestaurantManagement.Infrustructure.Common.Exceptions;
 using RestaurantManagement.Infrustructure.Data;
 using RestaurantManagement.Infrustructure.Enums.Identity;
 using RestaurantManagement.Infrustructure.Models.Identity;
+using RestaurantManagement.Implementation.Services.Common;
+using RestaurantManagement.Infrustructure.Enums;
 
 namespace RestaurantManagement.Implementation.Services.Authentication;
 
@@ -80,11 +82,11 @@ public class PasswordResetService : IPasswordResetService
             .AsQueryable();
 
         var normalized = (status ?? string.Empty).Trim().ToUpperInvariant();
-        if (normalized is "" or "OPEN" or "ACTIVE")
+        if (normalized is "" or QueryFilters.Open or QueryFilters.Active)
         {
             query = query.Where(r => r.Status == PasswordResetStatus.Pending || r.Status == PasswordResetStatus.Approved);
         }
-        else if (normalized != "ALL" && Enum.TryParse<PasswordResetStatus>(normalized, true, out var parsed))
+        else if (normalized != QueryFilters.All && Enum.TryParse<PasswordResetStatus>(normalized, true, out var parsed))
         {
             query = query.Where(r => r.Status == parsed);
         }
@@ -107,7 +109,7 @@ public class PasswordResetService : IPasswordResetService
             Username = r.User.Username,
             Phone = r.User.Phone,
             Role = r.User.RoleEntity?.Name ?? r.User.Role.ToString(),
-            Status = r.Status.ToString().ToUpperInvariant(),
+            Status = r.Status.ToWire(),
             RequestedAt = r.RequestedAt,
             ApprovedAt = r.ApprovedAt,
             ApprovedByName = r.ApprovedBy?.FullName,
@@ -209,15 +211,7 @@ public class PasswordResetService : IPasswordResetService
         reset.CodeHash = null;
 
         // A forgotten password means any old session may be in someone else's hands.
-        var tokens = await _dbContext.RefreshTokens
-            .Where(t => t.UserId == user.Id && !t.IsRevoked)
-            .ToListAsync(ct);
-        foreach (var token in tokens)
-        {
-            token.IsRevoked = true;
-            token.RevokedAt = now;
-            token.RevokedReason = "Password reset";
-        }
+        await _dbContext.RevokeActiveRefreshTokensAsync(user.Id, RefreshTokenRevokeReasons.PasswordReset, ct, now);
 
         await _dbContext.SaveChangesAsync(ct);
         return new PasswordResetRedeemedResponse { Username = user.Username };

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using RestaurantManagement.Infrustructure.Common.Exceptions;
 using RestaurantManagement.Infrustructure.Data;
 using RestaurantManagement.Infrustructure.Models.Tenancy;
+using RestaurantManagement.Infrustructure.Common.Extensions;
 
 namespace RestaurantManagement.Implementation.Services.QrMenu;
 
@@ -60,7 +61,7 @@ internal static class PublicRestaurantLookup
                 : throw new ValidationException("BranchId", "Choose a valid branch.");
         }
 
-        var code = string.IsNullOrWhiteSpace(branchCode) ? null : branchCode.Trim();
+        var code = branchCode.TrimToNull();
         if (code is not null)
         {
             var match = branches.FirstOrDefault(b => string.Equals(b.Code, code, StringComparison.OrdinalIgnoreCase));

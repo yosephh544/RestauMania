@@ -5,7 +5,6 @@ using RestaurantManagement.Api.Controllers.Common;
 using RestaurantManagement.Implementation.Dtos.Menu;
 using RestaurantManagement.Implementation.Interfaces.Menu;
 using RestaurantManagement.Infrustructure.Common.Constants;
-using RestaurantManagement.Infrustructure.Common.Exceptions;
 
 namespace RestaurantManagement.Api.Controllers.Menu;
 
@@ -14,17 +13,8 @@ namespace RestaurantManagement.Api.Controllers.Menu;
 [Route("api/v1/menu")]
 public class MenuController : ApiControllerBase
 {
-    private const long MaxImageBytes = 5 * 1024 * 1024;
     private const string UploadFolder = "uploads/menu";
     private const string UploadUrlPrefix = "/uploads/menu/";
-
-    private static readonly Dictionary<string, string> AllowedImageTypes = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["image/jpeg"] = ".jpg",
-        ["image/png"] = ".png",
-        ["image/webp"] = ".webp",
-        ["image/gif"] = ".gif"
-    };
 
     private readonly IMenuService _menuService;
     private readonly IWebHostEnvironment _environment;
@@ -132,34 +122,16 @@ public class MenuController : ApiControllerBase
     /// </summary>
     [HttpPost("items/{itemId:guid}/image")]
     [Permission(Permissions.ItemsManage)]
-    [RequestSizeLimit(MaxImageBytes)]
+    [RequestSizeLimit(ImageUploadStorage.MaxImageBytes)]
     [Consumes("multipart/form-data")]
     [ProducesResponseType(typeof(Infrustructure.Common.Responses.ApiResponse<MenuItemResponse>), 200)]
     public async Task<IActionResult> UploadMenuItemImage([FromRoute] Guid itemId, IFormFile? file, CancellationToken ct)
     {
-        if (file is null || file.Length == 0)
-            throw new ValidationException("file", "Choose an image file to upload.");
-
-        if (file.Length > MaxImageBytes)
-            throw new ValidationException("file", "Image must be 5 MB or smaller.");
-
-        if (!AllowedImageTypes.TryGetValue(file.ContentType ?? string.Empty, out var extension))
-            throw new ValidationException("file", "Use a JPG, PNG, WEBP or GIF image.");
-
-        if (!await HasValidImageSignatureAsync(file, extension, ct))
-            throw new ValidationException("file", "The file content does not match a supported image type.");
-
         var existing = await _menuService.GetMenuItemByIdAsync(itemId, ct);
+        var imageUrl = await ImageUploadStorage.SaveAsync(file, _environment, UploadFolder, UploadUrlPrefix, itemId.ToString("N"), ct);
 
-        var folder = Path.Combine(WebRootPath, UploadFolder);
-        Directory.CreateDirectory(folder);
-        var fileName = $"{itemId:N}-{Guid.NewGuid():N}{extension}";
-        await using (var stream = System.IO.File.Create(Path.Combine(folder, fileName)))
-            await file.CopyToAsync(stream, ct);
-
-        var imageUrl = $"{UploadUrlPrefix}{fileName}";
         var updated = await _menuService.UpdateMenuItemAsync(itemId, new UpdateMenuItemRequest { ImageUrl = imageUrl }, ct);
-        DeleteUploadedImage(existing.ImageUrl);
+        ImageUploadStorage.Delete(_environment, existing.ImageUrl, UploadUrlPrefix, UploadFolder);
 
         return OkResponse(updated, "Menu item image uploaded successfully.");
     }
@@ -174,50 +146,8 @@ public class MenuController : ApiControllerBase
     {
         var existing = await _menuService.GetMenuItemByIdAsync(itemId, ct);
         var updated = await _menuService.UpdateMenuItemAsync(itemId, new UpdateMenuItemRequest { ImageUrl = string.Empty }, ct);
-        DeleteUploadedImage(existing.ImageUrl);
+        ImageUploadStorage.Delete(_environment, existing.ImageUrl, UploadUrlPrefix, UploadFolder);
 
         return OkResponse(updated, "Menu item image removed.");
-    }
-
-    private string WebRootPath => _environment.WebRootPath ?? Path.Combine(_environment.ContentRootPath, "wwwroot");
-
-    private static async Task<bool> HasValidImageSignatureAsync(IFormFile file, string extension, CancellationToken ct)
-    {
-        var buffer = new byte[12];
-        await using var stream = file.OpenReadStream();
-        var read = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length), ct);
-        if (read < 4)
-            return false;
-
-        return extension switch
-        {
-            ".jpg" => buffer[0] == 0xFF && buffer[1] == 0xD8 && buffer[2] == 0xFF,
-            ".png" => buffer[0] == 0x89 && buffer[1] == 0x50 && buffer[2] == 0x4E && buffer[3] == 0x47,
-            ".gif" => buffer[0] == 'G' && buffer[1] == 'I' && buffer[2] == 'F' && buffer[3] == '8',
-            ".webp" => read >= 12 &&
-                       buffer[0] == 'R' && buffer[1] == 'I' && buffer[2] == 'F' && buffer[3] == 'F' &&
-                       buffer[8] == 'W' && buffer[9] == 'E' && buffer[10] == 'B' && buffer[11] == 'P',
-            _ => false
-        };
-    }
-
-    private void DeleteUploadedImage(string? imageUrl)
-    {
-        if (string.IsNullOrWhiteSpace(imageUrl) ||
-            !imageUrl.StartsWith(UploadUrlPrefix, StringComparison.OrdinalIgnoreCase))
-            return;
-
-        var fileName = Path.GetFileName(imageUrl);
-        if (string.IsNullOrWhiteSpace(fileName)) return;
-
-        var path = Path.Combine(WebRootPath, UploadFolder, fileName);
-        try
-        {
-            if (System.IO.File.Exists(path)) System.IO.File.Delete(path);
-        }
-        catch (IOException)
-        {
-            // The new image is already saved; a stale file must not fail the request.
-        }
     }
 }

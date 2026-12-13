@@ -1,3 +1,5 @@
+using RestaurantManagement.Infrustructure.Common.Constants;
+
 namespace RestaurantManagement.Infrustructure.Common.Exceptions;
 
 /// <summary>
@@ -7,5 +9,5 @@ namespace RestaurantManagement.Infrustructure.Common.Exceptions;
 public class BadRequestException : AppException
 {
     public BadRequestException(string message)
-        : base(message, 400, "BAD_REQUEST") { }
+        : base(message, 400, ErrorCodes.BadRequest) { }
 }

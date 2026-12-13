@@ -129,3 +129,25 @@ export enum TableStatus {
   Reserved = 'RESERVED',
   OutOfService = 'OUTOFSERVICE',
 }
+
+/** Mirrors RestaurantManagement.Infrustructure.Enums.Inventory.UnitKind. */
+export enum UnitKind {
+  Weight = 'WEIGHT',
+  Volume = 'VOLUME',
+  Count = 'COUNT',
+}
+
+/** Mirrors RestaurantManagement.Infrustructure.Enums.Orders.CustomerOrderStatus (QR menu orders). */
+export enum CustomerOrderStatus {
+  Pending = 'PENDING',
+  Accepted = 'ACCEPTED',
+  Rejected = 'REJECTED',
+}
+
+/** Mirrors RestaurantManagement.Infrustructure.Enums.Orders.TableBookingStatus. */
+export enum TableBookingStatus {
+  Pending = 'PENDING',
+  Confirmed = 'CONFIRMED',
+  Declined = 'DECLINED',
+  Cancelled = 'CANCELLED',
+}

@@ -10,6 +10,7 @@ using RestaurantManagement.Infrustructure.Common.Responses;
 using RestaurantManagement.Infrustructure.Common.Tenancy;
 using RestaurantManagement.Infrustructure.Data;
 using RestaurantManagement.Infrustructure.Models.Identity;
+using RestaurantManagement.Implementation.Services.Common;
 
 namespace RestaurantManagement.Implementation.Services.Authorization;
 
@@ -73,7 +74,7 @@ public class UserService : IUserService
             BranchId = membership.BranchId,
             FullName = request.FullName.Trim(),
             Username = username,
-            Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim(),
+            Phone = request.Phone.TrimToNull(),
             Role = ParseLegacyRole(roleName),
             RoleId = role.Id,
             RoleEntity = role,
@@ -217,10 +218,9 @@ public class UserService : IUserService
             throw new ValidationException("Password", "This account has no password yet. Set one so the member can sign in.");
 
         user.UpdatedAt = DateTime.UtcNow;
-        await _dbContext.SaveChangesAsync(ct);
-
         if (credentialsChanged || roleChanged)
-            await RevokeRefreshTokensAsync(user.Id, "Account was updated by an administrator", ct);
+            await _dbContext.RevokeActiveRefreshTokensAsync(user.Id, RefreshTokenRevokeReasons.UpdatedByAdministrator, ct);
+        await _dbContext.SaveChangesAsync(ct);
 
         return MapToResponse(user);
     }
@@ -243,15 +243,7 @@ public class UserService : IUserService
         user.UpdatedAt = DateTime.UtcNow;
 
         if (!request.IsActive)
-        {
-            var activeTokens = await _dbContext.RefreshTokens.Where(t => t.UserId == userId && !t.IsRevoked).ToListAsync(ct);
-            foreach (var token in activeTokens)
-            {
-                token.IsRevoked = true;
-                token.RevokedAt = DateTime.UtcNow;
-                token.RevokedReason = "User account was deactivated";
-            }
-        }
+            await _dbContext.RevokeActiveRefreshTokensAsync(userId, RefreshTokenRevokeReasons.AccountDeactivated, ct);
         await _dbContext.SaveChangesAsync(ct);
         return MapToResponse(user);
     }
@@ -329,24 +321,6 @@ public class UserService : IUserService
     private static bool IsUnscheduledRole(string roleName) =>
         string.Equals(roleName, Roles.SuperAdmin, StringComparison.OrdinalIgnoreCase) ||
         string.Equals(roleName, Roles.Owner, StringComparison.OrdinalIgnoreCase);
-
-    private async Task RevokeRefreshTokensAsync(Guid userId, string reason, CancellationToken ct)
-    {
-        var tokens = await _dbContext.RefreshTokens
-            .Where(t => t.UserId == userId && !t.IsRevoked)
-            .ToListAsync(ct);
-        if (tokens.Count == 0)
-            return;
-
-        var now = DateTime.UtcNow;
-        foreach (var token in tokens)
-        {
-            token.IsRevoked = true;
-            token.RevokedAt = now;
-            token.RevokedReason = reason;
-        }
-        await _dbContext.SaveChangesAsync(ct);
-    }
 
     private static UserResponse MapToResponse(User user) => new()
     {

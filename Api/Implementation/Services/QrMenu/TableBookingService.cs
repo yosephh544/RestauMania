@@ -7,6 +7,7 @@ using RestaurantManagement.Infrustructure.Data;
 using RestaurantManagement.Infrustructure.Enums;
 using RestaurantManagement.Infrustructure.Enums.Orders;
 using RestaurantManagement.Infrustructure.Models.Orders;
+using RestaurantManagement.Infrustructure.Common.Extensions;
 
 namespace RestaurantManagement.Implementation.Services.QrMenu;
 
@@ -43,9 +44,9 @@ public class TableBookingService : ITableBookingService
         var branchId = await PublicRestaurantLookup.ResolveBranchAsync(
             _dbContext, restaurant.Id, request.BranchId, request.BranchCode, ct);
 
-        var name = Clean(request.CustomerName)
+        var name = request.CustomerName.TrimToNull()
             ?? throw new ValidationException("CustomerName", "Enter your name.");
-        var phone = Clean(request.CustomerPhone)
+        var phone = request.CustomerPhone.TrimToNull()
             ?? throw new ValidationException("CustomerPhone", "Enter a phone number so the restaurant can reach you.");
 
         if (request.PartySize is < 1 or > 50)
@@ -66,7 +67,7 @@ public class TableBookingService : ITableBookingService
             CustomerPhone = phone,
             PartySize = request.PartySize,
             ReservedFor = request.ReservedFor.UtcDateTime,
-            Notes = Clean(request.Notes),
+            Notes = request.Notes.TrimToNull(),
             Status = TableBookingStatus.Pending,
             CreatedAt = now.UtcDateTime
         };
@@ -118,8 +119,8 @@ public class TableBookingService : ITableBookingService
             throw new ConflictException("This booking was already handled.");
 
         booking.Status = TableBookingStatus.Confirmed;
-        booking.TableNumber = Clean(request.TableNumber);
-        booking.StaffNote = Clean(request.Note);
+        booking.TableNumber = request.TableNumber.TrimToNull();
+        booking.StaffNote = request.Note.TrimToNull();
         Stamp(booking);
         await SaveAsync(ct);
         return Map(booking);
@@ -135,7 +136,7 @@ public class TableBookingService : ITableBookingService
             throw new ConflictException("This booking was already handled.");
 
         booking.Status = TableBookingStatus.Declined;
-        booking.StaffNote = Clean(request.Reason);
+        booking.StaffNote = request.Reason.TrimToNull();
         Stamp(booking);
         await SaveAsync(ct);
         return Map(booking);
@@ -151,7 +152,7 @@ public class TableBookingService : ITableBookingService
             throw new ConflictException("Only confirmed bookings can be cancelled.");
 
         booking.Status = TableBookingStatus.Cancelled;
-        booking.StaffNote = Clean(request.Reason) ?? booking.StaffNote;
+        booking.StaffNote = request.Reason.TrimToNull() ?? booking.StaffNote;
         Stamp(booking);
         await SaveAsync(ct);
         return Map(booking);
@@ -165,8 +166,7 @@ public class TableBookingService : ITableBookingService
 
     private void Stamp(TableBooking booking)
     {
-        booking.HandledByUserId = _currentUserService.UserId
-            ?? throw new UnauthorizedException("Staff identity could not be verified from token.");
+        booking.HandledByUserId = _currentUserService.RequireUserId();
         booking.HandledAt = _clock.GetUtcNow().UtcDateTime;
     }
 
@@ -182,8 +182,6 @@ public class TableBookingService : ITableBookingService
         }
     }
 
-    private static string? Clean(string? value) =>
-        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static PublicTableBookingResponse MapPublic(TableBooking booking) => new()
     {

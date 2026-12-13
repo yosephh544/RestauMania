@@ -23,6 +23,11 @@ namespace RestaurantManagement.Implementation.Services.Payment;
 
 public class PaymentService : IPaymentService
 {
+    // ArifPay webhook status words. Missing status means the gateway reported success.
+    private const string GatewayPaid = "PAID";
+    private static readonly HashSet<string> GatewaySuccessStatuses = new(StringComparer.OrdinalIgnoreCase) { GatewayPaid, "SUCCESS", "COMPLETED" };
+    private static readonly HashSet<string> GatewayFailureStatuses = new(StringComparer.OrdinalIgnoreCase) { "FAILED", "CANCELLED" };
+
     private readonly RestaurantDbContext _dbContext;
     private readonly ICurrentUserService _currentUserService;
     private readonly IBankReceiptVerifier _bankReceiptVerifier;
@@ -46,8 +51,7 @@ public class PaymentService : IPaymentService
 
     public async Task<PaymentResponse> InitiatePaymentAsync(InitiatePaymentRequest request, CancellationToken ct = default)
     {
-        var initiatorId = _currentUserService.UserId
-            ?? throw new UnauthorizedException("User identity could not be verified from token.");
+        var initiatorId = _currentUserService.RequireUserId();
 
         Bill bill;
         DiningSession session;
@@ -334,8 +338,7 @@ public class PaymentService : IPaymentService
         RecordDigitalPaymentRequest request,
         CancellationToken ct = default)
     {
-        var initiatorId = _currentUserService.UserId
-            ?? throw new UnauthorizedException("User identity could not be verified from token.");
+        var initiatorId = _currentUserService.RequireUserId();
 
         // Legacy web clients may submit a captured link and a manually typed reference.
         // The link identifies the bank lookup; raw QR submissions retain strict input checks.
@@ -561,10 +564,10 @@ public class PaymentService : IPaymentService
         if (payload.Amount > 0 && Math.Abs(payload.Amount - payment.TotalAmount) > 0.01m)
             throw new ValidationException("Amount", "Webhook amount does not match the payment total.");
 
-        var statusUpper = (payload.Status ?? "PAID").ToUpperInvariant();
+        var gatewayStatus = payload.Status ?? GatewayPaid;
 
         await using var settlement = await _dbContext.Database.BeginTransactionAsync(ct);
-        if (statusUpper == "PAID" || statusUpper == "SUCCESS" || statusUpper == "COMPLETED")
+        if (GatewaySuccessStatuses.Contains(gatewayStatus))
         {
             if (payment.Order.PaymentStatus is PaymentStatus.RefundPending or PaymentStatus.Refunded)
                 throw new ConflictException("Payment cannot be settled because the order is being refunded.");
@@ -607,7 +610,7 @@ public class PaymentService : IPaymentService
                 await EnsureWaiterTipAsync(payment, payment.Order.WaiterId, ct);
             }
         }
-        else if (statusUpper == "FAILED" || statusUpper == "CANCELLED")
+        else if (GatewayFailureStatuses.Contains(gatewayStatus))
         {
             payment.Status = PaymentGatewayStatus.Failed;
             payment.UpdatedAt = DateTime.UtcNow;
@@ -756,8 +759,7 @@ public class PaymentService : IPaymentService
         TransferPaymentRequest request,
         CancellationToken ct = default)
     {
-        var initiatorId = _currentUserService.UserId
-            ?? throw new UnauthorizedException("User identity could not be verified from token.");
+        var initiatorId = _currentUserService.RequireUserId();
 
         var payment = await _dbContext.Payments
             .Include(p => p.Order)
@@ -927,8 +929,7 @@ public class PaymentService : IPaymentService
 
     public async Task<PagedResponse<TipLedgerItemResponse>> GetMyTipLedgerAsync(PagedRequest request, CancellationToken ct = default)
     {
-        var waiterId = _currentUserService.UserId
-            ?? throw new UnauthorizedException("User identity could not be verified from token.");
+        var waiterId = _currentUserService.RequireUserId();
 
         var query = _dbContext.WaiterTips
             .AsNoTracking()

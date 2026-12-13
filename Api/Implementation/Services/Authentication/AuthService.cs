@@ -12,6 +12,7 @@ using RestaurantManagement.Infrustructure.Common.Constants;
 using RestaurantManagement.Infrustructure.Common.Exceptions;
 using RestaurantManagement.Infrustructure.Data;
 using RestaurantManagement.Infrustructure.Models.Identity;
+using RestaurantManagement.Implementation.Services.Common;
 
 namespace RestaurantManagement.Implementation.Services.Authentication;
 
@@ -47,26 +48,40 @@ public class AuthService : IAuthService
         _logger = logger;
     }
 
-    public async Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken ct = default)
+    public Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken ct = default) =>
+        SignInAsync(request.Username, request.Password, user => user.PasswordHash, "Sign-in", request.DeviceToken, ct);
+
+    public Task<AuthResponse> PinLoginAsync(PinLoginRequest request, CancellationToken ct = default) =>
+        SignInAsync(request.Username, request.Pin, user => user.PinHash, "PIN sign-in", request.DeviceToken, ct);
+
+    /// <summary>
+    /// Shared password/PIN sign-in. Unknown users, wrong secrets and deactivated accounts
+    /// all answer with the same message, and unknown users still pay for a hash check so
+    /// response timing does not reveal which usernames exist.
+    /// </summary>
+    private async Task<AuthResponse> SignInAsync(
+        string rawUsername,
+        string secret,
+        Func<User, string?> storedHash,
+        string attemptKind,
+        string? deviceToken,
+        CancellationToken ct)
     {
-        var username = request.Username.Trim().ToLowerInvariant();
+        var username = rawUsername.Trim().ToLowerInvariant();
         EnsureNotLocked(username);
 
-        var user = await _dbContext.Users
-            .IgnoreQueryFilters()
-            .Include(u => u.RoleEntity)
-                .ThenInclude(r => r!.RolePermissions)
-                .ThenInclude(rp => rp.Permission)
+        var user = await UsersWithPermissions()
             .FirstOrDefaultAsync(u => u.Username == username, ct);
 
         if (user is null)
         {
-            BCrypt.Net.BCrypt.Verify(request.Password, DummyPasswordHash);
+            BCrypt.Net.BCrypt.Verify(secret, DummyPasswordHash);
             RegisterFailure(username);
             throw new UnauthorizedException(ErrorMessages.InvalidCredentials);
         }
 
-        if (string.IsNullOrEmpty(user.PasswordHash) || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
+        var hash = storedHash(user);
+        if (string.IsNullOrEmpty(hash) || !BCrypt.Net.BCrypt.Verify(secret, hash))
         {
             RegisterFailure(username);
             throw new UnauthorizedException(ErrorMessages.InvalidCredentials);
@@ -74,7 +89,7 @@ public class AuthService : IAuthService
 
         if (!user.IsActive)
         {
-            _logger.LogWarning("Sign-in blocked for deactivated account {Username}.", username);
+            _logger.LogWarning("{AttemptKind} blocked for deactivated account {Username}.", attemptKind, username);
             throw new UnauthorizedException(ErrorMessages.InvalidCredentials);
         }
 
@@ -82,46 +97,15 @@ public class AuthService : IAuthService
         await _shiftService.EnsureCanSignInAsync(user, ct);
         var activeBranchId = await ResolveActiveBranchAsync(user, null, ct);
 
-        return await GenerateAuthResponseAsync(user, request.DeviceToken, activeBranchId, ct);
+        return await GenerateAuthResponseAsync(user, deviceToken, activeBranchId, ct);
     }
 
-    public async Task<AuthResponse> PinLoginAsync(PinLoginRequest request, CancellationToken ct = default)
-    {
-        var username = request.Username.Trim().ToLowerInvariant();
-        EnsureNotLocked(username);
-
-        var user = await _dbContext.Users
-            .IgnoreQueryFilters()
-            .Include(u => u.RoleEntity)
-                .ThenInclude(r => r!.RolePermissions)
-                .ThenInclude(rp => rp.Permission)
-            .FirstOrDefaultAsync(u => u.Username == username, ct);
-
-        if (user is null)
-        {
-            BCrypt.Net.BCrypt.Verify(request.Pin, DummyPasswordHash);
-            RegisterFailure(username);
-            throw new UnauthorizedException(ErrorMessages.InvalidCredentials);
-        }
-
-        if (string.IsNullOrEmpty(user.PinHash) || !BCrypt.Net.BCrypt.Verify(request.Pin, user.PinHash))
-        {
-            RegisterFailure(username);
-            throw new UnauthorizedException(ErrorMessages.InvalidCredentials);
-        }
-
-        if (!user.IsActive)
-        {
-            _logger.LogWarning("PIN sign-in blocked for deactivated account {Username}.", username);
-            throw new UnauthorizedException(ErrorMessages.InvalidCredentials);
-        }
-
-        _cache.Remove(FailureKey(username));
-        await _shiftService.EnsureCanSignInAsync(user, ct);
-        var activeBranchId = await ResolveActiveBranchAsync(user, null, ct);
-
-        return await GenerateAuthResponseAsync(user, request.DeviceToken, activeBranchId, ct);
-    }
+    /// <summary>Users across all tenants with their role permissions loaded, for token issuing.</summary>
+    private IQueryable<User> UsersWithPermissions() => _dbContext.Users
+        .IgnoreQueryFilters()
+        .Include(u => u.RoleEntity)
+            .ThenInclude(r => r!.RolePermissions)
+            .ThenInclude(rp => rp.Permission);
 
     public async Task<AuthResponse> RefreshTokenAsync(RefreshTokenRequest request, CancellationToken ct = default)
     {
@@ -140,7 +124,8 @@ public class AuthService : IAuthService
         // family instead of just rejecting this request.
         if (existingToken.IsRevoked)
         {
-            await RevokeAllRefreshTokensAsync(existingToken.UserId, "Refresh token reuse detected", ct);
+            await _dbContext.RevokeActiveRefreshTokensAsync(existingToken.UserId, RefreshTokenRevokeReasons.ReuseDetected, ct);
+            await _dbContext.SaveChangesAsync(ct);
             _logger.LogWarning("Refresh token reuse detected for user {UserId}; all sessions revoked.", existingToken.UserId);
             throw new UnauthorizedException(ErrorMessages.TokenExpired);
         }
@@ -154,9 +139,7 @@ public class AuthService : IAuthService
         await _shiftService.EnsureCanSignInAsync(existingToken.User, ct);
 
         // Rotate token: revoke old token
-        existingToken.IsRevoked = true;
-        existingToken.RevokedAt = DateTime.UtcNow;
-        existingToken.RevokedReason = "Rotated during token refresh";
+        existingToken.Revoke(RefreshTokenRevokeReasons.Rotated);
 
         var activeBranchId = await ResolveActiveBranchAsync(existingToken.User, existingToken.ActiveBranchId, ct);
         return await GenerateAuthResponseAsync(existingToken.User, existingToken.DeviceToken, activeBranchId, ct);
@@ -164,14 +147,9 @@ public class AuthService : IAuthService
 
     public async Task<AuthResponse> SwitchBranchAsync(SwitchBranchRequest request, CancellationToken ct = default)
     {
-        var userId = _currentUserService.UserId
-            ?? throw new UnauthorizedException();
+        var userId = _currentUserService.RequireUserId();
 
-        var user = await _dbContext.Users
-            .IgnoreQueryFilters()
-            .Include(u => u.RoleEntity)
-                .ThenInclude(r => r!.RolePermissions)
-                .ThenInclude(rp => rp.Permission)
+        var user = await UsersWithPermissions()
             .FirstOrDefaultAsync(u => u.Id == userId, ct)
             ?? throw new UnauthorizedException(ErrorMessages.InvalidToken);
 
@@ -195,9 +173,7 @@ public class AuthService : IAuthService
 
         if (token != null)
         {
-            token.IsRevoked = true;
-            token.RevokedAt = DateTime.UtcNow;
-            token.RevokedReason = "User logged out";
+            token.Revoke(RefreshTokenRevokeReasons.LoggedOut);
             if (!string.IsNullOrEmpty(request.DeviceToken) && token.DeviceToken == request.DeviceToken)
             {
                 token.DeviceToken = null; // Unregister push token
@@ -208,14 +184,9 @@ public class AuthService : IAuthService
 
     public async Task<EncryptedStaffProfileDto> GetCurrentUserProfileAsync(CancellationToken ct = default)
     {
-        var userId = _currentUserService.UserId
-            ?? throw new UnauthorizedException();
+        var userId = _currentUserService.RequireUserId();
 
-        var user = await _dbContext.Users
-            .IgnoreQueryFilters()
-            .Include(u => u.RoleEntity)
-                .ThenInclude(r => r!.RolePermissions)
-                .ThenInclude(rp => rp.Permission)
+        var user = await UsersWithPermissions()
             .FirstOrDefaultAsync(u => u.Id == userId, ct)
             ?? throw new NotFoundException(ErrorMessages.UserNotFound);
 
@@ -239,8 +210,7 @@ public class AuthService : IAuthService
 
     public async Task<MyProfileResponse> GetMyProfileAsync(CancellationToken ct = default)
     {
-        var userId = _currentUserService.UserId
-            ?? throw new UnauthorizedException();
+        var userId = _currentUserService.RequireUserId();
 
         var user = await _dbContext.Users
             .IgnoreQueryFilters()
@@ -257,8 +227,7 @@ public class AuthService : IAuthService
 
     public async Task<MyProfileResponse> UpdateMyProfileAsync(UpdateMyProfileRequest request, CancellationToken ct = default)
     {
-        var userId = _currentUserService.UserId
-            ?? throw new UnauthorizedException();
+        var userId = _currentUserService.RequireUserId();
 
         var user = await _dbContext.Users
             .IgnoreQueryFilters()
@@ -335,10 +304,9 @@ public class AuthService : IAuthService
         }
 
         user.UpdatedAt = DateTime.UtcNow;
-        await _dbContext.SaveChangesAsync(ct);
-
         if (usernameChange || passwordChange || pinChange)
-            await RevokeAllRefreshTokensAsync(user.Id, "Account credentials changed", ct);
+            await _dbContext.RevokeActiveRefreshTokensAsync(user.Id, RefreshTokenRevokeReasons.CredentialsChanged, ct);
+        await _dbContext.SaveChangesAsync(ct);
 
         return MapProfile(user);
     }
@@ -396,25 +364,6 @@ public class AuthService : IAuthService
 
     private static string FailureKey(string username) => $"auth-fail:{username}";
     private static string LockKey(string username) => $"auth-lock:{username}";
-
-    private async Task RevokeAllRefreshTokensAsync(Guid userId, string reason, CancellationToken ct)
-    {
-        var tokens = await _dbContext.RefreshTokens
-            .Where(t => t.UserId == userId && !t.IsRevoked)
-            .ToListAsync(ct);
-
-        if (tokens.Count == 0)
-            return;
-
-        var now = DateTime.UtcNow;
-        foreach (var token in tokens)
-        {
-            token.IsRevoked = true;
-            token.RevokedAt = now;
-            token.RevokedReason = reason;
-        }
-        await _dbContext.SaveChangesAsync(ct);
-    }
 
     private static MyProfileResponse MapProfile(User user) => new()
     {

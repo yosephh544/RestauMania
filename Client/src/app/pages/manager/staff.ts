@@ -3,7 +3,7 @@ import { TranslatePipe } from '../../core/i18n';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
-import { dayKey, initials, money, PayoutStatus, PayState, ROLE_LABEL, Role, StaffUser } from '../../core/models';
+import { dayKey, initials, isAdminRole, money, PayoutStatus, PayState, Role, ROLE_LABEL, StaffUser } from '../../core/models';
 import { translate } from '../../core/i18n';
 import { Store } from '../../core/store';
 import { ToastService } from '../../core/toast.service';
@@ -118,7 +118,7 @@ import { Icon } from '../../shared/icon';
                         [class.btn-danger]="member.active"
                         [class.btn-secondary]="!member.active"
                         type="button"
-                        [disabled]="member.role === Role.Owner || member.role === Role.SuperAdmin || member.id === currentUserId"
+                        [disabled]="isAdminRole(member.role) || member.id === currentUserId"
                         (click)="toggle(member)"
                       >
                         {{ member.active ? ('Deactivate' | t) : ('Activate' | t) }}
@@ -149,13 +149,14 @@ export class StaffPage {
 
   protected readonly money = money;
   protected readonly initials = initials;
+  protected readonly isAdminRole = isAdminRole;
   protected readonly query = signal('');
   protected readonly filter = signal<'ALL' | 'FLOOR' | 'INACTIVE'>('ALL');
 
   protected readonly currentUserId = this.auth.user()?.id ?? '';
   protected readonly Role = Role;
 
-  protected readonly isOwner = computed(() => this.auth.user()?.role === Role.Owner || this.auth.user()?.role === Role.SuperAdmin);
+  protected readonly isOwner = computed(() => isAdminRole(this.auth.user()?.role));
 
   protected readonly stats = computed(() => {
     const today = dayKey(new Date().toISOString());
@@ -205,7 +206,7 @@ export class StaffPage {
   }
 
   protected async toggle(member: StaffUser): Promise<void> {
-    if (member.role === Role.Owner || member.role === Role.SuperAdmin || member.id === this.currentUserId) {
+    if (isAdminRole(member.role) || member.id === this.currentUserId) {
       this.toast.show(translate('This account cannot be deactivated'), 'error');
       return;
     }

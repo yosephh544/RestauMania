@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { TranslatePipe, translate } from '../../core/i18n';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../core/auth.service';
-import { DefaultShiftSummary, initials, ROLE_LABEL, Role, shiftRange, StaffUser } from '../../core/models';
+import { DefaultShiftSummary, initials, isAdminRole, Role, ROLE_LABEL, shiftRange, StaffUser } from '../../core/models';
 import { Store } from '../../core/store';
 import { ToastService } from '../../core/toast.service';
 import { Icon } from '../../shared/icon';
@@ -561,7 +561,7 @@ export class UsersPage {
   }
 
   protected isAdminRole(role: Role): boolean {
-    return role === Role.SuperAdmin || role === Role.Owner;
+    return isAdminRole(role);
   }
 
   protected canManage(member: StaffUser): boolean {

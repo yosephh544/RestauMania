@@ -9,6 +9,7 @@ using RestaurantManagement.Infrustructure.Data;
 using RestaurantManagement.Infrustructure.Models.Configuration;
 using RestaurantManagement.Infrustructure.Models.Inventory;
 using RestaurantManagement.Infrustructure.Models.Tenancy;
+using RestaurantManagement.Infrustructure.Common.Extensions;
 
 namespace RestaurantManagement.Implementation.Services.Configuration;
 
@@ -77,8 +78,8 @@ public class SettingsService : ISettingsService
 
         settings.RestaurantName = branding.Restaurant?.Name ?? request.Restaurant.Trim();
         settings.BranchName = branding.Branch?.Name ?? request.Branch.Trim();
-        settings.Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim();
-        settings.Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim();
+        settings.Phone = request.Phone.TrimToNull();
+        settings.Address = request.Address.TrimToNull();
         settings.TaxRate = request.TaxRate;
         settings.PricesIncludeTax = request.PricesIncludeTax;
         settings.ServiceCharge = request.ServiceCharge;
@@ -88,10 +89,10 @@ public class SettingsService : ISettingsService
         settings.QrEnabled = request.Qr;
         settings.PhonePayEnabled = request.PhonePay;
         settings.WebhookSecret = webhookSecret;
-        settings.TelebirrNumber = string.IsNullOrWhiteSpace(request.Telebirr) ? null : request.Telebirr.Trim();
-        settings.CbeAccountNumber = string.IsNullOrWhiteSpace(request.Cbe) ? null : request.Cbe.Trim();
-        settings.AccountHolderName = string.IsNullOrWhiteSpace(request.AccountName) ? null : request.AccountName.Trim();
-        settings.PaymentQrUrl = string.IsNullOrWhiteSpace(request.PaymentQr) ? null : request.PaymentQr.Trim();
+        settings.TelebirrNumber = request.Telebirr.TrimToNull();
+        settings.CbeAccountNumber = request.Cbe.TrimToNull();
+        settings.AccountHolderName = request.AccountName.TrimToNull();
+        settings.PaymentQrUrl = request.PaymentQr.TrimToNull();
         settings.UpdatedAt = DateTime.UtcNow;
 
         await _dbContext.SaveChangesAsync(ct);
@@ -103,8 +104,7 @@ public class SettingsService : ISettingsService
         if (request.ApprovalThreshold < 0)
             throw new ValidationException("ApprovalThreshold", "The approval threshold cannot be negative.");
 
-        var actorId = _currentUserService.UserId
-            ?? throw new UnauthorizedException("Administrator identity could not be verified from token.");
+        var actorId = _currentUserService.RequireUserId();
 
         var branding = await LoadBrandingAsync(ct);
         var settings = await _dbContext.RestaurantSettings.FirstOrDefaultAsync(ct);

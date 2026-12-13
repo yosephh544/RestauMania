@@ -3,10 +3,11 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { TranslatePipe, translate } from '../../core/i18n';
 import {
+  defaultUnitId,
   INVENTORY_SEARCH_DEBOUNCE_MS,
   InventoryLocationCode,
-  InventoryPermissions,
   inventoryLocationLabel,
+  InventoryPermissions,
 } from '../../core/inventory';
 import { money } from '../../core/models';
 import { Store } from '../../core/store';
@@ -291,7 +292,7 @@ export class InventoryStockPage implements OnInit {
     const item = this.store.inventoryItems().find((i) => i.isActive) ?? this.store.inventoryItems()[0];
     this.openingDraft = {
       itemId: item?.id ?? '',
-      unitId: item?.units.find((u) => u.isDefaultPurchase)?.unitId ?? item?.units[0]?.unitId ?? '',
+      unitId: defaultUnitId(item?.units),
       quantity: null,
       unitCost: null,
       note: '',
@@ -316,8 +317,7 @@ export class InventoryStockPage implements OnInit {
 
   protected onOpeningItemChange(): void {
     const item = this.store.inventoryItems().find((i) => i.id === this.openingDraft.itemId);
-    this.openingDraft.unitId =
-      item?.units.find((u) => u.isDefaultPurchase)?.unitId ?? item?.units[0]?.unitId ?? '';
+    this.openingDraft.unitId = defaultUnitId(item?.units);
   }
 
   protected async saveOpening(): Promise<void> {

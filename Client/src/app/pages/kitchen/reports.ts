@@ -1,12 +1,11 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { TranslatePipe, translate } from '../../core/i18n';
-import { Station } from '../../core/models';
+import { TranslatePipe } from '../../core/i18n';
+import { periodLabel, periodStart, ReportPeriod, Station } from '../../core/models';
 import { Store } from '../../core/store';
 import { ToastService } from '../../core/toast.service';
 import { Icon } from '../../shared/icon';
 
-type Period = 'today' | 'week' | 'month';
 
 @Component({
   selector: 'app-station-reports',
@@ -130,7 +129,7 @@ export class StationReportsPage implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly toast = inject(ToastService);
 
-  protected readonly period = signal<Period>('today');
+  protected readonly period = signal<ReportPeriod>('today');
   protected readonly Station = Station;
 
   protected readonly station = signal<Station>(
@@ -146,28 +145,17 @@ export class StationReportsPage implements OnInit {
   }
 
   protected rangeLabel(): string {
-    return this.period() === 'today'
-      ? translate('Today')
-      : this.period() === 'week'
-        ? translate('This week')
-        : translate('This month');
+    return periodLabel(this.period());
   }
 
-  protected async setPeriod(period: Period): Promise<void> {
+  protected async setPeriod(period: ReportPeriod): Promise<void> {
     this.period.set(period);
     await this.reload();
   }
 
   private async reload(): Promise<void> {
     const now = new Date();
-    const from = new Date();
-    from.setHours(0, 0, 0, 0);
-    if (this.period() === 'week') {
-      const sinceMonday = (from.getDay() + 6) % 7;
-      from.setDate(from.getDate() - sinceMonday);
-    } else if (this.period() === 'month') {
-      from.setDate(1);
-    }
+    const from = periodStart(this.period(), now);
 
     const result = await this.store.loadStationReport(this.station(), from, now);
     if (!result.ok) this.toast.show(result.error, 'error');

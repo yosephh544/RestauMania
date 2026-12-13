@@ -1,3 +1,5 @@
+using RestaurantManagement.Infrustructure.Common.Constants;
+
 namespace RestaurantManagement.Infrustructure.Common.Exceptions;
 
 /// <summary>
@@ -12,5 +14,5 @@ public class ServiceUnavailableException : AppException
                 ? $"The service '{service}' is currently unavailable: {detail}"
                 : $"The service '{service}' is currently unavailable. Please try again later.",
             503,
-            "SERVICE_UNAVAILABLE") { }
+            ErrorCodes.ServiceUnavailable) { }
 }

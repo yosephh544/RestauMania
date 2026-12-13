@@ -11,6 +11,7 @@ using RestaurantManagement.Infrustructure.Enums;
 using RestaurantManagement.Infrustructure.Enums.Orders;
 using RestaurantManagement.Infrustructure.Models.Orders;
 using RestaurantManagement.Infrustructure.Models.Tenancy;
+using RestaurantManagement.Infrustructure.Common.Extensions;
 
 namespace RestaurantManagement.Implementation.Services.QrMenu;
 
@@ -123,13 +124,13 @@ public class QrMenuService : IQrMenuService
 
         var branchId = await PublicRestaurantLookup.ResolveBranchAsync(_dbContext, restaurant.Id, request.BranchId, request.BranchCode, ct);
 
-        var orderType = WireFormat.TryParseOrderType(request.OrderType ?? "DINE_IN", out var parsed)
+        var orderType = WireFormat.TryParseOrderType(request.OrderType, out var parsed)
             ? parsed
-            : throw new ValidationException("OrderType", "OrderType must be DINE_IN or TAKEAWAY.");
+            : throw new ValidationException("OrderType", $"OrderType must be {WireFormat.DineIn} or {WireFormat.Takeaway}.");
         if (orderType == OrderType.Takeout)
             orderType = OrderType.Takeaway;
 
-        var tableNumber = Clean(request.TableNumber);
+        var tableNumber = request.TableNumber.TrimToNull();
         if (orderType == OrderType.DineIn && tableNumber is null)
             throw new ValidationException("TableNumber", "Enter your table number so staff can find you.");
 
@@ -148,9 +149,9 @@ public class QrMenuService : IQrMenuService
             Code = PublicRestaurantLookup.NewCode("QR"),
             OrderType = orderType,
             TableNumber = orderType == OrderType.DineIn ? tableNumber : null,
-            CustomerName = Clean(request.CustomerName),
-            CustomerPhone = Clean(request.CustomerPhone),
-            Notes = Clean(request.Notes),
+            CustomerName = request.CustomerName.TrimToNull(),
+            CustomerPhone = request.CustomerPhone.TrimToNull(),
+            Notes = request.Notes.TrimToNull(),
             Status = CustomerOrderStatus.Pending,
             CreatedAt = DateTime.UtcNow
         };
@@ -177,7 +178,7 @@ public class QrMenuService : IQrMenuService
                 MenuItemName = menuItem.Name,
                 UnitPrice = menuItem.UnitPrice,
                 Quantity = line.Quantity,
-                Notes = Clean(line.Notes)
+                Notes = line.Notes.TrimToNull()
             });
         }
 
@@ -237,8 +238,7 @@ public class QrMenuService : IQrMenuService
 
     public async Task<OrderResponse> AcceptAsync(Guid customerOrderId, CancellationToken ct = default)
     {
-        var userId = _currentUserService.UserId
-            ?? throw new UnauthorizedException("Staff identity could not be verified from token.");
+        var userId = _currentUserService.RequireUserId();
 
         var customerOrder = await LoadPendingAsync(customerOrderId, ct);
 
@@ -287,12 +287,11 @@ public class QrMenuService : IQrMenuService
         RejectCustomerOrderRequest request,
         CancellationToken ct = default)
     {
-        var userId = _currentUserService.UserId
-            ?? throw new UnauthorizedException("Staff identity could not be verified from token.");
+        var userId = _currentUserService.RequireUserId();
 
         var customerOrder = await LoadPendingAsync(customerOrderId, ct);
         customerOrder.Status = CustomerOrderStatus.Rejected;
-        customerOrder.RejectionReason = Clean(request.Reason);
+        customerOrder.RejectionReason = request.Reason.TrimToNull();
         customerOrder.HandledByUserId = userId;
         customerOrder.HandledAt = DateTime.UtcNow;
         await SaveClaimAsync(ct);
@@ -337,8 +336,6 @@ public class QrMenuService : IQrMenuService
         return notes.Length <= 500 ? notes : notes[..500];
     }
 
-    private static string? Clean(string? value) =>
-        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static CustomerOrderResponse Map(CustomerOrder order) => new()
     {

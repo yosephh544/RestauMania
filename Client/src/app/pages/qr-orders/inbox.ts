@@ -4,13 +4,18 @@ import { Router } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { TranslatePipe } from '../../core/i18n';
-import { minutesSince, money, Role } from '../../core/models';
+import { CustomerOrderStatus, minutesSince, money, OrderType, Role } from '../../core/models';
 import { CustomerOrder } from '../../core/qr-menu';
 import { Store } from '../../core/store';
 import { ToastService } from '../../core/toast.service';
 import { Icon } from '../../shared/icon';
 
 const POLL_MS = 15_000;
+
+const STATUS_PILL: Partial<Record<CustomerOrderStatus, string>> = {
+  [CustomerOrderStatus.Pending]: 'pill-amber',
+  [CustomerOrderStatus.Accepted]: 'pill-green',
+};
 
 /**
  * Staff inbox for orders customers sent from the QR menu. Accepting one turns it
@@ -60,7 +65,7 @@ const POLL_MS = 15_000;
               <div class="card-head">
                 <div>
                   <div class="card-title">
-                    {{ order.orderType === 'DINE_IN' ? ('Table' | t) + ' ' + order.tableNumber : ('Takeaway' | t) }}
+                    {{ order.orderType === OrderType.DineIn ? ('Table' | t) + ' ' + order.tableNumber : ('Takeaway' | t) }}
                   </div>
                   <div class="card-sub">
                     {{ order.code }} · {{ minutesSince(order.createdAt) }} {{ 'min ago' | t }}
@@ -84,7 +89,7 @@ const POLL_MS = 15_000;
                   <p class="hint" style="margin: 0"><strong>{{ 'Notes' | t }}:</strong> {{ order.notes }}</p>
                 }
                 <div class="between"><strong>{{ 'Estimated total' | t }}</strong><strong>{{ money(order.estimatedTotal) }}</strong></div>
-                @if (order.status === 'PENDING') {
+                @if (order.status === CustomerOrderStatus.Pending) {
                   @if (rejecting() === order.id) {
                     <input class="input" maxlength="250" [(ngModel)]="reason" [placeholder]="'Reason shown to the customer (optional)' | t" />
                     <div class="head-actions">
@@ -120,6 +125,8 @@ export class QrOrdersPage implements OnInit, OnDestroy {
   private readonly toast = inject(ToastService);
 
   protected readonly money = money;
+  protected readonly OrderType = OrderType;
+  protected readonly CustomerOrderStatus = CustomerOrderStatus;
   protected readonly minutesSince = minutesSince;
   protected readonly enabled = computed(() => this.store.settings().onlineServicesAllowed);
   protected readonly orders = signal<CustomerOrder[]>([]);
@@ -157,10 +164,8 @@ export class QrOrdersPage implements OnInit, OnDestroy {
     }
   }
 
-  protected pill(status: string): string {
-    if (status === 'PENDING') return 'pill-amber';
-    if (status === 'ACCEPTED') return 'pill-green';
-    return 'pill-grey';
+  protected pill(status: CustomerOrderStatus): string {
+    return STATUS_PILL[status] ?? 'pill-grey';
   }
 
   protected async accept(order: CustomerOrder): Promise<void> {

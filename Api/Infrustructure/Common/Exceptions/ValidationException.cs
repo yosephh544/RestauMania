@@ -1,3 +1,5 @@
+using RestaurantManagement.Infrustructure.Common.Constants;
+
 namespace RestaurantManagement.Infrustructure.Common.Exceptions;
 
 /// <summary>
@@ -7,12 +9,12 @@ namespace RestaurantManagement.Infrustructure.Common.Exceptions;
 public class ValidationException : AppException
 {
     public ValidationException(IReadOnlyDictionary<string, string[]> errors)
-        : base("One or more validation errors occurred.", 422, "VALIDATION_ERROR", errors) { }
+        : base("One or more validation errors occurred.", 422, ErrorCodes.ValidationError, errors) { }
 
     public ValidationException(string field, string error)
-        : base("One or more validation errors occurred.", 422, "VALIDATION_ERROR",
+        : base("One or more validation errors occurred.", 422, ErrorCodes.ValidationError,
             new Dictionary<string, string[]> { { field, new[] { error } } }) { }
 
     public ValidationException(string message)
-        : base(message, 422, "VALIDATION_ERROR") { }
+        : base(message, 422, ErrorCodes.ValidationError) { }
 }

@@ -1,3 +1,5 @@
+using RestaurantManagement.Infrustructure.Common.Constants;
+
 namespace RestaurantManagement.Infrustructure.Common.Exceptions;
 
 /// <summary>
@@ -6,8 +8,8 @@ namespace RestaurantManagement.Infrustructure.Common.Exceptions;
 public class NotFoundException : AppException
 {
     public NotFoundException(string resource, object key)
-        : base($"{resource} with identifier '{key}' was not found.", 404, "NOT_FOUND") { }
+        : base($"{resource} with identifier '{key}' was not found.", 404, ErrorCodes.NotFound) { }
 
     public NotFoundException(string message)
-        : base(message, 404, "NOT_FOUND") { }
+        : base(message, 404, ErrorCodes.NotFound) { }
 }

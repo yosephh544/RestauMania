@@ -81,7 +81,7 @@ public static class DatabaseSeeder
                 Id = DefaultBranchId,
                 RestaurantId = restaurant.Id,
                 Name = "Main Branch",
-                Code = "MAIN",
+                Code = InventoryLocationCode.Main.ToCode(),
                 IsActive = true,
                 CreatedAt = DateTime.UtcNow
             };

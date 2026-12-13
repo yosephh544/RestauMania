@@ -6,6 +6,7 @@ using RestaurantManagement.Infrustructure.Common.Exceptions;
 using RestaurantManagement.Infrustructure.Data;
 using RestaurantManagement.Infrustructure.Enums.Menu;
 using RestaurantManagement.Infrustructure.Models.Menu;
+using RestaurantManagement.Infrustructure.Common.Extensions;
 
 namespace RestaurantManagement.Implementation.Services.Menu;
 
@@ -263,7 +264,7 @@ public class MenuService : IMenuService
         var section = await ResolveSectionAsync(category, null, request.Section, ct);
         ValidateSection(category, section, nameof(request.Section));
 
-        var sku = NormalizeSku(request.SKU);
+        var sku = request.SKU.TrimToNull();
         await EnsureSkuAvailableAsync(sku, null, ct);
 
         var item = new MenuItem
@@ -271,7 +272,7 @@ public class MenuService : IMenuService
             Id = Guid.NewGuid(),
             CategoryId = request.CategoryId,
             Name = request.Name.Trim(),
-            NameAm = string.IsNullOrWhiteSpace(request.NameAm) ? null : request.NameAm.Trim(),
+            NameAm = request.NameAm.TrimToNull(),
             Description = request.Description,
             UnitPrice = request.UnitPrice,
             TaxRate = request.TaxRate,
@@ -323,7 +324,7 @@ public class MenuService : IMenuService
             item.Name = request.Name.Trim();
 
         if (request.NameAm != null)
-            item.NameAm = string.IsNullOrWhiteSpace(request.NameAm) ? null : request.NameAm.Trim();
+            item.NameAm = request.NameAm.TrimToNull();
 
         if (request.Description != null)
             item.Description = request.Description;
@@ -338,7 +339,7 @@ public class MenuService : IMenuService
             item.IsAvailable = request.IsAvailable.Value;
 
         if (request.ImageUrl != null)
-            item.ImageUrl = string.IsNullOrWhiteSpace(request.ImageUrl) ? null : request.ImageUrl.Trim();
+            item.ImageUrl = request.ImageUrl.TrimToNull();
 
         if (request.DisplayOrder.HasValue)
             item.DisplayOrder = request.DisplayOrder.Value;
@@ -353,7 +354,7 @@ public class MenuService : IMenuService
 
         if (request.SKU != null)
         {
-            var sku = NormalizeSku(request.SKU);
+            var sku = request.SKU.TrimToNull();
             if (!string.Equals(sku, item.SKU, StringComparison.Ordinal))
             {
                 await EnsureSkuAvailableAsync(sku, item.Id, ct);
@@ -485,25 +486,27 @@ public class MenuService : IMenuService
         return ids;
     }
 
-    private async Task<bool> IsInColdDrinksBranchAsync(Guid categoryId, CancellationToken ct)
+    private async Task<bool> IsInColdDrinksBranchAsync(Guid categoryId, CancellationToken ct) =>
+        (await GetBranchNamesAsync(categoryId, ct))
+            .Any(name => string.Equals(name, MenuHierarchy.ColdDrinks, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Names of the category and its ancestors, nearest first.</summary>
+    private async Task<List<string>> GetBranchNamesAsync(Guid categoryId, CancellationToken ct)
     {
         var hierarchy = await _dbContext.MenuCategories
             .AsNoTracking()
             .Select(c => new { c.Id, c.Name, c.ParentCategoryId })
-            .ToListAsync(ct);
+            .ToDictionaryAsync(c => c.Id, ct);
 
-        var current = hierarchy.FirstOrDefault(c => c.Id == categoryId);
+        var names = new List<string>();
+        hierarchy.TryGetValue(categoryId, out var current);
         for (var depth = 0; current is not null && depth < MaxHierarchyDepth; depth++)
         {
-            if (string.Equals(current.Name, MenuHierarchy.ColdDrinks, StringComparison.OrdinalIgnoreCase))
-                return true;
-
-            current = current.ParentCategoryId.HasValue
-                ? hierarchy.FirstOrDefault(c => c.Id == current.ParentCategoryId.Value)
-                : null;
+            names.Add(current.Name);
+            current = current.ParentCategoryId is { } parentId ? hierarchy.GetValueOrDefault(parentId) : null;
         }
 
-        return false;
+        return names;
     }
 
     /// <summary>
@@ -540,23 +543,13 @@ public class MenuService : IMenuService
 
     private async Task<MenuSection?> FindDaySectionAsync(Guid categoryId, CancellationToken ct)
     {
-        var hierarchy = await _dbContext.MenuCategories
-            .AsNoTracking()
-            .Select(c => new { c.Id, c.Name, c.ParentCategoryId })
-            .ToListAsync(ct);
-
-        var current = hierarchy.FirstOrDefault(c => c.Id == categoryId);
-        for (var depth = 0; current is not null && depth < MaxHierarchyDepth; depth++)
+        foreach (var name in await GetBranchNamesAsync(categoryId, ct))
         {
-            if (string.Equals(current.Name, MenuHierarchy.Breakfast, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(name, MenuHierarchy.Breakfast, StringComparison.OrdinalIgnoreCase))
                 return MenuSection.Breakfast;
 
-            if (string.Equals(current.Name, MenuHierarchy.Lunch, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(name, MenuHierarchy.Lunch, StringComparison.OrdinalIgnoreCase))
                 return MenuSection.Lunch;
-
-            current = current.ParentCategoryId.HasValue
-                ? hierarchy.FirstOrDefault(c => c.Id == current.ParentCategoryId.Value)
-                : null;
         }
 
         return null;
@@ -605,8 +598,6 @@ public class MenuService : IMenuService
         }
     }
 
-    private static string? NormalizeSku(string? sku)
-        => string.IsNullOrWhiteSpace(sku) ? null : sku.Trim();
 
     private async Task EnsureSkuAvailableAsync(string? sku, Guid? currentItemId, CancellationToken ct)
     {

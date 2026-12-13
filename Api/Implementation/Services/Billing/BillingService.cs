@@ -38,7 +38,7 @@ public class BillingService : IBillingService
         {
             Id = Guid.NewGuid(),
             Number = number,
-            Name = string.IsNullOrWhiteSpace(request.Name) ? null : request.Name.Trim(),
+            Name = request.Name.TrimToNull(),
             Capacity = request.Capacity,
             Status = TableStatus.Available,
             IsActive = true
@@ -59,7 +59,7 @@ public class BillingService : IBillingService
             throw new ConflictException("Table", "Number", number);
 
         table.Number = number;
-        table.Name = string.IsNullOrWhiteSpace(request.Name) ? null : request.Name.Trim();
+        table.Name = request.Name.TrimToNull();
         table.Capacity = request.Capacity;
         await _db.SaveChangesAsync(ct);
         return MapTable(table);
@@ -104,7 +104,7 @@ public class BillingService : IBillingService
 
     public async Task<BillResponse> GenerateBillAsync(GenerateBillRequest request, CancellationToken ct = default)
     {
-        var waiterId = _currentUser.UserId ?? throw new UnauthorizedException("User identity could not be verified.");
+        var waiterId = _currentUser.RequireUserId();
         var isWaiter = string.Equals(_currentUser.Role, Roles.Waiter, StringComparison.OrdinalIgnoreCase);
 
         DiningSession session;
@@ -438,7 +438,7 @@ public class BillingService : IBillingService
 
     public async Task<BillResponse> ReopenSessionAsync(Guid billId, CancellationToken ct = default)
     {
-        var actorId = _currentUser.UserId ?? throw new UnauthorizedException("User identity could not be verified.");
+        var actorId = _currentUser.RequireUserId();
         var bill = await _db.Bills
             .Include(b => b.DiningSession).ThenInclude(s => s.Table)
             .Include(b => b.DiningSession).ThenInclude(s => s.Orders)

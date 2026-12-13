@@ -5,12 +5,14 @@ using RestaurantManagement.Implementation.Interfaces.Common;
 using RestaurantManagement.Implementation.Interfaces.Inventory;
 using RestaurantManagement.Implementation.Interfaces.Orders;
 using RestaurantManagement.Implementation.Interfaces.Stations;
+using RestaurantManagement.Implementation.Services.Orders;
 using RestaurantManagement.Infrustructure.Common.Constants;
 using RestaurantManagement.Infrustructure.Common.Exceptions;
 using RestaurantManagement.Infrustructure.Common.Extensions;
 using RestaurantManagement.Infrustructure.Common.Requests;
 using RestaurantManagement.Infrustructure.Common.Responses;
 using RestaurantManagement.Infrustructure.Data;
+using RestaurantManagement.Infrustructure.Enums;
 using RestaurantManagement.Infrustructure.Enums.Billing;
 using RestaurantManagement.Infrustructure.Enums.Orders;
 using RestaurantManagement.Infrustructure.Models.Orders;
@@ -38,18 +40,7 @@ public class StationService : IStationService
 
     public async Task<PagedResponse<StationQueueItemResponse>> GetQueueAsync(PreparationStation station, PagedRequest request, CancellationToken ct = default)
     {
-        // READY station tickets stay on the board until a waiter collects them.
-        // Served lines leave the board; only orders that still have work for this
-        // station are shown.
-        // Explicit comparisons: EF Core's JSON-based Contains translation is rejected by this SQL Server.
-        var query = _dbContext.Orders
-            .AsNoTracking()
-            .Where(o => (o.OrderStatus == OrderStatus.Pending
-                    || o.OrderStatus == OrderStatus.Preparing
-                    || o.OrderStatus == OrderStatus.Ready)
-                && o.OrderItems.Any(i => i.PreparationStation == station
-                    && i.ItemStatus != OrderItemStatus.Cancelled
-                    && i.ItemStatus != OrderItemStatus.Served))
+        var query = OpenStationTickets(station)
             .Include(o => o.Waiter)
             .Include(o => o.OrderItems)
                 .ThenInclude(i => i.MenuItem)
@@ -59,14 +50,7 @@ public class StationService : IStationService
 
         // Queue numbers are global for the station, not per page, so every role sees
         // the same first-come-first-served order.
-        var queueOrderIds = await _dbContext.Orders
-            .AsNoTracking()
-            .Where(o => (o.OrderStatus == OrderStatus.Pending
-                    || o.OrderStatus == OrderStatus.Preparing
-                    || o.OrderStatus == OrderStatus.Ready)
-                && o.OrderItems.Any(i => i.PreparationStation == station
-                    && i.ItemStatus != OrderItemStatus.Cancelled
-                    && i.ItemStatus != OrderItemStatus.Served))
+        var queueOrderIds = await OpenStationTickets(station)
             .OrderBy(o => o.CreatedAt)
             .Select(o => o.Id)
             .ToListAsync(ct);
@@ -86,18 +70,13 @@ public class StationService : IStationService
                 OrderId = o.Id,
                 OrderNumber = o.OrderNumber,
                 TableNumber = o.TableNumber,
-                OrderType = o.OrderType switch
-                {
-                    OrderType.Takeaway => "TAKEAWAY",
-                    OrderType.Takeout => "TAKEOUT",
-                    _ => "DINE_IN"
-                },
+                OrderType = o.OrderType.ToWire(),
                 QueuePosition = queuePositions.GetValueOrDefault(o.Id),
                 WaiterName = o.Waiter?.FullName ?? "Unknown",
-                Station = station.ToString().ToUpperInvariant(),
-                OrderStatus = o.OrderStatus.ToString().ToUpperInvariant(),
-                PaymentStatus = o.PaymentStatus.ToString().ToUpperInvariant(),
-                StationStatus = ResolveStationStatus(stationItems).ToString().ToUpperInvariant(),
+                Station = station.ToWire(),
+                OrderStatus = o.OrderStatus.ToWire(),
+                PaymentStatus = o.PaymentStatus.ToWire(),
+                StationStatus = ResolveStationStatus(stationItems).ToWire(),
                 CreatedAt = o.CreatedAt,
                 Items = stationItems.Select(i => new StationOrderItemDto
                 {
@@ -107,7 +86,7 @@ public class StationService : IStationService
                     MenuItemNameAm = i.MenuItem?.NameAm,
                     Quantity = i.Quantity,
                     CustomerNotes = i.CustomerNotes,
-                    ItemStatus = i.ItemStatus.ToString().ToUpperInvariant(),
+                    ItemStatus = i.ItemStatus.ToWire(),
                     IsAddOn = i.IsAddOn
                 }).ToList()
             };
@@ -118,16 +97,7 @@ public class StationService : IStationService
 
     public async Task<OrderResponse> UpdateOrderStatusAsync(PreparationStation station, Guid orderId, UpdateStationOrderStatusRequest request, CancellationToken ct = default)
     {
-        var order = await _dbContext.Orders
-            .Include(o => o.OrderItems)
-            .FirstOrDefaultAsync(o => o.Id == orderId, ct)
-            ?? throw new NotFoundException("Order", orderId);
-
-        if (order.OrderStatus == OrderStatus.CancelledByKitchen)
-            throw new ConflictException("Cannot update status of a cancelled order.");
-
-        if (order.OrderStatus == OrderStatus.Served)
-            throw new ConflictException("Cannot update status of an already served order.");
+        var order = await LoadUpdatableOrderAsync(orderId, ct);
 
         var activeItems = order.OrderItems
             .Where(i => i.PreparationStation == station && i.ItemStatus != OrderItemStatus.Cancelled)
@@ -139,8 +109,7 @@ public class StationService : IStationService
         var now = DateTime.UtcNow;
         List<OrderItem> startedItems;
 
-        if (!Enum.TryParse<StationTicketAction>(request.Status, true, out var action))
-            throw new ValidationException("Status", $"Status must be {StationTicketAction.Preparing.ToString().ToUpperInvariant()} or {StationTicketAction.Ready.ToString().ToUpperInvariant()}.");
+        var action = ParseAction(request.Status);
 
         if (action == StationTicketAction.Preparing)
         {
@@ -175,7 +144,7 @@ public class StationService : IStationService
         // ticket and its consumption commit (or fail) together.
         await _inventory.StageConsumptionAsync(order, startedItems, ct);
 
-        RecalculateOrderStatus(order, now);
+        OrderStatusRules.Recalculate(order, now);
 
         order.UpdatedAt = now;
         await SaveTicketAsync(ct);
@@ -185,16 +154,7 @@ public class StationService : IStationService
 
     public async Task<OrderResponse> UpdateItemStatusAsync(PreparationStation station, Guid orderId, Guid itemId, UpdateStationOrderStatusRequest request, CancellationToken ct = default)
     {
-        var order = await _dbContext.Orders
-            .Include(o => o.OrderItems)
-            .FirstOrDefaultAsync(o => o.Id == orderId, ct)
-            ?? throw new NotFoundException("Order", orderId);
-
-        if (order.OrderStatus == OrderStatus.CancelledByKitchen)
-            throw new ConflictException("Cannot update status of a cancelled order.");
-
-        if (order.OrderStatus == OrderStatus.Served)
-            throw new ConflictException("Cannot update status of an already served order.");
+        var order = await LoadUpdatableOrderAsync(orderId, ct);
 
         var item = order.OrderItems.FirstOrDefault(i => i.Id == itemId)
             ?? throw new NotFoundException("OrderItem", itemId);
@@ -211,8 +171,7 @@ public class StationService : IStationService
         var now = DateTime.UtcNow;
         var startedNow = item.PreparingAt is null;
 
-        if (!Enum.TryParse<StationTicketAction>(request.Status, true, out var action))
-            throw new ValidationException("Status", $"Status must be {StationTicketAction.Preparing.ToString().ToUpperInvariant()} or {StationTicketAction.Ready.ToString().ToUpperInvariant()}.");
+        var action = ParseAction(request.Status);
 
         if (action == StationTicketAction.Preparing)
         {
@@ -230,7 +189,7 @@ public class StationService : IStationService
         if (startedNow)
             await _inventory.StageConsumptionAsync(order, new[] { item }, ct);
 
-        RecalculateOrderStatus(order, now);
+        OrderStatusRules.Recalculate(order, now);
         order.UpdatedAt = now;
 
         await SaveTicketAsync(ct);
@@ -240,8 +199,7 @@ public class StationService : IStationService
 
     public async Task CancelOrderAsync(PreparationStation station, Guid orderId, CancelOrderRequest request, CancellationToken ct = default)
     {
-        var stationUserId = _currentUserService.UserId
-            ?? throw new UnauthorizedException("User identity could not be verified from token.");
+        var stationUserId = _currentUserService.RequireUserId();
 
         var order = await _dbContext.Orders
             .Include(o => o.OrderItems)
@@ -320,7 +278,7 @@ public class StationService : IStationService
             if (order.OrderItems.All(i => i.ItemStatus == OrderItemStatus.Cancelled))
                 ApplyFullOrderCancellation(order);
             else
-                RecalculateOrderStatus(order, DateTime.UtcNow);
+                OrderStatusRules.Recalculate(order, DateTime.UtcNow);
         }
         else
         {
@@ -411,44 +369,38 @@ public class StationService : IStationService
         return OrderStatus.Pending;
     }
 
-    /// <summary>
-    /// The order reaches READY once every line is ready (or already served) and SERVED
-    /// once every line has been delivered. Any line still cooking keeps it PREPARING.
-    /// </summary>
-    private static void RecalculateOrderStatus(Order order, DateTime now)
+    // READY station tickets stay on the board until a waiter collects them. Served lines
+    // leave the board; only orders that still have work for this station are shown.
+    // Explicit comparisons: EF Core's JSON-based Contains translation is rejected by this SQL Server.
+    private IQueryable<Order> OpenStationTickets(PreparationStation station) => _dbContext.Orders
+        .AsNoTracking()
+        .Where(o => (o.OrderStatus == OrderStatus.Pending
+                || o.OrderStatus == OrderStatus.Preparing
+                || o.OrderStatus == OrderStatus.Ready)
+            && o.OrderItems.Any(i => i.PreparationStation == station
+                && i.ItemStatus != OrderItemStatus.Cancelled
+                && i.ItemStatus != OrderItemStatus.Served));
+
+    private async Task<Order> LoadUpdatableOrderAsync(Guid orderId, CancellationToken ct)
     {
-        var activeItems = order.OrderItems
-            .Where(i => i.ItemStatus != OrderItemStatus.Cancelled)
-            .ToList();
+        var order = await _dbContext.Orders
+            .Include(o => o.OrderItems)
+            .FirstOrDefaultAsync(o => o.Id == orderId, ct)
+            ?? throw new NotFoundException("Order", orderId);
 
-        if (activeItems.Count == 0)
-            return;
+        if (order.OrderStatus == OrderStatus.CancelledByKitchen)
+            throw new ConflictException("Cannot update status of a cancelled order.");
 
-        if (activeItems.All(i => i.ItemStatus == OrderItemStatus.Served))
-        {
-            order.OrderStatus = OrderStatus.Served;
-            order.ServedAt ??= now;
-            return;
-        }
+        if (order.OrderStatus == OrderStatus.Served)
+            throw new ConflictException("Cannot update status of an already served order.");
 
-        if (activeItems.All(i => i.ItemStatus == OrderItemStatus.Prepared || i.ItemStatus == OrderItemStatus.Served))
-        {
-            order.OrderStatus = OrderStatus.Ready;
-            order.ReadyAt ??= now;
-            return;
-        }
-
-        if (activeItems.Any(i => i.ItemStatus == OrderItemStatus.Prepared
-                || i.ItemStatus == OrderItemStatus.Served
-                || i.PreparingAt.HasValue))
-        {
-            order.OrderStatus = OrderStatus.Preparing;
-            order.PreparingAt ??= now;
-            return;
-        }
-
-        order.OrderStatus = OrderStatus.Pending;
+        return order;
     }
+
+    private static StationTicketAction ParseAction(string? status) =>
+        Enum.TryParse<StationTicketAction>(status, true, out var action) && Enum.IsDefined(action)
+            ? action
+            : throw new ValidationException("Status", $"Status must be {StationTicketAction.Preparing.ToWire()} or {StationTicketAction.Ready.ToWire()}.");
 
     private static PreparationStation Other(PreparationStation station)
         => station == PreparationStation.Bar ? PreparationStation.Kitchen : PreparationStation.Bar;

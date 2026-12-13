@@ -3,12 +3,17 @@ import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
 import { locale, TranslatePipe } from '../../core/i18n';
-import { TableBooking } from '../../core/qr-menu';
+import { TableBooking, TableBookingStatus } from '../../core/qr-menu';
 import { Store } from '../../core/store';
 import { ToastService } from '../../core/toast.service';
 import { Icon } from '../../shared/icon';
 
 const POLL_MS = 30_000;
+
+const STATUS_PILL: Partial<Record<TableBookingStatus, string>> = {
+  [TableBookingStatus.Pending]: 'pill-amber',
+  [TableBookingStatus.Confirmed]: 'pill-green',
+};
 
 type Action = { id: string; kind: 'confirm' | 'decline' | 'cancel' } | null;
 
@@ -108,12 +113,12 @@ type Action = { id: string; kind: 'confirm' | 'decline' | 'cancel' } | null;
                 {{ (action()?.kind === 'confirm' ? 'Confirm booking' : action()?.kind === 'decline' ? 'Decline booking' : 'Cancel booking') | t }}
               </button>
             </div>
-          } @else if (booking.status === 'PENDING') {
+          } @else if (booking.status === TableBookingStatus.Pending) {
             <div class="head-actions">
               <button class="btn btn-secondary" type="button" (click)="open(booking, 'decline')"><app-icon name="x" /> {{ 'Decline' | t }}</button>
               <button class="btn btn-primary" type="button" (click)="open(booking, 'confirm')"><app-icon name="check" /> {{ 'Confirm' | t }}</button>
             </div>
-          } @else if (booking.status === 'CONFIRMED') {
+          } @else if (booking.status === TableBookingStatus.Confirmed) {
             <div class="head-actions">
               <button class="btn btn-secondary" type="button" (click)="open(booking, 'cancel')">{{ 'Cancel booking' | t }}</button>
             </div>
@@ -136,10 +141,11 @@ export class BookingsPage implements OnInit, OnDestroy {
   private readonly store = inject(Store);
   private readonly toast = inject(ToastService);
 
+  protected readonly TableBookingStatus = TableBookingStatus;
   protected readonly enabled = computed(() => this.store.settings().onlineServicesAllowed);
   protected readonly bookings = signal<TableBooking[]>([]);
-  protected readonly pending = computed(() => this.bookings().filter((b) => b.status === 'PENDING'));
-  protected readonly upcoming = computed(() => this.bookings().filter((b) => b.status !== 'PENDING'));
+  protected readonly pending = computed(() => this.bookings().filter((b) => b.status === TableBookingStatus.Pending));
+  protected readonly upcoming = computed(() => this.bookings().filter((b) => b.status !== TableBookingStatus.Pending));
   protected readonly loading = signal(false);
   protected readonly busy = signal(false);
   protected readonly action = signal<Action>(null);
@@ -183,10 +189,8 @@ export class BookingsPage implements OnInit, OnDestroy {
     });
   }
 
-  protected pill(status: string): string {
-    if (status === 'PENDING') return 'pill-amber';
-    if (status === 'CONFIRMED') return 'pill-green';
-    return 'pill-grey';
+  protected pill(status: TableBookingStatus): string {
+    return STATUS_PILL[status] ?? 'pill-grey';
   }
 
   protected open(booking: TableBooking, kind: 'confirm' | 'decline' | 'cancel'): void {

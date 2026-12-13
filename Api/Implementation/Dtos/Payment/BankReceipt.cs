@@ -1,3 +1,5 @@
+using RestaurantManagement.Infrustructure.Common.Constants;
+
 namespace RestaurantManagement.Implementation.Dtos.Payment;
 
 public sealed record BankReceipt
@@ -6,7 +8,7 @@ public sealed record BankReceipt
     public required string Reference { get; init; }
     public required string ReceiptUrl { get; init; }
     public required decimal Amount { get; init; }
-    public string Currency { get; init; } = "ETB";
+    public string Currency { get; init; } = Currencies.Birr;
     public string? PayerName { get; init; }
     public string? ReceiverName { get; init; }
     public string? ReceiverAccount { get; init; }

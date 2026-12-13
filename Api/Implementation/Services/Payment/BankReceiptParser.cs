@@ -7,6 +7,7 @@ using RestaurantManagement.Infrustructure.Common.Exceptions;
 using RestaurantManagement.Infrustructure.Enums;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
+using RestaurantManagement.Infrustructure.Common.Constants;
 
 namespace RestaurantManagement.Implementation.Services.Payment;
 
@@ -29,7 +30,7 @@ public static class BankReceiptParser
         var receipt = new BankReceipt
         {
             Bank = WireFormat.BankCbe, Reference = reference, ReceiptUrl = receiptUrl, Amount = amount.Value,
-            Currency = Value("creditCurrency") ?? "ETB", PayerName = Value("debitAccountHolder"),
+            Currency = Value("creditCurrency") ?? Currencies.Birr, PayerName = Value("debitAccountHolder"),
             ReceiverName = Value("creditAccountHolder"), ReceiverAccount = Value("creditAccountNo"),
             Status = Value("transactionStatus") ?? Value("status"), TransactionDate = date
         };
@@ -139,7 +140,7 @@ public static class BankReceiptParser
     public static void Validate(BankReceipt receipt, bool requireStatus = false)
     {
         if (receipt.Amount <= 0 || receipt.Amount > 99_999_999.99m || Math.Round(receipt.Amount, 2) != receipt.Amount ||
-            !receipt.Currency.Trim().Equals("ETB", StringComparison.OrdinalIgnoreCase) ||
+            !receipt.Currency.Trim().Equals(Currencies.Birr, StringComparison.OrdinalIgnoreCase) ||
             receipt.Reference.Length is 0 or > 120 || !receipt.Reference.All(char.IsAsciiLetterOrDigit))
             throw new ConflictException("The bank receipt has no valid ETB payment amount or transaction reference.");
         var status = Regex.Replace(receipt.Status ?? "", @"[\s_-]+", "").ToUpperInvariant();

@@ -1,3 +1,5 @@
+using RestaurantManagement.Infrustructure.Common.Constants;
+
 namespace RestaurantManagement.Infrustructure.Common.Exceptions;
 
 /// <summary>
@@ -5,6 +7,6 @@ namespace RestaurantManagement.Infrustructure.Common.Exceptions;
 /// </summary>
 public class UnauthorizedException : AppException
 {
-    public UnauthorizedException(string message = "Authentication is required to access this resource.")
-        : base(message, 401, "UNAUTHORIZED") { }
+    public UnauthorizedException(string message = ErrorMessages.Unauthorized)
+        : base(message, 401, ErrorCodes.Unauthorized) { }
 }

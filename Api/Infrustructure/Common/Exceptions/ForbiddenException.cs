@@ -1,3 +1,5 @@
+using RestaurantManagement.Infrustructure.Common.Constants;
+
 namespace RestaurantManagement.Infrustructure.Common.Exceptions;
 
 /// <summary>
@@ -7,8 +9,8 @@ namespace RestaurantManagement.Infrustructure.Common.Exceptions;
 public class ForbiddenException : AppException
 {
     public ForbiddenException(string message = "You do not have permission to perform this action.")
-        : base(message, 403, "FORBIDDEN") { }
+        : base(message, 403, ErrorCodes.Forbidden) { }
 
     public ForbiddenException(string role, string action)
-        : base($"Role '{role}' is not permitted to '{action}'.", 403, "FORBIDDEN") { }
+        : base($"Role '{role}' is not permitted to '{action}'.", 403, ErrorCodes.Forbidden) { }
 }

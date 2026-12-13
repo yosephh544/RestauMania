@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using RestaurantManagement.Infrustructure.Common.Responses;
+using RestaurantManagement.Infrustructure.Common.Constants;
 
 namespace RestaurantManagement.Api.Controllers.Common;
 
@@ -33,19 +34,19 @@ public abstract class ApiControllerBase : ControllerBase
     // ── 4xx ──────────────────────────────────────────────────────────────────
 
     protected IActionResult NotFoundResponse(string message)
-        => NotFound(ApiResponse<object?>.Fail(message, "NOT_FOUND"));
+        => NotFound(ApiResponse<object?>.Fail(message, ErrorCodes.NotFound));
 
     protected IActionResult BadRequestResponse(string message)
-        => BadRequest(ApiResponse<object?>.Fail(message, "BAD_REQUEST"));
+        => BadRequest(ApiResponse<object?>.Fail(message, ErrorCodes.BadRequest));
 
     protected IActionResult ConflictResponse(string message)
-        => Conflict(ApiResponse<object?>.Fail(message, "CONFLICT"));
+        => Conflict(ApiResponse<object?>.Fail(message, ErrorCodes.Conflict));
 
-    protected IActionResult ForbiddenResponse(string message = "You do not have permission to perform this action.")
-        => StatusCode(403, ApiResponse<object?>.Fail(message, "FORBIDDEN"));
+    protected IActionResult ForbiddenResponse(string message = ErrorMessages.Forbidden)
+        => StatusCode(403, ApiResponse<object?>.Fail(message, ErrorCodes.Forbidden));
 
     protected IActionResult UnprocessableResponse(
         string message,
         IReadOnlyDictionary<string, string[]>? errors = null)
-        => UnprocessableEntity(ApiResponse<object?>.Fail(message, "VALIDATION_ERROR", errors));
+        => UnprocessableEntity(ApiResponse<object?>.Fail(message, ErrorCodes.ValidationError, errors));
 }

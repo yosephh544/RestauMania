@@ -384,8 +384,7 @@ public class ReportService : IReportService
 
     public async Task<WaiterReportResponse> GetMyWaiterReportAsync(ReportDateRangeRequest request, CancellationToken ct = default)
     {
-        var waiterId = _currentUserService.UserId
-            ?? throw new UnauthorizedException("User identity could not be verified from token.");
+        var waiterId = _currentUserService.RequireUserId();
 
         var orders = await ApplyOrderRange(
                 _dbContext.Orders.AsNoTracking().Where(o => o.WaiterId == waiterId),
