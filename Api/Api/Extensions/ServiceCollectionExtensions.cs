@@ -31,6 +31,8 @@ using RestaurantManagement.Implementation.Services.Stations;
 using RestaurantManagement.Implementation.Services.Tenancy;
 using RestaurantManagement.Implementation.Services.Menu;
 using RestaurantManagement.Implementation.Services.Orders;
+using RestaurantManagement.Implementation.Services.QrMenu;
+using RestaurantManagement.Implementation.Interfaces.QrMenu;
 using RestaurantManagement.Implementation.Services.Payment;
 using RestaurantManagement.Implementation.Services.Shifts;
 using RestaurantManagement.Infrustructure.Data;
@@ -184,6 +186,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IRoleService, RoleService>();
         services.AddScoped<IMenuService, MenuService>();
         services.AddScoped<IOrderService, OrderService>();
+        services.AddScoped<IQrMenuService, QrMenuService>();
         services.AddScoped<IStationService, StationService>();
         services.AddScoped<IPaymentService, PaymentService>();
         services.AddScoped<IBankReachabilityService, BankReachabilityService>();

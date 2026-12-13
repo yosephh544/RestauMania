@@ -16,6 +16,7 @@ import {
 import { Store } from '../../core/store';
 import { ToastService } from '../../core/toast.service';
 import { Icon } from '../../shared/icon';
+import { QrMenuCard } from '../../shared/qr-menu-card';
 
 interface MenuDraft {
   id?: string;
@@ -36,7 +37,7 @@ interface MenuDraft {
 
 @Component({
   selector: 'app-menu',
-  imports: [FormsModule, Icon, TranslatePipe],
+  imports: [FormsModule, Icon, QrMenuCard, TranslatePipe],
   template: `
     <div class="page">
       <div class="page-head">
@@ -67,6 +68,12 @@ interface MenuDraft {
             <app-icon name="plus" /> {{ 'Add item' | t }} </button>
         </div>
       </div>
+
+      @if (store.settings().qrMenuAllowed && store.settings().slug) {
+        <div style="margin-bottom: 18px">
+          <app-qr-menu-card [slug]="store.settings().slug" [restaurantName]="store.settings().restaurant" />
+        </div>
+      }
 
       <div class="grid grid-3" style="margin-bottom: 18px">
         <div class="stat-card">

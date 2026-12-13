@@ -32,6 +32,8 @@ public class RestaurantSettingsDto
     public string? PaymentQr { get; init; }
     /// <summary>Platform switch set by the SuperAdmin for the whole restaurant.</summary>
     public bool InventoryAllowed { get; init; }
+    /// <summary>Platform switch for the customer QR menu and public menu link.</summary>
+    public bool QrMenuAllowed { get; init; }
     public bool InventoryBlockNegativeStock { get; init; }
     public decimal InventoryAdjustmentApprovalThreshold { get; init; }
 }

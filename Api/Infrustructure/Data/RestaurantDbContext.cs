@@ -53,6 +53,8 @@ public class RestaurantDbContext : DbContext
     public DbSet<Order> Orders { get; set; }
     public DbSet<OrderItem> OrderItems { get; set; }
     public DbSet<OrderCancellation> OrderCancellations { get; set; }
+    public DbSet<CustomerOrder> CustomerOrders { get; set; }
+    public DbSet<CustomerOrderItem> CustomerOrderItems { get; set; }
 
     // ── Financial & Gateway ───────────────────────────────────────────────────
     public DbSet<Payment> Payments { get; set; }
@@ -108,6 +110,8 @@ public class RestaurantDbContext : DbContext
         modelBuilder.Entity<Order>().ToTable("orders");
         modelBuilder.Entity<OrderItem>().ToTable("order_items");
         modelBuilder.Entity<OrderCancellation>().ToTable("order_cancellations");
+        modelBuilder.Entity<CustomerOrder>().ToTable("customer_orders");
+        modelBuilder.Entity<CustomerOrderItem>().ToTable("customer_order_items");
         modelBuilder.Entity<Payment>().ToTable("payments");
         modelBuilder.Entity<WaiterTip>().ToTable("waiter_tips");
         modelBuilder.Entity<Role>().ToTable("roles");
@@ -153,6 +157,7 @@ public class RestaurantDbContext : DbContext
             entity.Property(r => r.CoverImageUrl).HasMaxLength(400);
             entity.Property(r => r.IsActive).HasDefaultValue(true);
             entity.Property(r => r.InventoryAllowed).HasDefaultValue(true);
+            entity.Property(r => r.QrMenuAllowed).HasDefaultValue(false);
             entity.Property(r => r.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
             entity.HasMany(r => r.Branches).WithOne(b => b.Restaurant!)
                 .HasForeignKey(b => b.RestaurantId).OnDelete(DeleteBehavior.Restrict);
@@ -716,6 +721,36 @@ public class RestaurantDbContext : DbContext
         // ═══════════════════════════════════════════════════════════════════════
         // ORDER ITEM
         // ═══════════════════════════════════════════════════════════════════════
+        modelBuilder.Entity<CustomerOrder>(entity =>
+        {
+            entity.HasKey(o => o.Id);
+            entity.Property(o => o.Id).HasDefaultValueSql("NEWSEQUENTIALID()");
+            entity.Property(o => o.Code).IsRequired().HasMaxLength(20);
+            entity.Property(o => o.OrderType).IsRequired().HasConversion<string>().HasMaxLength(20);
+            entity.Property(o => o.TableNumber).HasMaxLength(20);
+            entity.Property(o => o.CustomerName).HasMaxLength(80);
+            entity.Property(o => o.CustomerPhone).HasMaxLength(30);
+            entity.Property(o => o.Notes).HasMaxLength(500);
+            // Status doubles as a concurrency token so two staff members cannot
+            // accept the same customer order twice.
+            entity.Property(o => o.Status).IsRequired().HasConversion<string>().HasMaxLength(20).IsConcurrencyToken();
+            entity.Property(o => o.EstimatedTotal).HasPrecision(10, 2);
+            entity.Property(o => o.RejectionReason).HasMaxLength(250);
+            entity.Property(o => o.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(o => new { o.BranchId, o.Status, o.CreatedAt });
+            entity.HasMany(o => o.Items).WithOne(i => i.CustomerOrder)
+                .HasForeignKey(i => i.CustomerOrderId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<CustomerOrderItem>(entity =>
+        {
+            entity.HasKey(i => i.Id);
+            entity.Property(i => i.Id).HasDefaultValueSql("NEWSEQUENTIALID()");
+            entity.Property(i => i.MenuItemName).IsRequired().HasMaxLength(150);
+            entity.Property(i => i.UnitPrice).HasPrecision(10, 2);
+            entity.Property(i => i.Notes).HasMaxLength(500);
+        });
+
         modelBuilder.Entity<OrderItem>(entity =>
         {
             entity.HasKey(oi => oi.Id);

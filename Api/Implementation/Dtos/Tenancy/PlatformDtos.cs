@@ -18,6 +18,7 @@ public class RestaurantSummaryDto
     public int TableCount { get; init; }
     public bool HasOwner { get; init; }
     public bool InventoryAllowed { get; init; }
+    public bool QrMenuAllowed { get; init; }
     public int OnboardingCompleted { get; init; }
     public int OnboardingTotal { get; init; }
     public DateTime CreatedAt { get; init; }
@@ -51,6 +52,9 @@ public class OnboardingDto
 public class UpdateRestaurantModulesRequest
 {
     public bool InventoryAllowed { get; set; }
+
+    /// <summary>Customer QR menu switch. Omit to leave it unchanged.</summary>
+    public bool? QrMenuAllowed { get; set; }
 }
 
 public class RestaurantPhotoDto

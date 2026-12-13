@@ -25,6 +25,13 @@ export const routes: Routes = [
     component: ResetPasswordPage,
   },
   {
+    // Public customer QR menu. The API serves it only for restaurants whose QR
+    // menu module is enabled by the SuperAdmin.
+    path: 'm/:slug',
+    title: 'Menu',
+    loadComponent: () => import('./pages/public/menu').then((m) => m.PublicMenuPage),
+  },
+  {
     path: '',
     component: Shell,
     canActivate: [authGuard],
@@ -198,6 +205,13 @@ export const routes: Routes = [
             loadComponent: () => import('./pages/manager/menu').then((m) => m.MenuPage),
           },
         ],
+      },
+      {
+        path: 'qr-orders',
+        canActivate: [roleGuard],
+        data: { roles: [Role.Waiter, Role.Manager, Role.Owner] },
+        title: 'QR orders · Majete Corner',
+        loadComponent: () => import('./pages/qr-orders/inbox').then((m) => m.QrOrdersPage),
       },
       {
         path: 'inventory',

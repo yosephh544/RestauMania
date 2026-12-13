@@ -53,4 +53,45 @@ public sealed class PlatformModuleTests
         Assert.False(detail.InventoryAllowed);
         Assert.False((await db.Restaurants.AsNoTracking().SingleAsync()).InventoryAllowed);
     }
+    [Fact]
+    public async Task EnablingQrMenuModuleUpdatesTheRestaurantFlag()
+    {
+        var restaurantId = Guid.NewGuid();
+
+        await using var db = Database("PlatformModules_" + Guid.NewGuid().ToString("N"));
+        db.Restaurants.Add(new Restaurant
+        {
+            Id = restaurantId, Name = "Test", Slug = "test", IsActive = true, InventoryAllowed = true
+        });
+        await db.SaveChangesAsync();
+
+        var service = new PlatformService(db);
+        var detail = await service.SetRestaurantModulesAsync(restaurantId,
+            new UpdateRestaurantModulesRequest { InventoryAllowed = true, QrMenuAllowed = true });
+
+        Assert.True(detail.QrMenuAllowed);
+        Assert.True((await db.Restaurants.AsNoTracking().SingleAsync()).QrMenuAllowed);
+    }
+
+    [Fact]
+    public async Task QrMenuModuleIsOffByDefaultAndUnchangedWhenOmitted()
+    {
+        var restaurantId = Guid.NewGuid();
+
+        await using var db = Database("PlatformModules_" + Guid.NewGuid().ToString("N"));
+        db.Restaurants.Add(new Restaurant { Id = restaurantId, Name = "Test", Slug = "test", IsActive = true });
+        await db.SaveChangesAsync();
+        Assert.False((await db.Restaurants.AsNoTracking().SingleAsync()).QrMenuAllowed);
+
+        var service = new PlatformService(db);
+        await service.SetRestaurantModulesAsync(restaurantId,
+            new UpdateRestaurantModulesRequest { InventoryAllowed = true, QrMenuAllowed = true });
+
+        // A caller that only knows about inventory must not switch the QR menu off.
+        var detail = await service.SetRestaurantModulesAsync(restaurantId,
+            new UpdateRestaurantModulesRequest { InventoryAllowed = false });
+
+        Assert.True(detail.QrMenuAllowed);
+        Assert.False(detail.InventoryAllowed);
+    }
 }

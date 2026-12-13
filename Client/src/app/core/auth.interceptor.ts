@@ -26,7 +26,9 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
 
   // Only credential-issuing endpoints are anonymous. Authenticated endpoints such
   // as /auth/me and /auth/logout still need the bearer token attached.
-  const isPublicAuthCall = ['/auth/login', '/auth/pin-login', '/auth/refresh'].some((path) =>
+  // The customer QR menu (/public/...) is anonymous too and must never trigger a
+  // staff token refresh or a redirect to the sign-in page.
+  const isPublicAuthCall = ['/auth/login', '/auth/pin-login', '/auth/refresh', '/public/'].some((path) =>
     request.url.startsWith(`${API_BASE_URL}${path}`),
   );
   const token = session.accessToken();

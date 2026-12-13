@@ -315,6 +315,8 @@ export class Shell implements OnDestroy {
   protected readonly canSwitchBranch = computed(() => this.user()?.role === Role.Owner);
   protected readonly isPlatform = computed(() => this.user()?.role === Role.SuperAdmin);
   protected readonly inventoryActive = computed(() => this.settings().inventoryAllowed);
+  /** Customer QR menu is a SuperAdmin-controlled module, hidden like inventory while off. */
+  protected readonly qrMenuActive = computed(() => this.settings().qrMenuAllowed);
 
   protected readonly today = computed(() =>
     new Date().toLocaleDateString(this.i18n.lang() === 'am' ? 'am-ET' : 'en-US', {
@@ -364,17 +366,14 @@ export class Shell implements OnDestroy {
     const bills = this.store.openBills().length;
 
     if (role === Role.Waiter) {
-      return [
-        {
-          label: t('Workspace'),
-          items: [
-            { label: t('New Order'), path: '/waiter/new', icon: 'plus' },
-            { label: t('My Orders'), path: '/waiter/orders', icon: 'receipt' },
-            { label: t('Kitchen & Bar Issues'), path: '/waiter/issues', icon: 'alert', count: issues },
-            { label: t('My Performance'), path: '/waiter/reports', icon: 'chart' },
-          ],
-        },
+      const waiterItems: NavItem[] = [
+        { label: t('New Order'), path: '/waiter/new', icon: 'plus' },
+        { label: t('My Orders'), path: '/waiter/orders', icon: 'receipt' },
+        { label: t('Kitchen & Bar Issues'), path: '/waiter/issues', icon: 'alert', count: issues },
+        { label: t('My Performance'), path: '/waiter/reports', icon: 'chart' },
       ];
+      if (this.qrMenuActive()) waiterItems.splice(2, 0, { label: t('QR Orders'), path: '/qr-orders', icon: 'qr' });
+      return [{ label: t('Workspace'), items: waiterItems }];
     }
 
     if (role === Role.Kitchen) {
@@ -457,6 +456,7 @@ export class Shell implements OnDestroy {
       { label: t('Audit Log'), path: '/manager/audit', icon: 'clock' },
       { label: t('Menu'), path: '/manager/menu', icon: 'utensils' },
     ];
+    if (this.qrMenuActive()) items.push({ label: t('QR Orders'), path: '/qr-orders', icon: 'qr' });
     if (this.inventoryActive() && this.store.can(InventoryPermissions.view))
       items.push({ label: t('Inventory'), path: '/inventory/items', icon: 'bag' });
     return [{ label: t('Workspace'), items }];
@@ -474,6 +474,7 @@ export class Shell implements OnDestroy {
         icon: 'utensils',
         tabs: [
           { label: t('Menu'), path: '/manager/menu', icon: 'utensils' },
+          ...(this.qrMenuActive() ? [{ label: t('QR Orders'), path: '/qr-orders', icon: 'qr' as IconName }] : []),
           { label: t('Kitchen & Bar Issues'), path: '/manager/issues', icon: 'alert', count: issues },
           { label: t('Payments'), path: '/cashier/payments', icon: 'card' },
         ],

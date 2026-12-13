@@ -5,6 +5,7 @@ import { assetUrl } from '../../core/api.config';
 import { Role, ROLE_LABEL, roleFrom } from '../../core/models';
 import { ToastService } from '../../core/toast.service';
 import { Icon } from '../../shared/icon';
+import { QrMenuCard } from '../../shared/qr-menu-card';
 
 interface RestaurantSummary {
   id: string;
@@ -21,6 +22,7 @@ interface RestaurantSummary {
   tableCount: number;
   hasOwner: boolean;
   inventoryAllowed: boolean;
+  qrMenuAllowed: boolean;
   onboardingCompleted: number;
   onboardingTotal: number;
   createdAt: string;
@@ -116,7 +118,7 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
 
 @Component({
   selector: 'app-platform-restaurants',
-  imports: [FormsModule, Icon],
+  imports: [FormsModule, Icon, QrMenuCard],
   template: `
     <div class="page">
       @if (selected(); as restaurant) {
@@ -429,7 +431,7 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
             <div class="card-head">
               <div>
                 <div class="card-title">Platform modules</div>
-                <div class="card-sub">Restaurant-wide capabilities. Enabling the inventory module also turns it on for every branch.</div>
+                <div class="card-sub">Restaurant-wide capabilities. Enabling a module turns it on for every branch.</div>
               </div>
               <button class="btn btn-primary" type="button" [disabled]="busy()" (click)="saveModules()">
                 <app-icon name="check" /> Save modules
@@ -453,8 +455,38 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
                   Inventory is withdrawn for this restaurant. Branches cannot enable it until it is available again.
                 </p>
               }
+
+              <div class="divider"></div>
+
+              <div class="between">
+                <span>
+                  <strong class="small">Customer QR menu</strong>
+                  <span class="hint" style="display: block">Public menu link and QR code where customers browse the menu and send orders to staff.</span>
+                </span>
+                <button
+                  class="switch"
+                  type="button"
+                  [class.on]="moduleQrMenuAllowed()"
+                  (click)="moduleQrMenuAllowed.set(!moduleQrMenuAllowed())"
+                ><span></span></button>
+              </div>
+              @if (!moduleQrMenuAllowed()) {
+                <p class="hint" style="margin-top: 10px">
+                  The menu link, QR code and customer ordering are unavailable for this restaurant.
+                </p>
+              }
             </div>
           </div>
+
+          @if (restaurant.qrMenuAllowed) {
+            <div style="margin-bottom: 16px">
+              <app-qr-menu-card
+                [slug]="restaurant.slug"
+                [restaurantName]="restaurant.name"
+                [branches]="restaurant.branches"
+              />
+            </div>
+          }
 
           <div class="card">
             <div class="card-head">
@@ -719,6 +751,9 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
                     }
                     @if (!restaurant.inventoryAllowed) {
                       <span class="pill no-dot pill-grey">Inventory off</span>
+                    }
+                    @if (restaurant.qrMenuAllowed) {
+                      <span class="pill no-dot pill-green">QR menu</span>
                     }
                   </span>
                   <span class="restaurant-stats">
@@ -1212,6 +1247,7 @@ export class PlatformRestaurantsPage implements OnInit {
   protected readonly query = signal('');
   protected readonly statusFilter = signal<'all' | 'active' | 'suspended'>('all');
   protected readonly moduleInventoryAllowed = signal(true);
+  protected readonly moduleQrMenuAllowed = signal(false);
   protected readonly applyConfirm = signal(false);
   protected readonly filteredRestaurants = computed(() => {
     const term = this.query().trim().toLowerCase();
@@ -1340,6 +1376,7 @@ export class PlatformRestaurantsPage implements OnInit {
   private applyDetail(detail: RestaurantDetail): void {
     this.selected.set(detail);
     this.moduleInventoryAllowed.set(detail.inventoryAllowed);
+    this.moduleQrMenuAllowed.set(detail.qrMenuAllowed);
     this.applyConfirm.set(false);
     this.profile = {
       name: detail.name,
@@ -1489,17 +1526,17 @@ export class PlatformRestaurantsPage implements OnInit {
     try {
       const updated = await this.api.patch<RestaurantDetail>(`/platform/restaurants/${restaurant.id}/modules`, {
         inventoryAllowed: this.moduleInventoryAllowed(),
+        qrMenuAllowed: this.moduleQrMenuAllowed(),
       });
       // Keep the brand profile form untouched; only the tenant snapshot changes.
       this.selected.set(updated);
       this.moduleInventoryAllowed.set(updated.inventoryAllowed);
+      this.moduleQrMenuAllowed.set(updated.qrMenuAllowed);
       this.applyConfirm.set(false);
       await this.loadRestaurants();
       if (this.settingsBranchId) await this.onSettingsBranchChange(this.settingsBranchId);
       this.toast.notify({
-        message: this.moduleInventoryAllowed()
-          ? 'Inventory module enabled for this restaurant.'
-          : 'Inventory module withdrawn for this restaurant.',
+        message: 'Platform modules saved for this restaurant.',
         tone: 'success',
       });
     } catch (error) {
