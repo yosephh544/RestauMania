@@ -3,12 +3,13 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { ApiService } from '../../core/api.service';
-import { I18nService, TranslatePipe } from '../../core/i18n';
+import { I18nService, PRODUCT_NAME, TranslatePipe } from '../../core/i18n';
+import { AuthBrand } from '../../shared/auth-brand';
 import { Icon } from '../../shared/icon';
 
 @Component({
   selector: 'app-forgot-password',
-  imports: [FormsModule, RouterLink, Icon, TranslatePipe],
+  imports: [FormsModule, RouterLink, AuthBrand, Icon, TranslatePipe],
   template: `
     <div class="auth">
       <button
@@ -20,26 +21,17 @@ import { Icon } from '../../shared/icon';
       >
         {{ i18n.lang() === 'en' ? 'አማርኛ' : ('English' | t) }}
       </button>
-      <section class="auth-brand">
-        <div class="sidebar-brand">
-          <span class="brand-mark"><app-icon name="logo" /></span>
-          <span class="brand-text">
-            <strong>{{ 'Majete Corner' | t }}</strong>
-            <span>{{ 'Restaurant Management System' | t }}</span>
-          </span>
-        </div>
-        <div class="auth-hero">
-          <h1>{{ 'Back to service' | t }}<br /><em>{{ 'in a minute.' | t }}</em></h1>
-          <p>{{ 'Ask your manager to approve a reset for your staff account. No email or phone number needed.' | t }}</p>
-        </div>
-        <div class="auth-foot">{{ '© 2026 Majete Corner · Smart Operations. Exceptional Dining.' | t }}</div>
-      </section>
+      <app-auth-brand
+        headline="Back to service"
+        accent="in a minute."
+        text="Ask your manager to approve a reset for your staff account. No email or phone number needed."
+      />
 
       <section class="auth-panel">
         <div class="auth-card">
           <div class="brand-mini">
             <span class="brand-mark"><app-icon name="logo" /></span>
-            <strong>{{ 'Majete Corner' | t }}</strong>
+            <strong>{{ productName | t }}</strong>
           </div>
 
           @if (!sent()) {
@@ -89,6 +81,7 @@ import { Icon } from '../../shared/icon';
   `,
 })
 export class ForgotPasswordPage {
+  protected readonly productName = PRODUCT_NAME;
   private readonly auth = inject(AuthService);
   private readonly api = inject(ApiService);
   protected readonly i18n = inject(I18nService);

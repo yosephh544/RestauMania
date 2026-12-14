@@ -2,12 +2,14 @@ import { Component, computed, inject, OnInit } from '@angular/core';
 import { TranslatePipe, translate } from '../../core/i18n';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { clock, hasNoTable, money, orderTypeLabel, PayMethod, PayState } from '../../core/models';
+import { assetUrl } from '../../core/api.config';
 import { Store } from '../../core/store';
+import { BrandMark } from '../../shared/brand-mark';
 import { Icon } from '../../shared/icon';
 
 @Component({
   selector: 'app-receipt',
-  imports: [RouterLink, Icon, TranslatePipe],
+  imports: [RouterLink, BrandMark, Icon, TranslatePipe],
   template: `
     <div class="page">
       <div class="head-actions no-print" style="justify-content: space-between; margin-bottom: 16px">
@@ -22,7 +24,7 @@ import { Icon } from '../../shared/icon';
         @if (payment(); as p) {
           <div class="receipt-sheet" style="max-width: 460px; margin: 0 auto">
             <div class="receipt-head">
-              <span class="brand-mark"><app-icon name="logo" /></span>
+              <app-brand-mark [logo]="logo()" [name]="settings().restaurant" />
               <h2>{{ settings().restaurant }}</h2>
               <p>{{ settings().address }}</p>
               <p>{{ settings().phone }} · {{ settings().branch }}</p>
@@ -114,6 +116,7 @@ export class ReceiptPage implements OnInit {
   protected readonly hasNoTable = hasNoTable;
   protected readonly orderTypeLabel = orderTypeLabel;
   protected readonly settings = this.store.settings;
+  protected readonly logo = computed(() => assetUrl(this.settings().logoUrl) ?? null);
 
   protected readonly PayMethod = PayMethod;
   protected readonly PayState = PayState;

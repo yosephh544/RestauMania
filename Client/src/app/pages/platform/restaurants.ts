@@ -180,7 +180,7 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
                 </div>
                 <div class="field">
                   <label class="label">Public slug</label>
-                  <input class="input" [(ngModel)]="profile.slug" placeholder="majete-corner" />
+                  <input class="input" [(ngModel)]="profile.slug" placeholder="my-restaurant" />
                   <span class="hint">Used by the public menu link.</span>
                 </div>
                 <div class="field">

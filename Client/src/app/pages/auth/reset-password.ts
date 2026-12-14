@@ -3,13 +3,14 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { ApiService } from '../../core/api.service';
-import { I18nService, TranslatePipe } from '../../core/i18n';
+import { I18nService, PRODUCT_NAME, TranslatePipe } from '../../core/i18n';
 import { ToastService } from '../../core/toast.service';
+import { AuthBrand } from '../../shared/auth-brand';
 import { Icon } from '../../shared/icon';
 
 @Component({
   selector: 'app-reset-password',
-  imports: [FormsModule, RouterLink, Icon, TranslatePipe],
+  imports: [FormsModule, RouterLink, AuthBrand, Icon, TranslatePipe],
   template: `
     <div class="auth">
       <button
@@ -21,26 +22,17 @@ import { Icon } from '../../shared/icon';
       >
         {{ i18n.lang() === 'en' ? 'አማርኛ' : ('English' | t) }}
       </button>
-      <section class="auth-brand">
-        <div class="sidebar-brand">
-          <span class="brand-mark"><app-icon name="logo" /></span>
-          <span class="brand-text">
-            <strong>{{ 'Majete Corner' | t }}</strong>
-            <span>{{ 'Restaurant Management System' | t }}</span>
-          </span>
-        </div>
-        <div class="auth-hero">
-          <h1>{{ 'Set a new' | t }}<br /><em>{{ 'password.' | t }}</em></h1>
-          <p>{{ 'Enter the one-time code from your manager and choose a password with at least 8 characters.' | t }}</p>
-        </div>
-        <div class="auth-foot">{{ '© 2026 Majete Corner · Smart Operations. Exceptional Dining.' | t }}</div>
-      </section>
+      <app-auth-brand
+        headline="Set a new"
+        accent="password."
+        text="Enter the one-time code from your manager and choose a password with at least 8 characters."
+      />
 
       <section class="auth-panel">
         <div class="auth-card">
           <div class="brand-mini">
             <span class="brand-mark"><app-icon name="logo" /></span>
-            <strong>{{ 'Majete Corner' | t }}</strong>
+            <strong>{{ productName | t }}</strong>
           </div>
 
           @if (!done()) {
@@ -145,6 +137,7 @@ import { Icon } from '../../shared/icon';
   `,
 })
 export class ResetPasswordPage {
+  protected readonly productName = PRODUCT_NAME;
   private readonly route = inject(ActivatedRoute);
   private readonly auth = inject(AuthService);
   private readonly api = inject(ApiService);

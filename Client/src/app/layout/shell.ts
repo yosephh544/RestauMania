@@ -1,10 +1,11 @@
-import { Component, computed, HostListener, inject, OnDestroy, signal } from '@angular/core';
+import { Component, computed, effect, HostListener, inject, OnDestroy, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { AuthService, ROLE_HOME } from '../core/auth.service';
 import { assetUrl } from '../core/api.config';
 import { ApiService } from '../core/api.service';
+import { applyTenantBranding, resetTenantBranding } from '../core/branding';
 import { I18nService, locale, TranslatePipe } from '../core/i18n';
 import { InventoryPermissions } from '../core/inventory';
 import { initials, MyShift, Role, ROLE_LABEL } from '../core/models';
@@ -12,6 +13,7 @@ import { NotificationService } from '../core/notification.service';
 import { PasswordResetService } from '../core/password-reset.service';
 import { Store } from '../core/store';
 import { ToastService, ToastTone } from '../core/toast.service';
+import { BrandMark } from '../shared/brand-mark';
 import { Icon, IconName } from '../shared/icon';
 
 interface NavItem {
@@ -42,7 +44,7 @@ interface BranchOption {
 
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon, TranslatePipe],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, BrandMark, Icon, TranslatePipe],
   template: `
     <div class="app-shell">
       @if (mobileOpen()) {
@@ -51,13 +53,7 @@ interface BranchOption {
 
       <aside class="sidebar" [class.open]="mobileOpen()">
         <a class="sidebar-brand" [routerLink]="home()">
-          <span class="brand-mark">
-            @if (brandLogo()) {
-              <img [src]="brandLogo()" alt="" />
-            } @else {
-              <app-icon name="logo" />
-            }
-          </span>
+          <app-brand-mark [logo]="isPlatform() ? null : brandLogo()" [name]="isPlatform() ? null : settings().restaurant" />
           <span class="brand-text">
             <strong>{{ isPlatform() ? 'Platform console' : settings().restaurant }}</strong>
             <span>{{ isPlatform() ? 'All restaurants' : ('Restaurant Management System' | t) }}</span>
@@ -104,6 +100,9 @@ interface BranchOption {
           <button class="hamburger" type="button" [attr.aria-label]="'Open menu' | t" (click)="mobileOpen.set(true)">
             <app-icon name="menu" />
           </button>
+          <a class="topbar-brand" [routerLink]="home()" [attr.aria-label]="isPlatform() ? 'Platform console' : settings().restaurant">
+            <app-brand-mark [logo]="isPlatform() ? null : brandLogo()" [name]="isPlatform() ? null : settings().restaurant" />
+          </a>
 
           @if (!isPlatform()) {
           <div class="branch-wrap">
@@ -329,11 +328,20 @@ export class Shell implements OnDestroy {
 
   constructor() {
     this.i18n.bindUser(this.user()?.id ?? null);
+    // Once signed in, the tab title and favicon follow the tenant restaurant.
+    effect(() => {
+      if (this.isPlatform()) {
+        applyTenantBranding('Platform console', null);
+      } else {
+        applyTenantBranding(this.settings().restaurant || null, this.brandLogo());
+      }
+    });
     void this.bootstrap();
   }
 
   ngOnDestroy(): void {
     this.notifications.stop();
+    resetTenantBranding();
   }
 
   private async bootstrap(): Promise<void> {

@@ -11,17 +11,17 @@ import { ResetPasswordPage } from './pages/auth/reset-password';
 export const routes: Routes = [
   {
     path: 'login',
-    title: 'Sign in · Majete Corner',
+    title: 'Sign in',
     component: LoginPage,
   },
   {
     path: 'forgot-password',
-    title: 'Forgot password · Majete Corner',
+    title: 'Forgot password',
     component: ForgotPasswordPage,
   },
   {
     path: 'reset-password',
-    title: 'Reset password · Majete Corner',
+    title: 'Reset password',
     component: ResetPasswordPage,
   },
   {
@@ -39,12 +39,11 @@ export const routes: Routes = [
       {
         path: '',
         pathMatch: 'full',
-        title: 'Majete Corner',
         component: Home,
       },
       {
         path: 'profile',
-        title: 'My profile · Majete Corner',
+        title: 'My profile',
         loadComponent: () => import('./pages/profile/profile').then((m) => m.ProfilePage),
       },
       {
@@ -54,27 +53,27 @@ export const routes: Routes = [
         children: [
           {
             path: 'new',
-            title: 'New order · Majete Corner',
+            title: 'New order',
             loadComponent: () => import('./pages/waiter/new-order').then((m) => m.NewOrderPage),
           },
           {
             path: 'orders',
-            title: 'My orders · Majete Corner',
+            title: 'My orders',
             loadComponent: () => import('./pages/waiter/orders').then((m) => m.WaiterOrdersPage),
           },
           {
             path: 'orders/:id',
-            title: 'Order · Majete Corner',
+            title: 'Order',
             loadComponent: () => import('./pages/waiter/order-detail').then((m) => m.OrderDetailPage),
           },
           {
             path: 'issues',
-            title: 'Kitchen & bar issues · Majete Corner',
+            title: 'Kitchen & bar issues',
             loadComponent: () => import('./pages/waiter/issues').then((m) => m.WaiterIssuesPage),
           },
           {
             path: 'reports',
-            title: 'My performance · Majete Corner',
+            title: 'My performance',
             loadComponent: () => import('./pages/waiter/reports').then((m) => m.WaiterReportsPage),
           },
           { path: '', pathMatch: 'full', redirectTo: 'new' },
@@ -87,18 +86,18 @@ export const routes: Routes = [
         children: [
           {
             path: '',
-            title: 'Kitchen board · Majete Corner',
+            title: 'Kitchen board',
             loadComponent: () => import('./pages/kitchen/board').then((m) => m.KitchenBoardPage),
           },
           {
             path: 'reports',
-            title: 'Kitchen performance · Majete Corner',
+            title: 'Kitchen performance',
             data: { station: Station.Kitchen },
             loadComponent: () => import('./pages/kitchen/reports').then((m) => m.StationReportsPage),
           },
           {
             path: ':id',
-            title: 'Ticket · Majete Corner',
+            title: 'Ticket',
             loadComponent: () => import('./pages/kitchen/ticket').then((m) => m.KitchenTicketPage),
           },
         ],
@@ -110,18 +109,18 @@ export const routes: Routes = [
         children: [
           {
             path: '',
-            title: 'Bar board · Majete Corner',
+            title: 'Bar board',
             loadComponent: () => import('./pages/kitchen/board').then((m) => m.KitchenBoardPage),
           },
           {
             path: 'reports',
-            title: 'Bar performance · Majete Corner',
+            title: 'Bar performance',
             data: { station: Station.Bar },
             loadComponent: () => import('./pages/kitchen/reports').then((m) => m.StationReportsPage),
           },
           {
             path: ':id',
-            title: 'Bar ticket · Majete Corner',
+            title: 'Bar ticket',
             loadComponent: () => import('./pages/kitchen/ticket').then((m) => m.KitchenTicketPage),
           },
         ],
@@ -133,27 +132,27 @@ export const routes: Routes = [
         children: [
           {
             path: 'bills',
-            title: 'Open bills · Majete Corner',
+            title: 'Open bills',
             loadComponent: () => import('./pages/cashier/bills').then((m) => m.CashierBillsPage),
           },
           {
             path: 'bills/:id',
-            title: 'Bill · Majete Corner',
+            title: 'Bill',
             loadComponent: () => import('./pages/cashier/bill-detail').then((m) => m.BillDetailPage),
           },
           {
             path: 'bills/:id/receipt',
-            title: 'Receipt · Majete Corner',
+            title: 'Receipt',
             loadComponent: () => import('./pages/cashier/receipt').then((m) => m.ReceiptPage),
           },
           {
             path: 'payments',
-            title: 'Payments · Majete Corner',
+            title: 'Payments',
             loadComponent: () => import('./pages/cashier/payments').then((m) => m.CashierPaymentsPage),
           },
           {
             path: 'reports',
-            title: 'Reports · Majete Corner',
+            title: 'Reports',
             loadComponent: () => import('./pages/manager/reports').then((m) => m.ReportsPage),
           },
           { path: '', pathMatch: 'full', redirectTo: 'bills' },
@@ -166,42 +165,42 @@ export const routes: Routes = [
         children: [
           {
             path: '',
-            title: 'Dashboard · Majete Corner',
+            title: 'Dashboard',
             loadComponent: () => import('./pages/manager/dashboard').then((m) => m.ManagerDashboardPage),
           },
           {
             path: 'reports',
-            title: 'Reports · Majete Corner',
+            title: 'Reports',
             loadComponent: () => import('./pages/manager/reports').then((m) => m.ReportsPage),
           },
           {
             path: 'staff',
-            title: 'Staff · Majete Corner',
+            title: 'Staff',
             loadComponent: () => import('./pages/manager/staff').then((m) => m.StaffPage),
           },
           {
             path: 'password-resets',
-            title: 'Password resets · Majete Corner',
+            title: 'Password resets',
             loadComponent: () => import('./pages/manager/password-resets').then((m) => m.PasswordResetsPage),
           },
           {
             path: 'shifts',
-            title: 'Shifts · Majete Corner',
+            title: 'Shifts',
             loadComponent: () => import('./pages/manager/shifts').then((m) => m.ShiftsPage),
           },
           {
             path: 'issues',
-            title: 'Kitchen & bar issues · Majete Corner',
+            title: 'Kitchen & bar issues',
             loadComponent: () => import('./pages/manager/issues').then((m) => m.ManagerIssuesPage),
           },
           {
             path: 'audit',
-            title: 'Audit log · Majete Corner',
+            title: 'Audit log',
             loadComponent: () => import('./pages/manager/audit').then((m) => m.AuditLogPage),
           },
           {
             path: 'menu',
-            title: 'Menu · Majete Corner',
+            title: 'Menu',
             loadComponent: () => import('./pages/manager/menu').then((m) => m.MenuPage),
           },
         ],
@@ -210,14 +209,14 @@ export const routes: Routes = [
         path: 'qr-orders',
         canActivate: [roleGuard],
         data: { roles: [Role.Waiter, Role.Manager, Role.Owner] },
-        title: 'QR orders · Majete Corner',
+        title: 'QR orders',
         loadComponent: () => import('./pages/qr-orders/inbox').then((m) => m.QrOrdersPage),
       },
       {
         path: 'bookings',
         canActivate: [roleGuard],
         data: { roles: [Role.Cashier, Role.Manager, Role.Owner] },
-        title: 'Bookings · Majete Corner',
+        title: 'Bookings',
         loadComponent: () => import('./pages/bookings/bookings').then((m) => m.BookingsPage),
       },
       {
@@ -227,34 +226,34 @@ export const routes: Routes = [
         children: [
           {
             path: 'items',
-            title: 'Inventory items · Majete Corner',
+            title: 'Inventory items',
             loadComponent: () => import('./pages/inventory/items').then((m) => m.InventoryItemsPage),
           },
           {
             path: 'main',
-            title: 'Main store · Majete Corner',
+            title: 'Main store',
             data: { locationCode: InventoryLocationCode.Main },
             loadComponent: () => import('./pages/inventory/stock').then((m) => m.InventoryStockPage),
           },
           {
             path: 'kitchen',
-            title: 'Kitchen store · Majete Corner',
+            title: 'Kitchen store',
             data: { locationCode: InventoryLocationCode.Kitchen },
             loadComponent: () => import('./pages/inventory/stock').then((m) => m.InventoryStockPage),
           },
           {
             path: 'purchases',
-            title: 'Purchases · Majete Corner',
+            title: 'Purchases',
             loadComponent: () => import('./pages/inventory/purchases').then((m) => m.InventoryPurchasesPage),
           },
           {
             path: 'transfers',
-            title: 'Stock transfers · Majete Corner',
+            title: 'Stock transfers',
             loadComponent: () => import('./pages/inventory/transfers').then((m) => m.InventoryTransfersPage),
           },
           {
             path: 'recipes',
-            title: 'Recipes · Majete Corner',
+            title: 'Recipes',
             loadComponent: () => import('./pages/inventory/recipes').then((m) => m.InventoryRecipesPage),
           },
           { path: '', pathMatch: 'full', redirectTo: 'items' },
@@ -267,12 +266,12 @@ export const routes: Routes = [
         children: [
           {
             path: 'restaurants',
-            title: 'Platform · Majete Corner',
+            title: 'Platform',
             loadComponent: () => import('./pages/platform/restaurants').then((m) => m.PlatformRestaurantsPage),
           },
           {
             path: 'payments',
-            title: 'Payments · Majete Corner',
+            title: 'Payments',
             loadComponent: () => import('./pages/platform/payments').then((m) => m.PlatformPaymentsPage),
           },
           { path: '', pathMatch: 'full', redirectTo: 'restaurants' },
@@ -285,12 +284,12 @@ export const routes: Routes = [
         children: [
           {
             path: 'users',
-            title: 'Users & roles · Majete Corner',
+            title: 'Users & roles',
             loadComponent: () => import('./pages/admin/users').then((m) => m.UsersPage),
           },
           {
             path: 'settings',
-            title: 'Settings · Majete Corner',
+            title: 'Settings',
             loadComponent: () => import('./pages/admin/settings').then((m) => m.SettingsPage),
           },
           { path: '', pathMatch: 'full', redirectTo: 'users' },

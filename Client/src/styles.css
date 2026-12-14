@@ -117,7 +117,7 @@ svg {
   width: 38px;
   height: 38px;
   border-radius: 11px;
-  background: linear-gradient(145deg, #16884a, #0b5c2e);
+  background: linear-gradient(145deg, var(--brand), var(--brand-dark));
   color: #fff;
   display: grid;
   place-items: center;
@@ -131,6 +131,28 @@ svg {
   height: 100%;
   object-fit: cover;
   display: block;
+}
+
+/* A tenant's uploaded logo sits on white so any artwork reads cleanly. */
+.brand-mark.has-img {
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+.brand-mark.has-img img {
+  object-fit: contain;
+}
+
+/* Small tenant mark beside the hamburger on narrow screens. */
+.topbar-brand {
+  display: none;
+}
+
+.topbar-brand .brand-mark {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  font-size: 18px;
 }
 
 .brand-text strong {
@@ -2741,8 +2763,17 @@ svg {
   border-bottom: 1px dashed var(--line-2);
 }
 
+.receipt-head app-brand-mark {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 8px;
+}
+
 .receipt-head .brand-mark {
-  margin: 0 auto 8px;
+  width: 48px;
+  height: 48px;
+  border-radius: 13px;
+  font-size: 26px;
 }
 
 .receipt-head h2 {
@@ -3071,35 +3102,18 @@ svg {
 }
 
 .auth-brand {
-  background: radial-gradient(circle at 20% 20%, #12663a 0%, #0b4527 55%, #083a21 100%);
+  background:
+    radial-gradient(circle at 85% 105%, rgba(228, 87, 46, 0.45), transparent 45%),
+    radial-gradient(circle at 0% 0%, rgba(240, 138, 95, 0.16), transparent 40%),
+    linear-gradient(160deg, #232a32 0%, #1a1f25 60%, #15191e 100%);
   color: #fff;
-  padding: 44px 48px;
+  padding: 40px 48px 32px;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 32px;
   position: relative;
   overflow: hidden;
-}
-
-.auth-logo {
-  position: relative;
-  z-index: 1;
-  width: min(480px, 82%);
-  height: auto;
-  display: block;
-  border-radius: 28px;
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.4);
-}
-
-.auth-brand::before {
-  content: '';
-  position: absolute;
-  width: 520px;
-  height: 520px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(228, 87, 46, 0.35), transparent 65%);
-  right: -140px;
-  bottom: -160px;
 }
 
 .auth-brand::after {
@@ -3108,106 +3122,216 @@ svg {
   inset: 0;
   background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
   background-size: 22px 22px;
-  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.8), transparent 75%);
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.85), transparent 80%);
+  pointer-events: none;
 }
 
-.auth-brand .sidebar-brand {
-  padding: 0;
+.auth-brand > * {
   position: relative;
   z-index: 1;
+}
+
+.auth-product {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.auth-product .brand-text strong {
+  font-size: 16px;
+}
+
+.auth-product .brand-text span {
+  display: block;
+  font-size: 11.5px;
+  color: #9a948c;
+}
+
+.auth-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 36px;
+  align-items: center;
 }
 
 .auth-hero {
-  margin: auto 0;
-  position: relative;
-  z-index: 1;
   max-width: 460px;
 }
 
 .auth-hero h1 {
-  font-size: 38px;
-  line-height: 1.1;
-  letter-spacing: -1.2px;
-  font-weight: 750;
+  font-size: 42px;
+  line-height: 1.08;
+  letter-spacing: -1.4px;
+  font-weight: 800;
 }
 
 .auth-hero h1 em {
-  color: #f08a5f;
   font-style: normal;
+  background: linear-gradient(90deg, #f6a173, #e4572e);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 .auth-hero p {
   color: #a9a29a;
-  font-size: 13.5px;
-  margin-top: 14px;
-  max-width: 360px;
+  font-size: 14px;
+  margin-top: 16px;
+  max-width: 380px;
   line-height: 1.6;
 }
 
-.auth-points {
+/* Decorative order tickets: a nod to the floor, kitchen and till. */
+.auth-tickets {
+  position: relative;
+  height: 230px;
+  max-width: 440px;
+}
+
+.auth-ticket {
+  position: absolute;
+  width: 220px;
+  background: #fffaf4;
+  color: var(--ink);
+  border-radius: 14px;
+  padding: 13px 15px 15px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+  font-size: 12px;
+  animation: auth-float 7s ease-in-out infinite;
+}
+
+.auth-ticket::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: -6px;
+  height: 12px;
+  background: radial-gradient(circle at 6px 0, transparent 5px, #fffaf4 5.5px) 0 0 / 12px 12px repeat-x;
+  transform: rotate(180deg);
+}
+
+.auth-ticket.t1 {
+  left: 0;
+  top: 18px;
+  --tilt: -5deg;
+  transform: rotate(var(--tilt));
+}
+
+.auth-ticket.t2 {
+  left: 150px;
+  top: 0;
+  --tilt: 4deg;
+  transform: rotate(var(--tilt));
+  animation-delay: -2.3s;
+  z-index: 2;
+}
+
+.auth-ticket.t3 {
+  left: 90px;
+  top: 130px;
+  --tilt: -1.5deg;
+  transform: rotate(var(--tilt));
+  animation-delay: -4.6s;
+  z-index: 3;
+}
+
+.tk-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px dashed var(--line-2);
+}
+
+.tk-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+
+.tk-pill.cooking {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.tk-pill.paid {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.tk-pill.ready {
+  background: var(--brand-soft);
+  color: var(--brand-dark);
+}
+
+.tk-line {
+  color: var(--ink-2);
+  padding: 2px 0;
+}
+
+.tk-line span {
+  color: var(--muted);
+  font-weight: 600;
+  margin-right: 4px;
+}
+
+.tk-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  color: var(--muted);
+}
+
+.tk-total strong {
+  color: var(--ink);
+  font-size: 17px;
+  letter-spacing: -0.3px;
+}
+
+@keyframes auth-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(var(--tilt));
+  }
+  50% {
+    transform: translateY(-8px) rotate(var(--tilt));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-ticket {
+    animation: none;
+  }
+}
+
+.auth-bottom {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  margin-top: 30px;
+  gap: 14px;
 }
 
-.auth-point {
+.auth-roles {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 12.5px;
-  color: #d6d0c8;
-}
-
-.auth-point .tick {
-  width: 22px;
-  height: 22px;
-  border-radius: 7px;
-  background: rgba(228, 87, 46, 0.18);
-  color: #f08a5f;
-  display: grid;
-  place-items: center;
-  font-size: 12px;
-  flex: none;
-}
-
-.auth-role-cards {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 10px;
-  margin-top: 34px;
-  position: relative;
-  z-index: 1;
-}
-
-.role-card {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 12px;
-  padding: 11px 12px;
-  backdrop-filter: blur(2px);
-}
-
-.role-card strong {
-  display: flex;
-  align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
-  font-size: 11.5px;
-  color: #fff;
 }
 
-.role-card span {
-  display: block;
-  font-size: 10.5px;
-  color: #8f8a83;
-  margin-top: 2px;
-}
-
-.auth-brand .auth-foot {
-  position: relative;
-  z-index: 1;
-  font-size: 10.5px;
-  color: #6f6a63;
+.auth-roles span {
+  font-size: 11px;
+  font-weight: 600;
+  color: #d6d0c8;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .auth-panel {
@@ -3400,6 +3524,10 @@ svg {
 
   .hamburger {
     display: grid;
+  }
+
+  .topbar-brand {
+    display: inline-flex;
   }
 
   .topbar {

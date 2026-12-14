@@ -532,7 +532,7 @@ export const DEFAULT_SETTINGS: Settings = {
   slug: '',
   logoUrl: '',
   coverImageUrl: '',
-  restaurant: 'Majete Corner',
+  restaurant: '',
   branch: '',
   phone: '',
   address: '',

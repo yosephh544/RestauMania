@@ -2,12 +2,13 @@ import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
-import { I18nService, TranslatePipe } from '../../core/i18n';
+import { I18nService, PRODUCT_NAME, TranslatePipe } from '../../core/i18n';
+import { AuthBrand } from '../../shared/auth-brand';
 import { Icon } from '../../shared/icon';
 
 @Component({
   selector: 'app-login',
-  imports: [FormsModule, RouterLink, Icon, TranslatePipe],
+  imports: [FormsModule, RouterLink, AuthBrand, Icon, TranslatePipe],
   template: `
     <div class="auth">
       <button
@@ -19,15 +20,17 @@ import { Icon } from '../../shared/icon';
       >
         {{ i18n.lang() === 'en' ? 'አማርኛ' : ('English' | t) }}
       </button>
-      <section class="auth-brand">
-        <img class="auth-logo" src="majete-logo.png" alt="Majete Corner" />
-      </section>
+      <app-auth-brand
+        headline="Service"
+        accent="starts here."
+        text="Welcome back. Sign in to connect with your floor, your kitchen, and your team."
+      />
 
       <section class="auth-panel">
         <div class="auth-card">
           <div class="brand-mini">
             <span class="brand-mark"><app-icon name="logo" /></span>
-            <strong>{{ 'Majete Corner' | t }}</strong>
+            <strong>{{ productName | t }}</strong>
           </div>
           <h2>{{ 'Welcome back' | t }}</h2>
           <p>{{ 'Sign in with the username for your staff account.' | t }}</p>
@@ -132,6 +135,7 @@ import { Icon } from '../../shared/icon';
   `,
 })
 export class LoginPage {
+  protected readonly productName = PRODUCT_NAME;
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);

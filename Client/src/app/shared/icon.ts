@@ -45,7 +45,7 @@ export type IconName =
   | 'alert-circle';
 
 const PATHS: Record<IconName, string> = {
-  logo: '',
+  logo: '<path d="M3 18h18"/><path d="M5 18a7 7 0 0 1 14 0"/><path d="M12 11V8.5"/><path d="M10.5 8.5h3"/><path d="M4 21h16"/>',
   receipt:
     '<path d="M6 2h12v20l-3-2-3 2-3-2-3 2V2z"/><path d="M9 7h6M9 11h6M9 15h4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -103,11 +103,7 @@ const PATHS: Record<IconName, string> = {
 @Component({
   selector: 'app-icon',
   template: `
-    @if (name() === 'logo') {
-      <img class="brand-img" src="majete-logo-small.png" alt="" aria-hidden="true" />
-    } @else {
-      <span class="ico" [innerHTML]="markup()"></span>
-    }
+    <span class="ico" [innerHTML]="markup()"></span>
   `,
   styles: [
     `
@@ -121,13 +117,6 @@ const PATHS: Record<IconName, string> = {
         display: inline-flex;
         width: 100%;
         height: 100%;
-      }
-      .brand-img {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-        border-radius: inherit;
-        display: block;
       }
       :host ::ng-deep svg {
         width: 100%;

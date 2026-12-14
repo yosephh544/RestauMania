@@ -16,7 +16,6 @@ const AM: Record<string, string> = {
   '· resolved by': '· የፈታው',
   '· Table': '· ጠረጴዛ',
   '(optional)': '(አማራጭ)',
-  '© 2026 Majete Corner · Smart Operations. Exceptional Dining.': '© 2026 Majete Corner · ብልህ አሰራር። ምርጥ ግብዣ።',
   '30 days': '30 ቀናት',
   '7 days': '7 ቀናት',
   'A payment prompt is pushed to this number.': 'የክፍያ ጥያቄ ወደዚህ ቁጥር ይላካል።',
@@ -260,7 +259,6 @@ const AM: Record<string, string> = {
   'Loading roster…': 'ዝርዝር በመጫን ላይ…',
   'Lost': 'የጠፋ',
   'Lost revenue': 'የጠፋ ገቢ',
-  'Majete Corner': 'Majete Corner',
   'manager': 'አስተዳዳሪ',
   'Manager': 'አስተዳዳሪ',
   'Manager overview': 'የአስተዳዳሪ አጠቃላይ እይታ',
@@ -857,27 +855,6 @@ const AM: Record<string, string> = {
   '{name} reactivated': '{name} እንደገና ነቅቷል',
   'Initiated': 'ተጀምሯል',
   'Failed': 'አልተሳካም',
-  'Sign in · Majete Corner': 'ግባ · Majete Corner',
-  'New order · Majete Corner': 'አዲስ ትዕዛዝ · Majete Corner',
-  'My orders · Majete Corner': 'የእኔ ትዕዛዞች · Majete Corner',
-  'Order · Majete Corner': 'ትዕዛዝ · Majete Corner',
-  'Kitchen & bar issues · Majete Corner': 'የኩሽና እና ባር ችግሮች · Majete Corner',
-  'Kitchen board · Majete Corner': 'የኩሽና ሰሌዳ · Majete Corner',
-  'Ticket · Majete Corner': 'ትኬት · Majete Corner',
-  'Bar board · Majete Corner': 'የባር ሰሌዳ · Majete Corner',
-  'Bar ticket · Majete Corner': 'የባር ትኬት · Majete Corner',
-  'Open bills · Majete Corner': 'ክፍት ሂሳቦች · Majete Corner',
-  'Bill · Majete Corner': 'ሂሳብ · Majete Corner',
-  'Receipt · Majete Corner': 'ደረሰኝ · Majete Corner',
-  'Payments · Majete Corner': 'ክፍያዎች · Majete Corner',
-  'Dashboard · Majete Corner': 'ዳሽቦርድ · Majete Corner',
-  'Reports · Majete Corner': 'ሪፖርቶች · Majete Corner',
-  'Staff · Majete Corner': 'ሰራተኞች · Majete Corner',
-  'Shifts · Majete Corner': 'ፈረቃዎች · Majete Corner',
-  'Audit log · Majete Corner': 'የኦዲት መዝገብ · Majete Corner',
-  'Menu · Majete Corner': 'ምናሌ · Majete Corner',
-  'Users & roles · Majete Corner': 'ተጠቃሚዎች እና ሚናዎች · Majete Corner',
-  'Settings · Majete Corner': 'ቅንብሮች · Majete Corner',
   'Switch to Amharic': 'ወደ አማርኛ ቀይር',
   'Switch to English': 'ወደ እንግሊዝኛ ቀይር',
   'Last {days} days': 'የመጨረሻዎቹ {days} ቀናት',
@@ -1151,9 +1128,6 @@ const AM: Record<string, string> = {
   'My Performance': 'የእኔ አፈጻጸም',
   'Kitchen Performance': 'የኩሽና አፈጻጸም',
   'Bar Performance': 'የባር አፈጻጸም',
-  'My performance · Majete Corner': 'የእኔ አፈጻጸም · Majete Corner',
-  'Kitchen performance · Majete Corner': 'የኩሽና አፈጻጸም · Majete Corner',
-  'Bar performance · Majete Corner': 'የባር አፈጻጸም · Majete Corner',
   'Total ordered': 'ጠቅላላ የታዘዘ',
   'Money received': 'የተቀበለው ገንዘብ',
   'After refunds, includes tips': 'ከተመላሾች በኋላ፣ ቲፖችን ጨምሮ',
@@ -1375,6 +1349,21 @@ const AM: Record<string, string> = {
   'Adjust the search or show items without a recipe.': 'ፍለጋውን ያስተካክሉ ወይም አዘገጃጀት የሌላቸውን ዕቃዎች ያሳዩ።',
   'No items match these filters': 'ከማጣሪያዎቹ ጋር የሚዛመድ ዕቃ የለም',
   'Adjust the search or pick another category.': 'ፍለጋውን ያስተካክሉ ወይም ሌላ ምድብ ይምረጡ።',
+  'Ticket': 'ትኬት',
+  'Bar ticket': 'የባር ትኬት',
+  'Bookings': 'ቦታ ማስያዣዎች',
+  'QR orders': 'የQR ትዕዛዞች',
+  'Inventory items': 'የክምችት ዕቃዎች',
+  'Platform': 'መድረክ',
+  'Forgot password': 'የይለፍ ቃል ረሱ',
+  'For every kitchen, bar and counter': 'ለእያንዳንዱ ኩሽና፣ ባር እና መቀበያ',
+  'Service': 'አገልግሎት',
+  'starts here.': 'እዚህ ይጀምራል።',
+  'Welcome back. Sign in to connect with your floor, your kitchen, and your team.': 'እንኳን ደህና መጡ። ከአዳራሽዎ፣ ከኩሽናዎ እና ከቡድንዎ ጋር ለመገናኘት ይግቡ።',
+  'Special tibs': 'ልዩ ጥብስ',
+  'Fresh juice': 'ትኩስ ጭማቂ',
+  'Macchiato': 'ማኪያቶ',
+  'Platform console': 'የመድረክ ኮንሶል',
 };
 
 let active: I18nService | null = null;
@@ -1391,15 +1380,28 @@ export function locale(): string {
   return currentLang() === 'am' ? 'am-ET' : 'en-US';
 }
 
-let lastRouteTitle = 'Majete Corner';
+/** Product name shown in the tab before a restaurant is known (sign-in pages, platform console). */
+export const PRODUCT_NAME = 'Restaurant Management System';
 
+let lastRouteTitle: string | null = null;
+let titleBrand: string | null = null;
+
+/** Page titles are route titles plus the signed-in restaurant's name (or the product name). */
 export function applyRouteTitle(raw: string | null): void {
-  lastRouteTitle = raw ?? 'Majete Corner';
-  if (typeof document !== 'undefined') document.title = translate(lastRouteTitle);
+  lastRouteTitle = raw;
+  refreshRouteTitle();
+}
+
+/** Sets the restaurant name used as the tab-title suffix; null falls back to the product name. */
+export function setTitleBrand(name: string | null): void {
+  titleBrand = name?.trim() || null;
+  refreshRouteTitle();
 }
 
 export function refreshRouteTitle(): void {
-  if (typeof document !== 'undefined') document.title = translate(lastRouteTitle);
+  if (typeof document === 'undefined') return;
+  const brand = titleBrand ?? translate(PRODUCT_NAME);
+  document.title = lastRouteTitle ? `${translate(lastRouteTitle)} · ${brand}` : brand;
 }
 
 @Injectable({ providedIn: 'root' })
