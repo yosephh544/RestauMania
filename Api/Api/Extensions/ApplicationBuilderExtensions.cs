@@ -17,6 +17,14 @@ public static class ApplicationBuilderExtensions
         => app.UseMiddleware<GlobalExceptionHandlerMiddleware>();
 
     /// <summary>
+    /// Writes every refused request (401, 403, 429) to the audit log. Registered before the
+    /// exception handler so it sees the final status, whether set by the authorization
+    /// middleware, a controller or an exception turned into an error response.
+    /// </summary>
+    public static IApplicationBuilder UseAccessDeniedAudit(this IApplicationBuilder app)
+        => app.UseMiddleware<AccessDeniedAuditMiddleware>();
+
+    /// <summary>
     /// Resolves the active restaurant/branch into the scoped tenant context.
     /// Must be called after <c>UseAuthentication</c> so JWT claims are available,
     /// and before <c>UseAuthorization</c> so filters apply to every query.

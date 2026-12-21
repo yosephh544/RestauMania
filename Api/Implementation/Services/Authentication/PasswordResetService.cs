@@ -24,9 +24,12 @@ public class PasswordResetService : IPasswordResetService
     private readonly RestaurantDbContext _dbContext;
     private readonly ICurrentUserService _currentUserService;
     private readonly ITenantContext _tenant;
+    private readonly IAuditLog? _auditLog;
 
-    public PasswordResetService(RestaurantDbContext dbContext, ICurrentUserService currentUserService, ITenantContext tenant)
+    public PasswordResetService(RestaurantDbContext dbContext, ICurrentUserService currentUserService, ITenantContext tenant,
+        IAuditLog? auditLog = null)
     {
+        _auditLog = auditLog;
         _dbContext = dbContext;
         _currentUserService = currentUserService;
         _tenant = tenant;
@@ -197,6 +200,12 @@ public class PasswordResetService : IPasswordResetService
         await _dbContext.SaveChangesAsync(ct);
     }
 
+    private ValidationException Refused(string username, string reason)
+    {
+        _auditLog?.Security("password_reset.redeem", "failed", username, detail: reason);
+        return new ValidationException("Code", "Invalid or expired reset code.");
+    }
+
     public async Task<PasswordResetRedeemedResponse> RedeemAsync(RedeemPasswordResetRequest request, CancellationToken ct = default)
     {
         var username = request.Username.Trim().ToLowerInvariant();
@@ -204,7 +213,7 @@ public class PasswordResetService : IPasswordResetService
 
         var user = await _dbContext.Users.IgnoreQueryFilters()
             .FirstOrDefaultAsync(u => u.Username == username && u.IsActive, ct)
-            ?? throw new ValidationException("Code", "Invalid or expired reset code.");
+            ?? throw Refused(username, "unknown or inactive username");
 
         var reset = await _dbContext.PasswordResetRequests
             .Where(r => r.UserId == user.Id && r.Status == PasswordResetStatus.Approved)
@@ -212,7 +221,10 @@ public class PasswordResetService : IPasswordResetService
             .FirstOrDefaultAsync(ct);
 
         if (reset is null || reset.CodeHash is null || reset.CodeExpiresAt is null || reset.CodeExpiresAt <= now)
+        {
+            _auditLog?.Security("password_reset.redeem", "failed", username, user.Id, "no valid approved code");
             throw new ValidationException("Code", "Invalid or expired reset code. Ask your manager for a new one.");
+        }
 
         if (!HashMatches(reset.CodeHash, NormalizeCode(request.Code)))
         {
@@ -224,6 +236,7 @@ public class PasswordResetService : IPasswordResetService
                 reset.CodeHash = null;
             }
             await _dbContext.SaveChangesAsync(ct);
+            _auditLog?.Security("password_reset.redeem", "failed", username, user.Id, $"wrong code (attempt {reset.Attempts})");
             throw new ValidationException("Code", "Invalid or expired reset code.");
         }
 
@@ -238,6 +251,7 @@ public class PasswordResetService : IPasswordResetService
         await _dbContext.RevokeActiveRefreshTokensAsync(user.Id, RefreshTokenRevokeReasons.PasswordReset, ct, now);
 
         await _dbContext.SaveChangesAsync(ct);
+        _auditLog?.Security("password_reset.redeem", "success", user.Username, user.Id);
         return new PasswordResetRedeemedResponse { Username = user.Username };
     }
 

@@ -38,6 +38,7 @@ public class AuthService : IAuthService
     private readonly IMemoryCache _cache;
     private readonly ILogger<AuthService> _logger;
     private readonly IHttpContextAccessor _httpContextAccessor;
+    private readonly IAuditLog _auditLog;
 
     public AuthService(
         RestaurantDbContext dbContext,
@@ -47,8 +48,10 @@ public class AuthService : IAuthService
         IConfiguration configuration,
         IMemoryCache cache,
         ILogger<AuthService> logger,
-        IHttpContextAccessor httpContextAccessor)
+        IHttpContextAccessor httpContextAccessor,
+        IAuditLog auditLog)
     {
+        _auditLog = auditLog;
         _dbContext = dbContext;
         _jwtTokenService = jwtTokenService;
         _currentUserService = currentUserService;
@@ -83,7 +86,15 @@ public class AuthService : IAuthService
         bool pinSignIn = false)
     {
         var username = rawUsername.Trim().ToLowerInvariant();
-        EnsureNotLocked(username);
+        try
+        {
+            EnsureNotLocked(username);
+        }
+        catch (ForbiddenException)
+        {
+            _auditLog.Security("signin", "refused", username, detail: $"{attemptKind}: locked out");
+            throw;
+        }
 
         var user = await UsersWithPermissions()
             .FirstOrDefaultAsync(u => u.Username == username, ct);
@@ -92,6 +103,7 @@ public class AuthService : IAuthService
         {
             CredentialHasher.VerifyDummy(secret);
             RegisterFailure(username);
+            _auditLog.Security("signin", "failed", username, detail: $"{attemptKind}: unknown username");
             throw new UnauthorizedException(ErrorMessages.InvalidCredentials);
         }
 
@@ -99,12 +111,14 @@ public class AuthService : IAuthService
         if (!CredentialHasher.Verify(secret, hash))
         {
             RegisterFailure(username);
+            _auditLog.Security("signin", "failed", username, user.Id, $"{attemptKind}: wrong credentials");
             throw new UnauthorizedException(ErrorMessages.InvalidCredentials);
         }
 
         if (!user.IsActive)
         {
             _logger.LogWarning("{AttemptKind} blocked for deactivated account {Username}.", attemptKind, username);
+            _auditLog.Security("signin", "refused", username, user.Id, $"{attemptKind}: account deactivated");
             throw new UnauthorizedException(ErrorMessages.InvalidCredentials);
         }
 
@@ -112,6 +126,7 @@ public class AuthService : IAuthService
         if (pinSignIn && !Roles.CanUsePin(user.RoleEntity?.Name ?? user.Role.ToString()))
         {
             _logger.LogWarning("PIN sign-in refused for privileged account {Username}.", username);
+            _auditLog.Security("signin", "refused", username, user.Id, $"{attemptKind}: PIN not allowed for this role");
             throw new ForbiddenException("This account must sign in with its password.");
         }
 
@@ -126,7 +141,9 @@ public class AuthService : IAuthService
         await _shiftService.EnsureCanSignInAsync(user, ct);
         var activeBranchId = await ResolveActiveBranchAsync(user, null, ct);
 
-        return await GenerateAuthResponseAsync(user, deviceToken, activeBranchId, ct);
+        var response = await GenerateAuthResponseAsync(user, deviceToken, activeBranchId, ct);
+        _auditLog.Security("signin", "success", username, user.Id, attemptKind);
+        return response;
     }
 
     /// <summary>Users across all tenants with their role permissions loaded, for token issuing.</summary>
@@ -163,6 +180,8 @@ public class AuthService : IAuthService
             await _dbContext.RevokeActiveRefreshTokensAsync(existingToken.UserId, RefreshTokenRevokeReasons.ReuseDetected, ct);
             await _dbContext.SaveChangesAsync(ct);
             _logger.LogWarning("Refresh token reuse detected for user {UserId}; all sessions revoked.", existingToken.UserId);
+            _auditLog.Security("session.token_reuse", "revoked", existingToken.User?.Username, existingToken.UserId,
+                "a used refresh token was presented again; all sessions ended");
             throw new UnauthorizedException(ErrorMessages.TokenExpired);
         }
 
@@ -224,6 +243,7 @@ public class AuthService : IAuthService
     public async Task LogoutAsync(LogoutRequest request, CancellationToken ct = default)
     {
         var userId = _currentUserService.RequireUserId();
+        _auditLog.Security("signout", "success", userId: userId);
         var tokens = new List<RefreshToken>();
 
         // The refresh token named in the body, but only if it belongs to the caller:
@@ -465,6 +485,7 @@ public class AuthService : IAuthService
         if (attempts >= MaxFailedAttempts)
         {
             _cache.Set(LockKey(username, address), true, options);
+            _auditLog.Security("signin.lockout", "locked", username, detail: $"{attempts} failed attempts from {address}");
             _logger.LogWarning("Sign-in for {Username} from {Address} locked for 15 minutes after {Attempts} failed attempts.",
                 username, address, attempts);
         }
@@ -473,6 +494,7 @@ public class AuthService : IAuthService
         if (accountAttempts >= MaxAccountFailedAttempts)
         {
             _cache.Set(AccountLockKey(username), true, options);
+            _auditLog.Security("signin.lockout", "locked", username, detail: $"account locked after {accountAttempts} failed attempts from several addresses");
             _logger.LogWarning("Account {Username} locked for 15 minutes after {Attempts} failed sign-ins from several addresses.",
                 username, accountAttempts);
         }

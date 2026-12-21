@@ -10,6 +10,7 @@ using RestaurantManagement.Implementation.Interfaces.Authorization;
 using RestaurantManagement.Implementation.Interfaces.Audit;
 using RestaurantManagement.Implementation.Interfaces.Billing;
 using RestaurantManagement.Implementation.Interfaces.Common;
+using RestaurantManagement.Implementation.Services.Common.Auditing;
 using RestaurantManagement.Implementation.Interfaces.Issues;
 using RestaurantManagement.Implementation.Interfaces.Configuration;
 using RestaurantManagement.Implementation.Interfaces.Inventory;
@@ -54,11 +55,17 @@ public static class ServiceCollectionExtensions
             throw new InvalidOperationException(
                 "ConnectionStrings:DefaultConnection is not configured. Set it with user-secrets, environment variables, or appsettings.Development.json.");
 
-        services.AddDbContext<RestaurantDbContext>(options =>
+        // Every create, update and delete is written to the audit log file on save.
+        services.AddHttpContextAccessor();
+        services.AddSingleton<IAuditLog, AuditLog>();
+        services.AddSingleton<AuditSaveChangesInterceptor>();
+
+        services.AddDbContext<RestaurantDbContext>((provider, options) =>
             options.UseSqlServer(
                 connectionString,
                 sql => sql.MigrationsAssembly("RestaurantManagement.Api")
             )
+            .AddInterceptors(provider.GetRequiredService<AuditSaveChangesInterceptor>())
         );
         return services;
     }

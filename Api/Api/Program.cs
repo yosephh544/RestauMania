@@ -5,6 +5,11 @@ using RestaurantManagement.Api.Extensions;
 using RestaurantManagement.Api.Json;
 using RestaurantManagement.Infrustructure.Common.Responses;
 using RestaurantManagement.Infrustructure.Common.Constants;
+using RestaurantManagement.Implementation.Services.Common.Auditing;
+using Serilog;
+using Serilog.Events;
+using Serilog.Filters;
+using Serilog.Formatting.Compact;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -22,6 +27,47 @@ if (!builder.Environment.IsDevelopment()
     throw new InvalidOperationException(
         "Jwt:Key is the development key from launchSettings.json. Set a private random key for this environment.");
 }
+
+// ── Logging ───────────────────────────────────────────────────────────────────
+// Two rolling daily files under Logging:File:Directory (default <app>/logs):
+//   audit-YYYYMMDD.json  one JSON line per data change or security event (who, what, when,
+//                        where, old and new values with secrets masked)
+//   app-YYYYMMDD.log     everything else: requests, warnings and errors
+// The console keeps showing all of it while the app runs.
+builder.Host.UseSerilog((context, _, logging) =>
+{
+    var configured = context.Configuration["Logging:File:Directory"];
+    var directory = string.IsNullOrWhiteSpace(configured)
+        ? Path.Combine(context.HostingEnvironment.ContentRootPath, "logs")
+        : Path.GetFullPath(configured, context.HostingEnvironment.ContentRootPath);
+    var auditDays = context.Configuration.GetValue("Logging:File:AuditRetainedDays", 365);
+    var appDays = context.Configuration.GetValue("Logging:File:AppRetainedDays", 30);
+
+    logging
+        .MinimumLevel.Information()
+        .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+        .MinimumLevel.Override("Microsoft.Hosting.Lifetime", LogEventLevel.Information)
+        .MinimumLevel.Override("System", LogEventLevel.Warning)
+        .MinimumLevel.Override(AuditLog.Category, LogEventLevel.Information)
+        .Enrich.FromLogContext()
+        .WriteTo.Console()
+        .WriteTo.Logger(audit => audit
+            .Filter.ByIncludingOnly(Matching.FromSource(AuditLog.Category))
+            .WriteTo.File(
+                new RenderedCompactJsonFormatter(),
+                Path.Combine(directory, "audit-.json"),
+                rollingInterval: RollingInterval.Day,
+                retainedFileCountLimit: auditDays,
+                shared: true))
+        .WriteTo.Logger(app => app
+            .Filter.ByExcluding(Matching.FromSource(AuditLog.Category))
+            .WriteTo.File(
+                Path.Combine(directory, "app-.log"),
+                rollingInterval: RollingInterval.Day,
+                retainedFileCountLimit: appDays,
+                shared: true,
+                outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {SourceContext} {Message:lj}{NewLine}{Exception}"));
+});
 
 // ── Application Services ──────────────────────────────────────────────────────
 builder.Services.AddDatabase(builder.Configuration);
@@ -162,10 +208,32 @@ if (builder.Environment.IsDevelopment())
 
 var app = builder.Build();
 
-await DatabaseSeeder.SeedAsync(app.Services);
+try
+{
+    await DatabaseSeeder.SeedAsync(app.Services);
+}
+catch (Exception ex)
+{
+    // Startup failures (e.g. the database is unreachable) go to the app log file too.
+    app.Logger.LogCritical(ex, "Startup failed while preparing the database.");
+    await Log.CloseAndFlushAsync();
+    throw;
+}
 
 // ── Middleware pipeline ───────────────────────────────────────────────────────
-// Must be first to catch unhandled exceptions across all subsequent middleware
+// Outermost, so refused requests are recorded with their final status code.
+app.UseAccessDeniedAudit();
+
+// One line per request in the app log: method, path, final status, time taken.
+// Outside the exception handler so handled errors are logged with their real status.
+app.UseSerilogRequestLogging(options =>
+    options.EnrichDiagnosticContext = (diagnostics, http) =>
+    {
+        diagnostics.Set("UserId", http.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value);
+        diagnostics.Set("ClientIp", http.Connection.RemoteIpAddress?.ToString());
+    });
+
+// Catches unhandled exceptions across all subsequent middleware
 app.UseGlobalExceptionHandler();
 
 app.UseForwardedHeaders();

@@ -36,6 +36,7 @@ public class PaymentService : IPaymentService
     private readonly IConfiguration _configuration;
     private readonly ILogger<PaymentService> _logger;
     private readonly TenantContext? _tenantContext;
+    private readonly IAuditLog? _auditLog;
 
     public PaymentService(
         RestaurantDbContext dbContext,
@@ -43,9 +44,11 @@ public class PaymentService : IPaymentService
         IBankReceiptVerifier bankReceiptVerifier,
         IConfiguration configuration,
         ILogger<PaymentService> logger,
-        TenantContext? tenantContext = null)
+        TenantContext? tenantContext = null,
+        IAuditLog? auditLog = null)
     {
         _tenantContext = tenantContext;
+        _auditLog = auditLog;
         _dbContext = dbContext;
         _currentUserService = currentUserService;
         _bankReceiptVerifier = bankReceiptVerifier;
@@ -1116,11 +1119,15 @@ public class PaymentService : IPaymentService
         {
             // Fail closed: without a secret nobody can prove the call came from ArifPay.
             _logger.LogError("Arifpay webhook refused because Arifpay:WebhookSecret is not configured.");
+            _auditLog?.Security("payment.webhook", "refused", "arifpay", detail: "webhook secret not configured");
             throw new ServiceUnavailableException("Payment webhook", "the webhook secret is not configured.");
         }
 
         if (string.IsNullOrWhiteSpace(payload.Signature) || string.IsNullOrWhiteSpace(payload.RawPayload))
+        {
+            _auditLog?.Security("payment.webhook", "refused", "arifpay", detail: "signature missing");
             throw new UnauthorizedException("Webhook signature is missing.");
+        }
 
         using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(secret));
         var expected = Convert.ToHexString(hmac.ComputeHash(Encoding.UTF8.GetBytes(payload.RawPayload))).ToLowerInvariant();
@@ -1130,6 +1137,7 @@ public class PaymentService : IPaymentService
                 Encoding.UTF8.GetBytes(expected),
                 Encoding.UTF8.GetBytes(provided)))
         {
+            _auditLog?.Security("payment.webhook", "refused", "arifpay", detail: "signature invalid");
             throw new UnauthorizedException("Webhook signature is invalid.");
         }
     }
