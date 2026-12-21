@@ -823,6 +823,9 @@ export class Store {
   }
 
   async loadTips(): Promise<void> {
+    // GET /payments/tips is the all-waiters ledger (tips.view_all). Waiters see their own
+    // tips through /reports/my-waiter, so skip the call for them instead of earning a 403.
+    if (!this.can('tips.view_all')) return;
     await this.guard(async () => {
       const data = await this.api.getAll<TipDto>('/payments/tips');
       this.tips.set(

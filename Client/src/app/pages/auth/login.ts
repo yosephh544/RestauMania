@@ -32,16 +32,22 @@ import { Icon } from '../../shared/icon';
             <span class="brand-mark"><app-icon name="logo" /></span>
             <strong>{{ productName | t }}</strong>
           </div>
+          <span class="auth-eyebrow">{{ greeting() | t }} <span class="auth-wave" aria-hidden="true">👋</span></span>
           <h2>{{ 'Welcome back' | t }}</h2>
           <p>{{ 'Sign in with the username for your staff account.' | t }}</p>
 
-          <div class="seg" style="margin-bottom: 16px">
-            <button type="button" [class.active]="mode() === 'PASSWORD'" (click)="setMode('PASSWORD')">{{ 'Password' | t }}</button>
-            <button type="button" [class.active]="mode() === 'PIN'" (click)="setMode('PIN')">{{ 'Device PIN' | t }}</button>
+          <div class="auth-seg" role="tablist" [attr.data-mode]="mode()">
+            <span class="auth-seg-thumb" aria-hidden="true"></span>
+            <button type="button" role="tab" [attr.aria-selected]="mode() === 'PASSWORD'" [class.active]="mode() === 'PASSWORD'" (click)="setMode('PASSWORD')">
+              <app-icon name="lock" /> {{ 'Password' | t }}
+            </button>
+            <button type="button" role="tab" [attr.aria-selected]="mode() === 'PIN'" [class.active]="mode() === 'PIN'" (click)="setMode('PIN')">
+              <app-icon name="phone" /> {{ 'Device PIN' | t }}
+            </button>
           </div>
 
           @if (error()) {
-            <div class="auth-error">{{ error() }}</div>
+            <div class="auth-error" role="alert"><app-icon name="alert-circle" /> <span>{{ error() }}</span></div>
           }
 
           <form class="auth-form" (ngSubmit)="submit()">
@@ -57,12 +63,13 @@ import { Icon } from '../../shared/icon';
                   autocomplete="username"
                   autocapitalize="none"
                   spellcheck="false"
+                  autofocus
                 />
               </div>
             </div>
 
             @if (mode() === 'PASSWORD') {
-              <div class="field">
+              <div class="field auth-swap">
                 <label class="label" for="password">{{ 'Password' | t }}</label>
                 <div class="input-wrap">
                   <app-icon name="lock" />
@@ -73,6 +80,9 @@ import { Icon } from '../../shared/icon';
                     [type]="showPassword() ? 'text' : 'password'"
                     [(ngModel)]="password"
                     autocomplete="current-password"
+                    (keydown)="checkCaps($event)"
+                    (keyup)="checkCaps($event)"
+                    (blur)="capsLock.set(false)"
                   />
                   <button
                     class="pw-toggle"
@@ -83,9 +93,12 @@ import { Icon } from '../../shared/icon';
                     <app-icon [name]="showPassword() ? 'eye-off' : 'eye'" />
                   </button>
                 </div>
+                @if (capsLock()) {
+                  <span class="auth-caps"><app-icon name="alert" /> {{ 'Caps Lock is on' | t }}</span>
+                }
               </div>
             } @else {
-              <div class="field">
+              <div class="field auth-swap">
                 <label class="label" for="pin">{{ 'Device PIN' | t }}</label>
                 <div class="input-wrap">
                   <app-icon name="lock" />
@@ -108,10 +121,16 @@ import { Icon } from '../../shared/icon';
                     <app-icon [name]="showPin() ? 'eye-off' : 'eye'" />
                   </button>
                 </div>
+                <div class="pin-dots" aria-hidden="true">
+                  @for (slot of pinSlots; track slot) {
+                    <i [class.on]="slot < pin.length"></i>
+                  }
+                </div>
               </div>
             }
 
-            <div class="auth-links">
+            <div class="auth-hint">
+              <app-icon name="alert-circle" />
               @if (mode() === 'PIN') {
                 <span>{{ 'Use your password if you have not set a PIN.' | t }}</span>
               } @else {
@@ -119,16 +138,20 @@ import { Icon } from '../../shared/icon';
               }
             </div>
 
-            <button class="btn btn-primary btn-lg btn-block" type="submit" [disabled]="busy()">
-              {{ busy() ? ('Signing in…' | t) : ('Sign in' | t) }} <app-icon name="chevron-right" />
+            <button class="btn btn-primary btn-lg btn-block auth-submit" type="submit" [disabled]="busy()" [class.busy]="busy()">
+              @if (busy()) {
+                <span class="btn-spinner" aria-hidden="true"></span> {{ 'Signing in…' | t }}
+              } @else {
+                {{ 'Sign in' | t }} <app-icon name="chevron-right" />
+              }
             </button>
           </form>
 
-          <div class="row" style="justify-content: center; margin-top: 12px">
+          <div class="auth-forgot">
             <a class="link-btn" routerLink="/forgot-password">{{ 'Forgot password?' | t }}</a>
           </div>
 
-          <p class="tiny muted mt-3"> {{ 'Accounts are managed by the owner under Users & Roles. Deactivated staff cannot sign in.' | t }} </p>
+          <p class="auth-note"><app-icon name="shield" /> <span>{{ 'Accounts are managed by the owner under Users & Roles. Deactivated staff cannot sign in.' | t }}</span></p>
         </div>
       </section>
     </div>
@@ -149,10 +172,28 @@ export class LoginPage {
   protected readonly showPin = signal(false);
   protected readonly error = signal('');
   protected readonly busy = signal(false);
+  protected readonly capsLock = signal(false);
+  protected readonly pinSlots = [0, 1, 2, 3, 4, 5];
+
+  /** Time-of-day greeting above the heading, in the device's local time. */
+  protected readonly greeting = signal(LoginPage.greetingFor(new Date().getHours()));
+
+  private static greetingFor(hour: number): string {
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    return 'Good evening';
+  }
+
+  protected checkCaps(event: KeyboardEvent): void {
+    if (typeof event.getModifierState === 'function') {
+      this.capsLock.set(event.getModifierState('CapsLock'));
+    }
+  }
 
   protected setMode(mode: 'PASSWORD' | 'PIN'): void {
     this.mode.set(mode);
     this.error.set('');
+    this.capsLock.set(false);
   }
 
   protected async submit(): Promise<void> {

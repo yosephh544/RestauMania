@@ -88,9 +88,9 @@ interface CartLine {
             <div class="menu-grid">
               @for (item of filteredMenu(); track item.id) {
                 <button class="menu-card" type="button" [disabled]="!item.available" (click)="add(item)">
-                  <span class="menu-thumb" [class.has-image]="item.imageUrl">
-                    @if (item.imageUrl) {
-                      <img [src]="assetUrl(item.imageUrl)" [alt]="item.name" loading="lazy" />
+                  <span class="menu-thumb" [class.has-image]="hasImage(item)">
+                    @if (hasImage(item)) {
+                      <img [src]="assetUrl(item.imageUrl)" [alt]="item.name" loading="lazy" (error)="imageFailed(item)" />
                     } @else {
                       <app-icon name="utensils" style="font-size: 26px" />
                     }
@@ -233,6 +233,18 @@ export class NewOrderPage implements OnInit {
   protected readonly query = signal('');
   protected readonly activeCategory = signal('All');
   protected readonly cart = signal<CartLine[]>([]);
+  /** Photos whose file is missing on the server; they fall back to the placeholder icon. */
+  private readonly brokenImages = signal<ReadonlySet<string>>(new Set());
+
+  protected hasImage(item: MenuItem): boolean {
+    return !!item.imageUrl && !this.brokenImages().has(item.imageUrl);
+  }
+
+  protected imageFailed(item: MenuItem): void {
+    if (!item.imageUrl) return;
+    const url = item.imageUrl;
+    this.brokenImages.update((set) => new Set(set).add(url));
+  }
   protected readonly notes = signal('');
   protected readonly noteItem = signal<string | null>(null);
   protected readonly busy = signal(false);

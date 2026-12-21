@@ -1364,6 +1364,10 @@ const AM: Record<string, string> = {
   'Fresh juice': 'ትኩስ ጭማቂ',
   'Macchiato': 'ማኪያቶ',
   'Platform console': 'የመድረክ ኮንሶል',
+  'Good morning': 'እንደምን አደሩ',
+  'Good afternoon': 'እንደምን ዋሉ',
+  'Good evening': 'እንደምን አመሹ',
+  'Caps Lock is on': 'Caps Lock በርቷል',
 };
 
 let active: I18nService | null = null;

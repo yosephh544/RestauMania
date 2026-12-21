@@ -488,7 +488,11 @@ public class ShiftService : IShiftService
             string.Equals(roleName, Roles.SuperAdmin, StringComparison.OrdinalIgnoreCase))
             return;
 
-        var hasAssignments = await _dbContext.UserShifts.AnyAsync(us => us.UserId == user.Id, ct);
+        // Sign-in runs before the token exists, so the request has no tenant and the branch
+        // filter on shift tables would match nothing. Look up this user's own rows directly.
+        var hasAssignments = await _dbContext.UserShifts
+            .IgnoreQueryFilters()
+            .AnyAsync(us => us.UserId == user.Id, ct);
 
         if (string.Equals(roleName, Roles.Manager, StringComparison.OrdinalIgnoreCase) && !hasAssignments)
             return;
@@ -498,7 +502,8 @@ public class ShiftService : IShiftService
                 "No shift is assigned to your account. Ask your manager to assign your shift.");
 
         var today = EatToday();
-        var assignments = await LoadEffectiveAssignmentsAsync(user, new[] { today, today.AddDays(-1) }, ct);
+        var assignments = await LoadEffectiveAssignmentsAsync(
+            user, new[] { today, today.AddDays(-1) }, ct, ignoreTenantFilters: true);
         var now = EatNow();
 
         var windows = new List<ShiftWindow>();
@@ -524,13 +529,22 @@ public class ShiftService : IShiftService
     private async Task<Dictionary<DateOnly, List<ShiftAssignment>>> LoadEffectiveAssignmentsAsync(
         User user,
         IReadOnlyCollection<DateOnly> dates,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool ignoreTenantFilters = false)
     {
         var result = dates.Distinct().ToDictionary(date => date, _ => new List<ShiftAssignment>());
         if (result.Count == 0)
             return result;
 
-        var defaultShifts = await _dbContext.UserShifts
+        IQueryable<UserShift> userShifts = _dbContext.UserShifts;
+        IQueryable<ShiftException> shiftExceptions = _dbContext.ShiftExceptions;
+        if (ignoreTenantFilters)
+        {
+            userShifts = userShifts.IgnoreQueryFilters();
+            shiftExceptions = shiftExceptions.IgnoreQueryFilters();
+        }
+
+        var defaultShifts = await userShifts
             .AsNoTracking()
             .Include(us => us.Shift)
             .Where(us => us.UserId == user.Id)
@@ -540,7 +554,7 @@ public class ShiftService : IShiftService
         var from = result.Keys.Min();
         var to = result.Keys.Max();
 
-        var exceptions = await _dbContext.ShiftExceptions
+        var exceptions = await shiftExceptions
             .AsNoTracking()
             .Include(e => e.Shift)
             .Where(e => e.UserId == user.Id && e.ShiftDate >= from && e.ShiftDate <= to)
