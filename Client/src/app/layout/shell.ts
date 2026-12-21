@@ -165,6 +165,18 @@ interface BranchOption {
           </div>
           }
 
+          @if (!isPlatform()) {
+            <div class="topbar-restaurant" [attr.title]="settings().restaurant">
+              <span class="topbar-restaurant-mark" aria-hidden="true">
+                <app-brand-mark [logo]="brandLogo()" [name]="settings().restaurant" />
+              </span>
+              <span class="topbar-restaurant-copy">
+                <span>{{ 'Restaurant workspace' | t }}</span>
+                <strong>{{ settings().restaurant }}</strong>
+              </span>
+            </div>
+          }
+
           <div class="top-right">
             @if (store.myShift(); as shift) {
               <span
