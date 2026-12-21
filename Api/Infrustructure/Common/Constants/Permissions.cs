@@ -42,6 +42,15 @@ public static class Permissions
     public const string SettingsView = "settings.view";
     public const string SettingsManage = "settings.manage";
 
+    /// <summary>Change the bank/Telebirr accounts payments are verified against. Owner-only by default.</summary>
+    public const string SettingsPaymentsManage = "settings.payments.manage";
+
+    /// <summary>Read the audit log (Owner and Manager by default).</summary>
+    public const string AuditView = "audit.view";
+
+    /// <summary>Resolve issues reported by staff (Owner and Manager by default).</summary>
+    public const string IssuesResolve = "issues.resolve";
+
     /// <summary>SuperAdmin-only toggle for inventory module configuration.</summary>
     public const string SettingsInventoryManage = "settings.inventory.manage";
 

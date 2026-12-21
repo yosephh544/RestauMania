@@ -143,6 +143,7 @@ public static class DatabaseSeeder
             Permissions.TablesView, Permissions.TablesManage, Permissions.BillsGenerate, Permissions.BillsReopen,
             Permissions.BillsDiscount,
             Permissions.SettingsView, Permissions.SettingsManage,
+            Permissions.AuditView, Permissions.IssuesResolve,
             Permissions.InventoryView, Permissions.InventoryItemsManage, Permissions.InventoryPurchase,
             Permissions.InventoryTransfer, Permissions.InventoryRecipesManage, Permissions.InventoryWaste,
             Permissions.InventoryAdjust, Permissions.InventoryApprove, Permissions.InventoryReports
@@ -224,7 +225,8 @@ public static class DatabaseSeeder
         if (!superAdminExists)
         {
             var configuredPassword = configuration["SuperAdmin:BootstrapPassword"]?.Trim();
-            var username = (configuration["SuperAdmin:Username"] ?? "superadmin").Trim().ToLowerInvariant();
+            var configuredUsername = configuration["SuperAdmin:Username"];
+            var username = (string.IsNullOrWhiteSpace(configuredUsername) ? "superadmin" : configuredUsername).Trim().ToLowerInvariant();
             var account = await db.Users.FirstOrDefaultAsync(u => u.Username == username, ct);
             var generatedPassword = string.IsNullOrWhiteSpace(configuredPassword)
                 ? Convert.ToBase64String(RandomNumberGenerator.GetBytes(18))
@@ -253,20 +255,27 @@ public static class DatabaseSeeder
             }
             else
             {
-                account.Role = UserRole.SuperAdmin;
-                account.RoleId = superAdminRole.Id;
-                account.RoleEntity = superAdminRole;
-                account.IsActive = true;
-                account.UpdatedAt = DateTime.UtcNow;
+                // Never promote an existing restaurant account: anyone who managed to
+                // create a user with this name would otherwise become platform admin.
+                throw new InvalidOperationException(
+                    $"Cannot create the bootstrap SuperAdmin: the username '{username}' is already taken. " +
+                    "Set SuperAdmin:Username to an unused name and restart.");
             }
 
             account.PasswordHash = CredentialHasher.Hash(configuredPassword ?? generatedPassword!);
             await db.SaveChangesAsync(ct);
 
             if (generatedPassword is not null)
+            {
+                // Never write the password to the log (logs are shipped and kept). Put it in a
+                // file only the service account can read, and tell the operator where it is.
+                var environment = scope.ServiceProvider.GetRequiredService<IHostEnvironment>();
+                var path = WriteBootstrapSecret(environment.ContentRootPath, username, generatedPassword);
                 logger.LogWarning(
-                    "Created bootstrap SuperAdmin {Username} with temporary password {Password}. Sign in and change it immediately.",
-                    username, generatedPassword);
+                    "Created bootstrap SuperAdmin {Username}. The temporary password is in {Path}. " +
+                    "Sign in, change it, then delete that file.",
+                    username, path);
+            }
             else
                 logger.LogInformation("Bootstrapped SuperAdmin {Username} from configuration.", username);
         }
@@ -323,6 +332,17 @@ public static class DatabaseSeeder
         }
 
         await db.SaveChangesAsync(ct);
+    }
+
+    private static string WriteBootstrapSecret(string contentRoot, string username, string password)
+    {
+        var directory = Path.Combine(contentRoot, "App_Data");
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "bootstrap-superadmin.txt");
+        File.WriteAllText(path, $"username: {username}{Environment.NewLine}password: {password}{Environment.NewLine}");
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        return path;
     }
 
     private static async Task EnsureInventoryCatalogueAsync(RestaurantDbContext db, CancellationToken ct)    {
@@ -477,6 +497,17 @@ public static class DatabaseSeeder
 
         if (stale.Count > 0)
             db.RolePermissions.RemoveRange(stale);
+
+        // Restaurants' own copies of the role must lose these grants too.
+        var customStale = (await db.RestaurantRolePermissions
+                .IgnoreQueryFilters()
+                .Where(p => p.RestaurantRole.RoleId == role.Id)
+                .ToListAsync(ct))
+            .Where(p => ids.Contains(p.PermissionId))
+            .ToList();
+
+        if (customStale.Count > 0)
+            db.RestaurantRolePermissions.RemoveRange(customStale);
     }
 
     private static void AssignRolePermissions(

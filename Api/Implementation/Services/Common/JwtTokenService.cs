@@ -19,7 +19,8 @@ public class JwtTokenService : IJwtTokenService
         _configuration = configuration;
     }
 
-    public string GenerateAccessToken(User user, Guid? activeBranchId = null, Guid? sessionId = null)
+    public string GenerateAccessToken(User user, Guid? activeBranchId = null, Guid? sessionId = null,
+        IEnumerable<string>? permissions = null)
     {
         var secret = _configuration["Jwt:Key"]?.Trim();
         if (string.IsNullOrWhiteSpace(secret) || secret.Length < 32)
@@ -29,10 +30,10 @@ public class JwtTokenService : IJwtTokenService
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
         var roleName = user.RoleEntity?.Name ?? user.Role.ToString();
-        var permissionNames = user.RoleEntity?.RolePermissions
-            .Select(rp => rp.Permission.Name)
+        var permissionNames = (permissions ?? user.RoleEntity?.RolePermissions.Select(rp => rp.Permission.Name)
+                ?? Enumerable.Empty<string>())
             .Distinct()
-            .ToList() ?? new List<string>();
+            .ToList();
 
         var now = DateTime.UtcNow;
         var claims = new List<Claim>

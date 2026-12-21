@@ -277,7 +277,10 @@ public class MenuService : IMenuService
             UnitPrice = request.UnitPrice,
             TaxRate = request.TaxRate,
             IsAvailable = request.IsAvailable,
-            ImageUrl = request.ImageUrl,
+            // Photos are attached through the upload endpoint once the item exists.
+            ImageUrl = string.IsNullOrWhiteSpace(request.ImageUrl)
+                ? null
+                : throw new ValidationException("ImageUrl", "Save the item first, then upload its photo."),
             FastingType = request.FastingType,
             AlcoholType = request.AlcoholType,
             Section = section,
@@ -339,7 +342,7 @@ public class MenuService : IMenuService
             item.IsAvailable = request.IsAvailable.Value;
 
         if (request.ImageUrl != null)
-            item.ImageUrl = request.ImageUrl.TrimToNull();
+            item.ImageUrl = AcceptImageUrl(item, request.ImageUrl.TrimToNull());
 
         if (request.DisplayOrder.HasValue)
             item.DisplayOrder = request.DisplayOrder.Value;
@@ -633,4 +636,22 @@ public class MenuService : IMenuService
         CreatedAt = item.CreatedAt,
         UpdatedAt = item.UpdatedAt
     };
+
+    /// <summary>
+    /// Only accepts an image URL that this server stored for this very item (or clearing it).
+    /// Arbitrary values would let a menu editor point at another restaurant's upload and then
+    /// delete it, or show any external image on the public menu.
+    /// </summary>
+    private static string? AcceptImageUrl(Infrustructure.Models.Menu.MenuItem item, string? requested)
+    {
+        if (requested is null || string.Equals(requested, item.ImageUrl, StringComparison.Ordinal))
+            return requested;
+
+        var ownUpload = new System.Text.RegularExpressions.Regex(
+            $@"^/uploads/menu/{item.Id:N}-[0-9a-f]{{32}}\.(jpg|png|webp|gif)$");
+        if (!ownUpload.IsMatch(requested))
+            throw new ValidationException("ImageUrl", "Upload the photo with the image upload instead of entering a link.");
+
+        return requested;
+    }
 }

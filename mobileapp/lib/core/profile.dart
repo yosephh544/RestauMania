@@ -1,16 +1,26 @@
 import 'dart:convert';
 import 'package:cryptography/cryptography.dart';
-import 'package:flutter/foundation.dart';
 import 'api.dart';
 import 'models.dart';
 
-const responseEncryptionKey = String.fromEnvironment('RESPONSE_ENCRYPTION_KEY',
-    defaultValue: kDebugMode
-        ? 'bGw/AmkqRg28jJBbPpTfzojFNahlxyOYXOgmKcZh+DLVB1bDjlCRriLZQpWEHssh'
-        : '');
+// Only for servers that still run ResponseEncryption:LegacyEncryptedProfile. Pass it
+// with --dart-define; never put a key in source, since anything shipped in the app
+// can be read out of it.
+const responseEncryptionKey = String.fromEnvironment('RESPONSE_ENCRYPTION_KEY');
 
-/// The backend packs each field as base64(nonce + ciphertext + GCM tag).
+/// Reads /auth/me. Current servers return the profile as plain JSON; legacy servers
+/// pack each field as base64(nonce + ciphertext + GCM tag).
 Future<Staff> decodeStaffProfile(Json response, {String username = ''}) async {
+  if (response['permissions'] is List) {
+    return Staff.fromJson({
+      'id': '${response['id']}', 'fullName': '${response['fullName']}',
+      'role': '${response['role']}',
+      'permissions': (response['permissions'] as List).whereType<String>().toList(),
+      'username': username,
+      // /auth/me succeeds only for an active staff account.
+      'isActive': true,
+    });
+  }
   if (responseEncryptionKey.trim().isEmpty) {
     throw const ApiException(
         'The app needs the restaurant profile key. Contact your administrator.');

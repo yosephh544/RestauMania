@@ -134,6 +134,9 @@ public class QrMenuService : IQrMenuService
         if (orderType == OrderType.DineIn && tableNumber is null)
             throw new ValidationException("TableNumber", "Enter your table number so staff can find you.");
 
+        if (orderType == OrderType.DineIn)
+            tableNumber = await ResolveTableNumberAsync(branchId, tableNumber!, ct);
+
         var requestedIds = request.Items.Select(i => i.MenuItemId).Distinct().ToList();
         var menuItems = await _dbContext.MenuItems
             .IgnoreQueryFilters()
@@ -362,4 +365,28 @@ public class QrMenuService : IQrMenuService
             Notes = i.Notes
         }).ToList()
     };
+
+    /// <summary>
+    /// Anonymous diners pick the table themselves, so once a branch has set up its tables
+    /// only one of its active tables is accepted. Branches that have not set up tables
+    /// keep the free-text table number.
+    /// </summary>
+    private async Task<string> ResolveTableNumberAsync(Guid branchId, string tableNumber, CancellationToken ct)
+    {
+        if (tableNumber.Length > 20)
+            throw new ValidationException("TableNumber", "Enter the table number shown on your table.");
+
+        var tables = await _dbContext.RestaurantTables
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(t => t.BranchId == branchId && t.IsActive)
+            .Select(t => t.Number)
+            .ToListAsync(ct);
+
+        if (tables.Count == 0)
+            return tableNumber;
+
+        return tables.FirstOrDefault(number => string.Equals(number.Trim(), tableNumber, StringComparison.OrdinalIgnoreCase))
+            ?? throw new ValidationException("TableNumber", "That table number is not one of this restaurant's tables. Check the number on your table.");
+    }
 }

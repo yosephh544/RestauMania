@@ -18,7 +18,7 @@ public class AuditController : ApiControllerBase
     public AuditController(IAuditService auditService) => _auditService = auditService;
 
     [HttpGet]
-    [Permission(Permissions.ReportsView)]
+    [Permission(Permissions.AuditView)]
     public async Task<IActionResult> Get([FromQuery] AuditListRequest request, CancellationToken ct)
         => PagedOkResponse(await _auditService.GetAsync(request, ct));
 }

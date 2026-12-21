@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using RestaurantManagement.Implementation.Dtos.Configuration;
 using RestaurantManagement.Implementation.Interfaces.Common;
 using RestaurantManagement.Implementation.Interfaces.Configuration;
+using RestaurantManagement.Infrustructure.Common.Constants;
 using RestaurantManagement.Infrustructure.Common.Exceptions;
 using RestaurantManagement.Infrustructure.Common.Tenancy;
 using RestaurantManagement.Infrustructure.Data;
@@ -88,6 +89,47 @@ public class SettingsService : ISettingsService
         settings.CashEnabled = request.Cash;
         settings.QrEnabled = request.Qr;
         settings.PhonePayEnabled = request.PhonePay;
+        // Payout accounts decide where customers' money goes and what receipt verification
+        // accepts, so only the Owner (settings.payments.manage) may change them, and every
+        // change is recorded.
+        var payout = new (string Key, string? Old, string? New, bool Secret)[]
+        {
+            ("payments.telebirr", settings.TelebirrNumber, request.Telebirr.TrimToNull(), false),
+            ("payments.cbe", settings.CbeAccountNumber, request.Cbe.TrimToNull(), false),
+            ("payments.account_name", settings.AccountHolderName, request.AccountName.TrimToNull(), false),
+            ("payments.qr_url", settings.PaymentQrUrl, request.PaymentQr.TrimToNull(), false),
+            ("payments.webhook_secret", settings.WebhookSecret, webhookSecret, true)
+        };
+        var payoutChanges = payout.Where(c => !string.Equals(c.Old, c.New, StringComparison.Ordinal)).ToList();
+        if (payoutChanges.Count > 0)
+        {
+            var actorIsSuperAdmin = string.Equals(_currentUserService.Role, Roles.SuperAdmin, StringComparison.Ordinal);
+            if (!actorIsSuperAdmin && !_currentUserService.HasPermission(Permissions.SettingsPaymentsManage))
+                throw new ForbiddenException("Only the Owner can change the payment accounts.");
+
+            var actorId = _currentUserService.RequireUserId();
+            var actorName = await _dbContext.Users
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Where(u => u.Id == actorId)
+                .Select(u => u.Username)
+                .FirstOrDefaultAsync(ct) ?? actorId.ToString();
+
+            foreach (var change in payoutChanges)
+            {
+                _dbContext.InventorySettingAudits.Add(new InventorySettingAudit
+                {
+                    Id = Guid.NewGuid(),
+                    SettingKey = change.Key,
+                    OldValue = change.Secret ? (change.Old is null ? null : "(set)") : change.Old,
+                    NewValue = change.Secret ? (change.New is null ? null : "(changed)") : change.New,
+                    ChangedByUserId = actorId,
+                    ChangedByUsername = actorName,
+                    ChangedAt = DateTime.UtcNow
+                });
+            }
+        }
+
         settings.WebhookSecret = webhookSecret;
         settings.TelebirrNumber = request.Telebirr.TrimToNull();
         settings.CbeAccountNumber = request.Cbe.TrimToNull();

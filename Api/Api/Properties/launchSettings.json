@@ -8,8 +8,7 @@
       "applicationUrl": "http://localhost:5012",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
-        "Jwt__Key": "dev_only_jwt_signing_key_2026_restaurant_management_7f3c9a2b",
-        "ResponseEncryption__Key": "dev_only_profile_encryption_key_2026_rms_a91c"
+        "Jwt__Key": "dev_only_jwt_signing_key_2026_restaurant_management_7f3c9a2b"
       }
     },
     "https": {
@@ -19,8 +18,7 @@
       "applicationUrl": "https://localhost:7148;http://localhost:5012",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
-        "Jwt__Key": "dev_only_jwt_signing_key_2026_restaurant_management_7f3c9a2b",
-        "ResponseEncryption__Key": "dev_only_profile_encryption_key_2026_rms_a91c"
+        "Jwt__Key": "dev_only_jwt_signing_key_2026_restaurant_management_7f3c9a2b"
       }
     }
   }

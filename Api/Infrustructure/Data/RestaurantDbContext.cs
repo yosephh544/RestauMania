@@ -65,6 +65,8 @@ public class RestaurantDbContext : DbContext
     public DbSet<Role> Roles { get; set; }
     public DbSet<Permission> Permissions { get; set; }
     public DbSet<RolePermission> RolePermissions { get; set; }
+    public DbSet<RestaurantRole> RestaurantRoles { get; set; }
+    public DbSet<RestaurantRolePermission> RestaurantRolePermissions { get; set; }
 
     // ── Dining & Billing ─────────────────────────────────────────────────────
     public DbSet<RestaurantTable> RestaurantTables { get; set; }
@@ -119,6 +121,8 @@ public class RestaurantDbContext : DbContext
         modelBuilder.Entity<Role>().ToTable("roles");
         modelBuilder.Entity<Permission>().ToTable("permissions");
         modelBuilder.Entity<RolePermission>().ToTable("role_permissions");
+        modelBuilder.Entity<RestaurantRole>().ToTable("restaurant_roles");
+        modelBuilder.Entity<RestaurantRolePermission>().ToTable("restaurant_role_permissions");
         modelBuilder.Entity<RestaurantTable>().ToTable("restaurant_tables");
         modelBuilder.Entity<DiningSession>().ToTable("dining_sessions");
         modelBuilder.Entity<Bill>().ToTable("bills");
@@ -994,6 +998,29 @@ public class RestaurantDbContext : DbContext
         // ═══════════════════════════════════════════════════════════════════════
         // ROLE PERMISSION
         // ═══════════════════════════════════════════════════════════════════════
+        modelBuilder.Entity<RestaurantRole>(entity =>
+        {
+            entity.HasKey(r => r.Id);
+            entity.HasIndex(r => new { r.RestaurantId, r.RoleId }).IsUnique();
+            entity.HasOne(r => r.Role)
+                  .WithMany()
+                  .HasForeignKey(r => r.RoleId)
+                  .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<RestaurantRolePermission>(entity =>
+        {
+            entity.HasKey(p => new { p.RestaurantRoleId, p.PermissionId });
+            entity.HasOne(p => p.RestaurantRole)
+                  .WithMany(r => r.Permissions)
+                  .HasForeignKey(p => p.RestaurantRoleId)
+                  .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(p => p.Permission)
+                  .WithMany()
+                  .HasForeignKey(p => p.PermissionId)
+                  .OnDelete(DeleteBehavior.Cascade);
+        });
+
         modelBuilder.Entity<RolePermission>(entity =>
         {
             entity.HasKey(rp => new { rp.RoleId, rp.PermissionId });

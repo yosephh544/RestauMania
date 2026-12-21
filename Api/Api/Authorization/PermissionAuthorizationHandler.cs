@@ -1,13 +1,19 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.EntityFrameworkCore;
+using RestaurantManagement.Implementation.Services.Common;
 using RestaurantManagement.Infrustructure.Data;
 
 namespace RestaurantManagement.Api.Authorization;
 
+/// <summary>
+/// Checks permissions against the database on every request (never the token's claims), using
+/// the restaurant's own role permissions when its Owner has customised them.
+/// </summary>
 public sealed class PermissionAuthorizationHandler : AuthorizationHandler<PermissionRequirement>
 {
     private readonly RestaurantDbContext _dbContext;
+    private HashSet<string>? _cached;
+    private Guid _cachedFor;
 
     public PermissionAuthorizationHandler(RestaurantDbContext dbContext)
     {
@@ -24,14 +30,14 @@ public sealed class PermissionAuthorizationHandler : AuthorizationHandler<Permis
         if (!Guid.TryParse(userIdValue, out var userId))
             return;
 
-        var hasPermission = await _dbContext.Users
-            .AsNoTracking()
-            .Where(u => u.Id == userId && u.IsActive)
-            .Where(u => u.RoleId != null && u.RoleEntity!.IsActive)
-            .SelectMany(u => u.RoleEntity!.RolePermissions)
-            .AnyAsync(rp => rp.Permission.Name == requirement.Permission);
+        // The handler is scoped, so this caches one lookup per request.
+        if (_cached is null || _cachedFor != userId)
+        {
+            _cached = await EffectivePermissions.ForUserAsync(_dbContext, userId);
+            _cachedFor = userId;
+        }
 
-        if (hasPermission)
+        if (_cached.Contains(requirement.Permission))
             context.Succeed(requirement);
     }
 }

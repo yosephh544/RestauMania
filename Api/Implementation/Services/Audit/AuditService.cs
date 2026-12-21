@@ -131,6 +131,19 @@ public class AuditService : IAuditService
             events.Add(Event($"bill-audit-{audit.Id}", audit.CreatedAt, actor, users.TryGetValue(audit.ActorId, out var actorUser) ? RoleName(actorUser) : UserRole.Manager.ToWire(), Humanize(audit.Action), audit.Details ?? string.Empty, kind));
         }
 
+        // Payment-account changes (who pointed payouts where, and when).
+        var settingAudits = await _dbContext.InventorySettingAudits
+            .AsNoTracking()
+            .Where(a => a.SettingKey.StartsWith("payments."))
+            .ToListAsync(ct);
+        foreach (var audit in settingAudits)
+        {
+            var actorRole = users.TryGetValue(audit.ChangedByUserId, out var changer) ? RoleName(changer) : UserRole.Owner.ToWire();
+            var actor = changer?.FullName ?? audit.ChangedByUsername;
+            events.Add(Event($"setting-audit-{audit.Id}", audit.ChangedAt, actor, actorRole, "Payment account changed",
+                $"{audit.SettingKey}: {audit.OldValue ?? "(empty)"} → {audit.NewValue ?? "(empty)"}", "settings"));
+        }
+
         var filtered = events.AsEnumerable();
         if (!QueryFilters.IsAll(request.Kind))
             filtered = filtered.Where(e => e.Kind.Equals(request.Kind, StringComparison.OrdinalIgnoreCase));

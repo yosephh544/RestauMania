@@ -322,10 +322,10 @@ public sealed class SettlementTests(ReceiptDatabase database) : IClassFixture<Re
         {
             Assert.Equal(BillStatus.PaymentInitiated, (await db.Bills.SingleAsync(b => b.Id == bill)).Status);
             var payment = await db.Payments.SingleAsync(p => p.Id == paymentId);
-            const string raw = "synthetic-webhook";
+            // The fields acted on must be inside the signed bytes.
+            var raw = System.Text.Json.JsonSerializer.Serialize(new { sessionId = payment.ArifpaySessionId, status = "PAID", amount = payment.TotalAmount });
             using var hmac = new System.Security.Cryptography.HMACSHA256(System.Text.Encoding.UTF8.GetBytes("isolated-test-webhook-secret"));
-            var payload = new ArifpayWebhookPayload { SessionId = payment.ArifpaySessionId, Status = "PAID", Amount = 100m,
-                RawPayload = raw, Signature = Convert.ToHexString(hmac.ComputeHash(System.Text.Encoding.UTF8.GetBytes(raw))) };
+            var payload = new ArifpayWebhookPayload { RawPayload = raw, Signature = Convert.ToHexString(hmac.ComputeHash(System.Text.Encoding.UTF8.GetBytes(raw))) };
             await database.Service(db, new Verifier()).HandleArifpayWebhookAsync(payload);
             await database.Service(db, new Verifier()).HandleArifpayWebhookAsync(payload);
         }

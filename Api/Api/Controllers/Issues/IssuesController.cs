@@ -23,7 +23,7 @@ public class IssuesController : ApiControllerBase
         => PagedOkResponse(await _issueService.GetIssuesAsync(request, ct));
 
     [HttpPost("{issueId:guid}/resolve")]
-    [Permission(Permissions.OrdersView)]
+    [Permission(Permissions.IssuesResolve)]
     public async Task<IActionResult> Resolve([FromRoute] Guid issueId, CancellationToken ct)
         => OkResponse(await _issueService.ResolveAsync(issueId, ct), "Issue resolved.");
 }

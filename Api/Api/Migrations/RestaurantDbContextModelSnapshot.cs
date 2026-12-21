@@ -744,6 +744,49 @@ namespace RestaurantManagement.Api.Migrations
                     b.ToTable("refresh_tokens", (string)null);
                 });
 
+            modelBuilder.Entity("RestaurantManagement.Infrustructure.Models.Identity.RestaurantRole", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RoleId");
+
+                    b.HasIndex("RestaurantId", "RoleId")
+                        .IsUnique();
+
+                    b.ToTable("restaurant_roles", (string)null);
+                });
+
+            modelBuilder.Entity("RestaurantManagement.Infrustructure.Models.Identity.RestaurantRolePermission", b =>
+                {
+                    b.Property<Guid>("RestaurantRoleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PermissionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("RestaurantRoleId", "PermissionId");
+
+                    b.HasIndex("PermissionId");
+
+                    b.ToTable("restaurant_role_permissions", (string)null);
+                });
+
             modelBuilder.Entity("RestaurantManagement.Infrustructure.Models.Identity.Role", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2542,6 +2585,44 @@ namespace RestaurantManagement.Api.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("RestaurantManagement.Infrustructure.Models.Identity.RestaurantRole", b =>
+                {
+                    b.HasOne("RestaurantManagement.Infrustructure.Models.Tenancy.Restaurant", "Restaurant")
+                        .WithMany()
+                        .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RestaurantManagement.Infrustructure.Models.Identity.Role", "Role")
+                        .WithMany()
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Restaurant");
+
+                    b.Navigation("Role");
+                });
+
+            modelBuilder.Entity("RestaurantManagement.Infrustructure.Models.Identity.RestaurantRolePermission", b =>
+                {
+                    b.HasOne("RestaurantManagement.Infrustructure.Models.Identity.Permission", "Permission")
+                        .WithMany()
+                        .HasForeignKey("PermissionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("RestaurantManagement.Infrustructure.Models.Identity.RestaurantRole", "RestaurantRole")
+                        .WithMany("Permissions")
+                        .HasForeignKey("RestaurantRoleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Permission");
+
+                    b.Navigation("RestaurantRole");
+                });
+
             modelBuilder.Entity("RestaurantManagement.Infrustructure.Models.Identity.RolePermission", b =>
                 {
                     b.HasOne("RestaurantManagement.Infrustructure.Models.Identity.Permission", "Permission")
@@ -3169,6 +3250,11 @@ namespace RestaurantManagement.Api.Migrations
             modelBuilder.Entity("RestaurantManagement.Infrustructure.Models.Identity.Permission", b =>
                 {
                     b.Navigation("RolePermissions");
+                });
+
+            modelBuilder.Entity("RestaurantManagement.Infrustructure.Models.Identity.RestaurantRole", b =>
+                {
+                    b.Navigation("Permissions");
                 });
 
             modelBuilder.Entity("RestaurantManagement.Infrustructure.Models.Identity.Role", b =>

@@ -18,6 +18,9 @@ public class PaymentsController : ApiControllerBase
 {
     private readonly IPaymentService _paymentService;
 
+    private const string WebhookSignatureHeader = "X-Arifpay-Signature";
+    private const long MaxWebhookBytes = 64 * 1024;
+
     public PaymentsController(IPaymentService paymentService)
     {
         _paymentService = paymentService;
@@ -71,8 +74,35 @@ public class PaymentsController : ApiControllerBase
     [AllowAnonymous]
     [EnableRateLimiting("webhook")]
     [ProducesResponseType(typeof(Infrustructure.Common.Responses.ApiResponse<object>), 200)]
-    public async Task<IActionResult> ArifpayWebhook([FromBody] ArifpayWebhookPayload payload, CancellationToken ct)
+    [RequestSizeLimit(MaxWebhookBytes)]
+    public async Task<IActionResult> ArifpayWebhook(CancellationToken ct)
     {
+        // Read the body exactly as sent: the HMAC must be checked over these bytes, and the
+        // fields acted on are parsed from them after the check.
+        using var reader = new StreamReader(Request.Body, System.Text.Encoding.UTF8);
+        var body = await reader.ReadToEndAsync(ct);
+
+        var signature = Request.Headers[WebhookSignatureHeader].FirstOrDefault();
+        ArifpayWebhookPayload payload;
+        if (!string.IsNullOrWhiteSpace(signature))
+        {
+            payload = new ArifpayWebhookPayload { RawPayload = body, Signature = signature };
+        }
+        else
+        {
+            // Older envelope: { "rawPayload": "<signed JSON>", "signature": "<hex HMAC>" }.
+            try
+            {
+                payload = System.Text.Json.JsonSerializer.Deserialize<ArifpayWebhookPayload>(body,
+                    new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+                    ?? new ArifpayWebhookPayload();
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                payload = new ArifpayWebhookPayload();
+            }
+        }
+
         await _paymentService.HandleArifpayWebhookAsync(payload, ct);
         return NoContentResponse("Webhook processed successfully.");
     }

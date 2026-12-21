@@ -104,7 +104,7 @@ public class PlatformRestaurantsController : ApiControllerBase
         }
         catch
         {
-            ImageUploadStorage.Delete(_environment, url, ImageUrlPrefix, ImageFolder);
+            ImageUploadStorage.Delete(_environment, url, ImageUrlPrefix, ImageFolder, $"photo-{restaurantId:N}");
             throw;
         }
     }
@@ -117,7 +117,7 @@ public class PlatformRestaurantsController : ApiControllerBase
         CancellationToken ct)
     {
         var url = await _platformService.RemovePhotoAsync(restaurantId, photoId, ct);
-        ImageUploadStorage.Delete(_environment, url, ImageUrlPrefix, ImageFolder);
+        ImageUploadStorage.Delete(_environment, url, ImageUrlPrefix, ImageFolder, $"photo-{restaurantId:N}");
         return NoContentResponse("Photo removed successfully.");
     }
 
@@ -134,7 +134,7 @@ public class PlatformRestaurantsController : ApiControllerBase
         var url = await ImageUploadStorage.SaveAsync(
             file, _environment, ImageFolder, ImageUrlPrefix, $"logo-{restaurantId:N}", ct);
         var updated = await _platformService.SetBrandImageAsync(restaurantId, RestaurantBrandImage.Logo, url, ct);
-        ImageUploadStorage.Delete(_environment, before.LogoUrl, ImageUrlPrefix, ImageFolder);
+        ImageUploadStorage.Delete(_environment, before.LogoUrl, ImageUrlPrefix, ImageFolder, $"logo-{restaurantId:N}");
         return OkResponse(updated, "Logo uploaded successfully.");
     }
 
@@ -144,7 +144,7 @@ public class PlatformRestaurantsController : ApiControllerBase
     {
         var before = await _platformService.GetRestaurantAsync(restaurantId, ct);
         var updated = await _platformService.SetBrandImageAsync(restaurantId, RestaurantBrandImage.Logo, null, ct);
-        ImageUploadStorage.Delete(_environment, before.LogoUrl, ImageUrlPrefix, ImageFolder);
+        ImageUploadStorage.Delete(_environment, before.LogoUrl, ImageUrlPrefix, ImageFolder, $"logo-{restaurantId:N}");
         return OkResponse(updated, "Logo removed successfully.");
     }
 
@@ -161,7 +161,7 @@ public class PlatformRestaurantsController : ApiControllerBase
         var url = await ImageUploadStorage.SaveAsync(
             file, _environment, ImageFolder, ImageUrlPrefix, $"cover-{restaurantId:N}", ct);
         var updated = await _platformService.SetBrandImageAsync(restaurantId, RestaurantBrandImage.Cover, url, ct);
-        ImageUploadStorage.Delete(_environment, before.CoverImageUrl, ImageUrlPrefix, ImageFolder);
+        ImageUploadStorage.Delete(_environment, before.CoverImageUrl, ImageUrlPrefix, ImageFolder, $"cover-{restaurantId:N}");
         return OkResponse(updated, "Cover image uploaded successfully.");
     }
 
@@ -171,7 +171,7 @@ public class PlatformRestaurantsController : ApiControllerBase
     {
         var before = await _platformService.GetRestaurantAsync(restaurantId, ct);
         var updated = await _platformService.SetBrandImageAsync(restaurantId, RestaurantBrandImage.Cover, null, ct);
-        ImageUploadStorage.Delete(_environment, before.CoverImageUrl, ImageUrlPrefix, ImageFolder);
+        ImageUploadStorage.Delete(_environment, before.CoverImageUrl, ImageUrlPrefix, ImageFolder, $"cover-{restaurantId:N}");
         return OkResponse(updated, "Cover image removed successfully.");
     }
 }

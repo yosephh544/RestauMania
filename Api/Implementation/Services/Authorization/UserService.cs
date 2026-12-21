@@ -61,6 +61,9 @@ public class UserService : IUserService
         var role = await _dbContext.Roles.FirstOrDefaultAsync(r => r.Name == roleName && r.IsActive, ct)
             ?? throw new ValidationException("Role", "Role does not exist or is inactive.");
 
+        if (!string.IsNullOrWhiteSpace(request.Pin) && !Roles.CanUsePin(roleName))
+            throw new ValidationException("Pin", "Owner and Manager accounts sign in with a password only.");
+
         if (UsesPassword(roleName) && string.IsNullOrWhiteSpace(request.Password))
             throw new ValidationException("Password", "Set a password so this account can sign in.");
 
@@ -203,6 +206,14 @@ public class UserService : IUserService
             user.ShiftAssignments.Add(new UserShift { UserId = user.Id, ShiftId = shift.Id, Shift = shift });
 
         var credentialsChanged = false;
+        if (!string.IsNullOrWhiteSpace(request.Pin) && !Roles.CanUsePin(finalRoleName))
+            throw new ValidationException("Pin", "Owner and Manager accounts sign in with a password only.");
+        if (!Roles.CanUsePin(finalRoleName) && user.PinHash is not null)
+        {
+            // Promoted to a privileged role: the old floor PIN must stop working.
+            user.PinHash = null;
+            credentialsChanged = true;
+        }
         if (!string.IsNullOrWhiteSpace(request.Pin))
         {
             user.PinHash = CredentialHasher.Hash(request.Pin);

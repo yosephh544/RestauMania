@@ -11,6 +11,7 @@ using RestaurantManagement.Infrustructure.Enums.Identity;
 using RestaurantManagement.Infrustructure.Models.Identity;
 using RestaurantManagement.Implementation.Services.Common;
 using RestaurantManagement.Infrustructure.Enums;
+using RestaurantManagement.Infrustructure.Common.Tenancy;
 
 namespace RestaurantManagement.Implementation.Services.Authentication;
 
@@ -22,11 +23,29 @@ public class PasswordResetService : IPasswordResetService
 
     private readonly RestaurantDbContext _dbContext;
     private readonly ICurrentUserService _currentUserService;
+    private readonly ITenantContext _tenant;
 
-    public PasswordResetService(RestaurantDbContext dbContext, ICurrentUserService currentUserService)
+    public PasswordResetService(RestaurantDbContext dbContext, ICurrentUserService currentUserService, ITenantContext tenant)
     {
         _dbContext = dbContext;
         _currentUserService = currentUserService;
+        _tenant = tenant;
+    }
+
+    /// <summary>
+    /// Reset requests are not tenant-scoped rows, so limit them to staff of the caller's
+    /// restaurant explicitly. Only the platform SuperAdmin without a selected restaurant sees all.
+    /// </summary>
+    private IQueryable<PasswordResetRequest> RequestsInScope()
+    {
+        var query = _dbContext.PasswordResetRequests.AsQueryable();
+        if (_tenant.HasTenant)
+        {
+            var restaurantId = _tenant.RestaurantId;
+            return query.Where(r => r.User.RestaurantId == restaurantId);
+        }
+
+        return _tenant.IsSuperAdmin ? query : query.Where(_ => false);
     }
 
     public async Task RequestAsync(ForgotPasswordRequest request, CancellationToken ct = default)
@@ -74,7 +93,7 @@ public class PasswordResetService : IPasswordResetService
 
     public async Task<IReadOnlyList<PasswordResetRequestResponse>> ListAsync(string? status, CancellationToken ct = default)
     {
-        var query = _dbContext.PasswordResetRequests
+        var query = RequestsInScope()
             .AsNoTracking()
             .Include(r => r.User)
                 .ThenInclude(u => u.RoleEntity)
@@ -120,7 +139,7 @@ public class PasswordResetService : IPasswordResetService
 
     public async Task<ApprovePasswordResetResponse> ApproveAsync(Guid requestId, CancellationToken ct = default)
     {
-        var request = await _dbContext.PasswordResetRequests
+        var request = await RequestsInScope()
             .Include(r => r.User)
                 .ThenInclude(u => u.RoleEntity)
             .FirstOrDefaultAsync(r => r.Id == requestId, ct)
@@ -159,10 +178,15 @@ public class PasswordResetService : IPasswordResetService
 
     public async Task DismissAsync(Guid requestId, CancellationToken ct = default)
     {
-        var request = await _dbContext.PasswordResetRequests
+        var request = await RequestsInScope()
             .Include(r => r.User)
+                .ThenInclude(u => u.RoleEntity)
             .FirstOrDefaultAsync(r => r.Id == requestId, ct)
             ?? throw new NotFoundException("Password reset request", requestId);
+
+        var targetRoleName = request.User.RoleEntity?.Name ?? request.User.Role.ToString();
+        if (!RoleHierarchy.CanManage(_currentUserService.Role, targetRoleName))
+            throw new ForbiddenException("You cannot dismiss a reset for an account at or above your own role.");
 
         if (request.Status is not (PasswordResetStatus.Pending or PasswordResetStatus.Approved))
             return;

@@ -3,8 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ApiService } from './api.service';
 import { encryptLogin, LoginKey, LoginKind } from './login-crypto';
 import { Role } from './models';
-import { RESPONSE_ENCRYPTION_KEY } from './api.config';
-import { ApiProfile, EncryptedApiProfile, SessionService } from './session.service';
+import { ApiProfile, SessionService } from './session.service';
 
 export const ROLE_HOME: Record<Role, string> = {
   [Role.SuperAdmin]: '/platform/restaurants',
@@ -90,8 +89,8 @@ export class AuthService {
   async reloadProfile(): Promise<void> {
     if (!this.session.accessToken()) return;
     try {
-      const encrypted = await this.api.get<EncryptedApiProfile>('/auth/me');
-      this.session.updateProfile(await this.decryptProfile(encrypted));
+      const profile = await this.api.get<ApiProfile>('/auth/me');
+      this.session.updateProfile(this.readProfile(profile));
     } catch {
       // Keep the valid token session; /auth/me is non-critical for routing.
     }
@@ -128,48 +127,16 @@ export class AuthService {
     return ROLE_HOME[role];
   }
 
-  private async decryptProfile(encrypted: EncryptedApiProfile): Promise<ApiProfile> {
-    const [id, fullName, role, permissionsJson] = await Promise.all([
-      this.decryptString(encrypted.id),
-      this.decryptString(encrypted.fullName),
-      this.decryptString(encrypted.role),
-      this.decryptString(encrypted.permissions),
-    ]);
-
-    let permissions: string[] = [];
-    try {
-      const parsed = JSON.parse(permissionsJson);
-      if (Array.isArray(parsed)) permissions = parsed.filter((value): value is string => typeof value === 'string');
-    } catch {
-      permissions = [];
-    }
-
-    return { id, fullName, role, permissions };
-  }
-
-  private async decryptString(cipherText: string): Promise<string> {
-    const payload = Uint8Array.from(atob(cipherText), (character) => character.charCodeAt(0));
-    if (payload.length < 28) throw new Error('Invalid encrypted profile response.');
-
-    const nonce = payload.slice(0, 12);
-    const ciphertext = payload.slice(12, payload.length - 16);
-    const tag = payload.slice(payload.length - 16);
-    const combined = new Uint8Array(ciphertext.length + tag.length);
-    combined.set(ciphertext, 0);
-    combined.set(tag, ciphertext.length);
-
-    const keyMaterial = await crypto.subtle.digest(
-      'SHA-256',
-      new TextEncoder().encode(RESPONSE_ENCRYPTION_KEY),
-    );
-    const key = await crypto.subtle.importKey('raw', keyMaterial, 'AES-GCM', false, ['decrypt']);
-    const decrypted = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv: nonce, tagLength: 128 },
-      key,
-      combined,
-    );
-
-    return new TextDecoder().decode(decrypted);
+  private readProfile(profile: ApiProfile): ApiProfile {
+    const permissions = Array.isArray(profile?.permissions)
+      ? profile.permissions.filter((value): value is string => typeof value === 'string')
+      : [];
+    return {
+      id: String(profile?.id ?? ''),
+      fullName: String(profile?.fullName ?? ''),
+      role: String(profile?.role ?? ''),
+      permissions,
+    };
   }
 
   /**

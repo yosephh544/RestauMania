@@ -29,6 +29,25 @@ builder.Services.AddMemoryCache();
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+
+    // X-Forwarded-For decides the client IP used by sign-in lockouts and rate limits, so it
+    // is honoured only from the reverse proxies listed here (loopback is always trusted).
+    // Anyone else who sends the header is ignored instead of being able to pick their own IP.
+    foreach (var proxy in builder.Configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? [])
+    {
+        if (System.Net.IPAddress.TryParse(proxy.Trim(), out var address))
+            options.KnownProxies.Add(address);
+        else
+            throw new InvalidOperationException($"ForwardedHeaders:KnownProxies has an invalid IP address: '{proxy}'.");
+    }
+
+    foreach (var network in builder.Configuration.GetSection("ForwardedHeaders:KnownNetworks").Get<string[]>() ?? [])
+    {
+        if (Microsoft.AspNetCore.HttpOverrides.IPNetwork.TryParse(network.Trim(), out var parsed))
+            options.KnownNetworks.Add(parsed);
+        else
+            throw new InvalidOperationException($"ForwardedHeaders:KnownNetworks has an invalid CIDR range: '{network}'.");
+    }
 });
 
 builder.Services.AddCors(options =>

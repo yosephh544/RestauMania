@@ -131,7 +131,7 @@ public class MenuController : ApiControllerBase
         var imageUrl = await ImageUploadStorage.SaveAsync(file, _environment, UploadFolder, UploadUrlPrefix, itemId.ToString("N"), ct);
 
         var updated = await _menuService.UpdateMenuItemAsync(itemId, new UpdateMenuItemRequest { ImageUrl = imageUrl }, ct);
-        ImageUploadStorage.Delete(_environment, existing.ImageUrl, UploadUrlPrefix, UploadFolder);
+        ImageUploadStorage.Delete(_environment, existing.ImageUrl, UploadUrlPrefix, UploadFolder, itemId.ToString("N"));
 
         return OkResponse(updated, "Menu item image uploaded successfully.");
     }
@@ -146,7 +146,7 @@ public class MenuController : ApiControllerBase
     {
         var existing = await _menuService.GetMenuItemByIdAsync(itemId, ct);
         var updated = await _menuService.UpdateMenuItemAsync(itemId, new UpdateMenuItemRequest { ImageUrl = string.Empty }, ct);
-        ImageUploadStorage.Delete(_environment, existing.ImageUrl, UploadUrlPrefix, UploadFolder);
+        ImageUploadStorage.Delete(_environment, existing.ImageUrl, UploadUrlPrefix, UploadFolder, itemId.ToString("N"));
 
         return OkResponse(updated, "Menu item image removed.");
     }

@@ -11,6 +11,7 @@ using RestaurantManagement.Infrustructure.Common.Exceptions;
 using RestaurantManagement.Infrustructure.Common.Extensions;
 using RestaurantManagement.Infrustructure.Common.Requests;
 using RestaurantManagement.Infrustructure.Common.Responses;
+using RestaurantManagement.Infrustructure.Common.Tenancy;
 using RestaurantManagement.Infrustructure.Data;
 using RestaurantManagement.Infrustructure.Enums;
 using RestaurantManagement.Infrustructure.Enums.Billing;
@@ -34,14 +35,17 @@ public class PaymentService : IPaymentService
 
     private readonly IConfiguration _configuration;
     private readonly ILogger<PaymentService> _logger;
+    private readonly TenantContext? _tenantContext;
 
     public PaymentService(
         RestaurantDbContext dbContext,
         ICurrentUserService currentUserService,
         IBankReceiptVerifier bankReceiptVerifier,
         IConfiguration configuration,
-        ILogger<PaymentService> logger)
+        ILogger<PaymentService> logger,
+        TenantContext? tenantContext = null)
     {
+        _tenantContext = tenantContext;
         _dbContext = dbContext;
         _currentUserService = currentUserService;
         _bankReceiptVerifier = bankReceiptVerifier;
@@ -540,10 +544,31 @@ public class PaymentService : IPaymentService
 
     public async Task HandleArifpayWebhookAsync(ArifpayWebhookPayload payload, CancellationToken ct = default)
     {
+        // Only the signed bytes are trusted: the fields acted on are read from them, never from
+        // the unsigned envelope around them.
         VerifyWebhookSignature(payload);
+        payload = ReadSignedWebhookFields(payload.RawPayload!);
 
         if (string.IsNullOrWhiteSpace(payload.TxRef) && string.IsNullOrWhiteSpace(payload.SessionId))
             throw new BadRequestException("Webhook payload must contain txRef or sessionId.");
+        if (string.IsNullOrWhiteSpace(payload.Status))
+            throw new BadRequestException("Webhook payload must contain a status.");
+        if (payload.Amount <= 0)
+            throw new BadRequestException("Webhook payload must contain the paid amount.");
+
+        // The webhook is anonymous, so no tenant is selected yet and the branch filter would hide
+        // every payment. Find the payment's branch directly, then act inside that tenant.
+        var located = await _dbContext.Payments
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(p =>
+                (!string.IsNullOrEmpty(payload.TxRef) && p.TxRef == payload.TxRef) ||
+                (!string.IsNullOrEmpty(payload.SessionId) && p.ArifpaySessionId == payload.SessionId))
+            .Select(p => new { p.BranchId, p.Branch!.RestaurantId })
+            .FirstOrDefaultAsync(ct)
+            ?? throw new NotFoundException("Payment transaction could not be located for webhook.");
+        if (_tenantContext is { HasTenant: false })
+            _tenantContext.Set(located.RestaurantId, located.BranchId, false);
 
         var payment = await _dbContext.Payments
             .Include(p => p.Bill).ThenInclude(b => b!.DiningSession).ThenInclude(s => s.Orders)
@@ -561,10 +586,10 @@ public class PaymentService : IPaymentService
             return;
 
         // Never settle for an amount other than the locked payment total.
-        if (payload.Amount > 0 && Math.Abs(payload.Amount - payment.TotalAmount) > 0.01m)
+        if (Math.Abs(payload.Amount - payment.TotalAmount) > 0.01m)
             throw new ValidationException("Amount", "Webhook amount does not match the payment total.");
 
-        var gatewayStatus = payload.Status ?? GatewayPaid;
+        var gatewayStatus = payload.Status!;
 
         await using var settlement = await _dbContext.Database.BeginTransactionAsync(ct);
         if (GatewaySuccessStatuses.Contains(gatewayStatus))
@@ -1089,9 +1114,9 @@ public class PaymentService : IPaymentService
         var secret = _configuration["Arifpay:WebhookSecret"];
         if (string.IsNullOrWhiteSpace(secret))
         {
-            _logger.LogWarning(
-                "Arifpay webhook signature verification is disabled because Arifpay:WebhookSecret is not configured.");
-            return;
+            // Fail closed: without a secret nobody can prove the call came from ArifPay.
+            _logger.LogError("Arifpay webhook refused because Arifpay:WebhookSecret is not configured.");
+            throw new ServiceUnavailableException("Payment webhook", "the webhook secret is not configured.");
         }
 
         if (string.IsNullOrWhiteSpace(payload.Signature) || string.IsNullOrWhiteSpace(payload.RawPayload))
@@ -1106,6 +1131,22 @@ public class PaymentService : IPaymentService
                 Encoding.UTF8.GetBytes(provided)))
         {
             throw new UnauthorizedException("Webhook signature is invalid.");
+        }
+    }
+
+    private static ArifpayWebhookPayload ReadSignedWebhookFields(string rawPayload)
+    {
+        try
+        {
+            return System.Text.Json.JsonSerializer.Deserialize<ArifpayWebhookPayload>(
+                       rawPayload,
+                       new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true,
+                           NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString })
+                   ?? throw new BadRequestException("Webhook payload is empty.");
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            throw new BadRequestException("Webhook payload is not valid JSON.");
         }
     }
 

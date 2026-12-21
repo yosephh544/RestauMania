@@ -21,8 +21,8 @@ import { Icon } from '../../shared/icon';
         {{ i18n.lang() === 'en' ? 'አማርኛ' : ('English' | t) }}
       </button>
       <app-auth-brand
-        headline="Service"
-        accent="starts here."
+        headline="Service "
+        accent=" Starts here."
         text="Welcome back. Sign in to connect with your floor, your kitchen, and your team."
       />
 

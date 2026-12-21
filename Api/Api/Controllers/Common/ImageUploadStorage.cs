@@ -44,7 +44,10 @@ internal static class ImageUploadStorage
         return $"{urlPrefix}{fileName}";
     }
 
-    public static void Delete(IWebHostEnvironment environment, string? imageUrl, string urlPrefix, string folder)
+    /// <param name="ownerPrefix">The file-name prefix the owning record's uploads were saved with
+    /// (e.g. the item id). Files without it are never deleted, so a record cannot be pointed at
+    /// someone else's upload to remove it.</param>
+    public static void Delete(IWebHostEnvironment environment, string? imageUrl, string urlPrefix, string folder, string ownerPrefix)
     {
         if (string.IsNullOrWhiteSpace(imageUrl) ||
             !imageUrl.StartsWith(urlPrefix, StringComparison.OrdinalIgnoreCase))
@@ -52,6 +55,7 @@ internal static class ImageUploadStorage
 
         var fileName = Path.GetFileName(imageUrl);
         if (string.IsNullOrWhiteSpace(fileName)) return;
+        if (!fileName.StartsWith(ownerPrefix + "-", StringComparison.OrdinalIgnoreCase)) return;
 
         var path = Path.Combine(WebRootPath(environment), folder, fileName);
         try

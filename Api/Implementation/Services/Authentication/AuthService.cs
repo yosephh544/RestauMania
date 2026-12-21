@@ -20,6 +20,8 @@ namespace RestaurantManagement.Implementation.Services.Authentication;
 public class AuthService : IAuthService
 {
     private const int MaxFailedAttempts = 5;
+    /// <summary>Account-wide limit across all addresses (many times the per-address one).</summary>
+    private const int MaxAccountFailedAttempts = 50;
     private static readonly TimeSpan LockoutWindow = TimeSpan.FromMinutes(15);
     /// <summary>
     /// Two requests (e.g. a duplicated browser tab) can present the same refresh token a moment
@@ -63,7 +65,7 @@ public class AuthService : IAuthService
 
     public Task<AuthResponse> PinLoginAsync(PinLoginRequest request, CancellationToken ct = default) =>
         SignInAsync(request.Username, request.Pin, user => user.PinHash,
-            (user, hash) => user.PinHash = hash, "PIN sign-in", request.DeviceToken, ct);
+            (user, hash) => user.PinHash = hash, "PIN sign-in", request.DeviceToken, ct, pinSignIn: true);
 
     /// <summary>
     /// Shared password/PIN sign-in. Unknown users, wrong secrets and deactivated accounts
@@ -77,7 +79,8 @@ public class AuthService : IAuthService
         Action<User, string> upgradeHash,
         string attemptKind,
         string? deviceToken,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool pinSignIn = false)
     {
         var username = rawUsername.Trim().ToLowerInvariant();
         EnsureNotLocked(username);
@@ -105,7 +108,14 @@ public class AuthService : IAuthService
             throw new UnauthorizedException(ErrorMessages.InvalidCredentials);
         }
 
-        _cache.Remove(FailureKey(username));
+        // A 4-6 digit PIN is too weak for accounts that manage staff, money or settings.
+        if (pinSignIn && !Roles.CanUsePin(user.RoleEntity?.Name ?? user.Role.ToString()))
+        {
+            _logger.LogWarning("PIN sign-in refused for privileged account {Username}.", username);
+            throw new ForbiddenException("This account must sign in with its password.");
+        }
+
+        ClearFailures(username);
 
         // Move bcrypt (or older Argon2) hashes to current Argon2id while the plaintext is at
         // hand; saved together with the new session below.
@@ -255,7 +265,7 @@ public class AuthService : IAuthService
         await _dbContext.SaveChangesAsync(ct);
     }
 
-    public async Task<EncryptedStaffProfileDto> GetCurrentUserProfileAsync(CancellationToken ct = default)
+    public async Task<object> GetCurrentUserProfileAsync(CancellationToken ct = default)
     {
         var userId = _currentUserService.RequireUserId();
 
@@ -266,11 +276,25 @@ public class AuthService : IAuthService
         if (!user.IsActive)
             throw new ForbiddenException(ErrorMessages.UserDeactivated);
 
-        var permissions = user.RoleEntity?.RolePermissions
-            .Select(rp => rp.Permission.Name)
-            .Distinct()
+        var permissions = (await EffectivePermissionsFor(user, ct))
             .OrderBy(name => name)
-            .ToList() ?? new List<string>();
+            .ToList();
+
+        // The profile is the caller's own data and travels over the authenticated
+        // connection. Encrypting it with a key that ships inside every client added no
+        // protection, so it is plain by default. Older app builds that can only read the
+        // encrypted form can be served by turning ResponseEncryption:LegacyEncryptedProfile
+        // on until they are updated.
+        if (!_configuration.GetValue<bool>("ResponseEncryption:LegacyEncryptedProfile"))
+        {
+            return new StaffProfileDto
+            {
+                Id = user.Id.ToString(),
+                FullName = user.FullName,
+                Role = user.RoleEntity?.Name ?? user.Role.ToString(),
+                Permissions = permissions
+            };
+        }
 
         return new EncryptedStaffProfileDto
         {
@@ -335,6 +359,8 @@ public class AuthService : IAuthService
 
         var passwordChange = !string.IsNullOrWhiteSpace(request.NewPassword);
         var pinChange = !string.IsNullOrWhiteSpace(request.NewPin);
+        if (pinChange && !Roles.CanUsePin(user.RoleEntity?.Name ?? user.Role.ToString()))
+            throw new ValidationException("NewPin", "Owner and Manager accounts sign in with a password only.");
         var firstPin = pinChange && string.IsNullOrEmpty(user.PinHash);
 
         // A borrowed session must not be able to rename the account or plant a PIN.
@@ -412,31 +438,63 @@ public class AuthService : IAuthService
             "Your account has no password or PIN set. Ask a manager to reset your credentials.");
     }
 
+    /// <summary>The restaurant's own permissions for the user's role, or the platform defaults.</summary>
+    private async Task<IReadOnlyCollection<string>> EffectivePermissionsFor(User user, CancellationToken ct) =>
+        user.RoleId is { } roleId && (user.RoleEntity?.IsActive ?? true)
+            ? await EffectivePermissions.ForRoleAsync(_dbContext, roleId, user.RestaurantId, ct)
+            : Array.Empty<string>();
+
+    /// <summary>
+    /// Failed sign-ins are counted per username <i>and</i> client address, so someone guessing
+    /// from one address locks only themselves out instead of the real user. A much higher
+    /// account-wide limit still stops slow guessing spread over many addresses.
+    /// </summary>
     private void EnsureNotLocked(string username)
     {
-        if (_cache.TryGetValue(LockKey(username), out _))
+        if (_cache.TryGetValue(LockKey(username, ClientAddress()), out _) ||
+            _cache.TryGetValue(AccountLockKey(username), out _))
             throw new ForbiddenException("Too many failed sign-in attempts. Try again in 15 minutes.");
     }
 
     private void RegisterFailure(string username)
     {
-        var key = FailureKey(username);
-        var attempts = _cache.TryGetValue(key, out int current) ? current : 0;
-        attempts += 1;
-
         var options = new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = LockoutWindow };
-        _cache.Set(key, attempts, options);
+        var address = ClientAddress();
 
-        if (attempts < MaxFailedAttempts)
-            return;
+        var attempts = Increment(FailureKey(username, address), options);
+        if (attempts >= MaxFailedAttempts)
+        {
+            _cache.Set(LockKey(username, address), true, options);
+            _logger.LogWarning("Sign-in for {Username} from {Address} locked for 15 minutes after {Attempts} failed attempts.",
+                username, address, attempts);
+        }
 
-        _cache.Set(LockKey(username), true, options);
-        _logger.LogWarning("Account {Username} locked for 15 minutes after {Attempts} failed sign-in attempts.",
-            username, attempts);
+        var accountAttempts = Increment(AccountFailureKey(username), options);
+        if (accountAttempts >= MaxAccountFailedAttempts)
+        {
+            _cache.Set(AccountLockKey(username), true, options);
+            _logger.LogWarning("Account {Username} locked for 15 minutes after {Attempts} failed sign-ins from several addresses.",
+                username, accountAttempts);
+        }
     }
 
-    private static string FailureKey(string username) => $"auth-fail:{username}";
-    private static string LockKey(string username) => $"auth-lock:{username}";
+    private void ClearFailures(string username) =>
+        _cache.Remove(FailureKey(username, ClientAddress()));
+
+    private int Increment(string key, MemoryCacheEntryOptions options)
+    {
+        var attempts = (_cache.TryGetValue(key, out int current) ? current : 0) + 1;
+        _cache.Set(key, attempts, options);
+        return attempts;
+    }
+
+    private string ClientAddress() =>
+        _httpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+    private static string FailureKey(string username, string address) => $"auth-fail:{username}:{address}";
+    private static string LockKey(string username, string address) => $"auth-lock:{username}:{address}";
+    private static string AccountFailureKey(string username) => $"auth-fail-account:{username}";
+    private static string AccountLockKey(string username) => $"auth-lock-account:{username}";
 
     private static MyProfileResponse MapProfile(User user) => new()
     {
@@ -538,7 +596,8 @@ public class AuthService : IAuthService
 
         // The refresh token's id doubles as the session id carried in the access token.
         var sessionId = Guid.NewGuid();
-        var accessToken = _jwtTokenService.GenerateAccessToken(user, activeBranchId, sessionId);
+        var accessToken = _jwtTokenService.GenerateAccessToken(user, activeBranchId, sessionId,
+            await EffectivePermissionsFor(user, ct));
         var rawRefreshToken = _jwtTokenService.GenerateRefreshToken();
         var hashedRefreshToken = _jwtTokenService.HashToken(rawRefreshToken);
 

@@ -25,6 +25,16 @@ public static class Roles
     /// <summary>All roles that interact with orders on the floor.</summary>
     public const string FloorStaff = $"{SuperAdmin},{Owner},{Manager},{Waiter},{Cashier}";
 
+    /// <summary>
+    /// True for floor roles that may sign in with a short numeric PIN. Owner, Manager and
+    /// SuperAdmin accounts control staff, money and settings, so they always use a password.
+    /// </summary>
+    public static bool CanUsePin(string? roleName) =>
+        roleName is not null
+        && !string.Equals(roleName, SuperAdmin, StringComparison.OrdinalIgnoreCase)
+        && !string.Equals(roleName, Owner, StringComparison.OrdinalIgnoreCase)
+        && !string.Equals(roleName, Manager, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>All authenticated roles.</summary>
     public const string AllStaff = $"{SuperAdmin},{Owner},{Manager},{Cashier},{Waiter},{Kitchen},{Bartender},{Storekeeper}";
 }

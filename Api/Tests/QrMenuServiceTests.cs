@@ -7,6 +7,7 @@ using RestaurantManagement.Implementation.Services.QrMenu;
 using RestaurantManagement.Infrustructure.Common.Exceptions;
 using RestaurantManagement.Infrustructure.Data;
 using RestaurantManagement.Infrustructure.Enums.Orders;
+using RestaurantManagement.Infrustructure.Models.Billing;
 using RestaurantManagement.Infrustructure.Models.Configuration;
 using RestaurantManagement.Infrustructure.Models.Identity;
 using RestaurantManagement.Infrustructure.Models.Menu;
@@ -197,5 +198,30 @@ public sealed class QrMenuServiceTests
         Assert.Equal("REJECTED", seen.Status);
         Assert.Equal("Kitchen closed", seen.RejectionReason);
         Assert.Empty(await fx.Db.Orders.ToListAsync());
+    }
+
+    [Fact]
+    public async Task PlaceOrder_RejectsTableThatIsNotOneOfTheBranchTables()
+    {
+        await using var fx = new Fixture();
+        fx.Db.RestaurantTables.Add(new RestaurantTable { Id = Guid.NewGuid(), BranchId = fx.BranchId, Number = "T1", IsActive = true });
+        await fx.Db.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<ValidationException>(() => fx.Service.PlaceOrderAsync("majete", fx.DineIn()));
+        Assert.Empty(await fx.Db.CustomerOrders.ToListAsync());
+    }
+
+    [Fact]
+    public async Task PlaceOrder_AcceptsARealTable_UsingItsStoredNumber()
+    {
+        await using var fx = new Fixture();
+        fx.Db.RestaurantTables.Add(new RestaurantTable { Id = Guid.NewGuid(), BranchId = fx.BranchId, Number = "T5", IsActive = true });
+        await fx.Db.SaveChangesAsync();
+
+        var request = fx.DineIn();
+        request.TableNumber = "t5";
+        await fx.Service.PlaceOrderAsync("majete", request);
+
+        Assert.Equal("T5", Assert.Single(await fx.Db.CustomerOrders.IgnoreQueryFilters().ToListAsync()).TableNumber);
     }
 }
