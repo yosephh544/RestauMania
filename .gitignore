@@ -4,3 +4,7 @@ Api/Api/wwwroot/uploads/menu/*
 !Api/Api/wwwroot/uploads/menu/.gitkeep
 # Machine-local secrets
 **/appsettings.Local.json
+# Bootstrap SuperAdmin password written on first start
+**/App_Data/
+# Log files (audit trail and app log)
+**/logs/

@@ -2,13 +2,14 @@ import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
-import { I18nService, PRODUCT_NAME, TranslatePipe } from '../../core/i18n';
+import { I18nService, TranslatePipe } from '../../core/i18n';
 import { AuthBrand } from '../../shared/auth-brand';
+import { Wordmark } from '../../shared/wordmark';
 import { Icon } from '../../shared/icon';
 
 @Component({
   selector: 'app-login',
-  imports: [FormsModule, RouterLink, AuthBrand, Icon, TranslatePipe],
+  imports: [FormsModule, RouterLink, AuthBrand, Icon, TranslatePipe, Wordmark],
   template: `
     <div class="auth">
       <button
@@ -30,7 +31,10 @@ import { Icon } from '../../shared/icon';
         <div class="auth-card">
           <div class="brand-mini">
             <span class="brand-mark"><app-icon name="logo" /></span>
-            <strong>{{ productName | t }}</strong>
+            <span class="brand-mini-copy">
+              <app-wordmark />
+              <span class="brand-mini-tagline">{{ 'For every kitchen, bar and counter' | t }}</span>
+            </span>
           </div>
           <span class="auth-eyebrow">{{ greeting() | t }} <span class="auth-wave" aria-hidden="true">👋</span></span>
           <h2>{{ 'Welcome back' | t }}</h2>
@@ -158,7 +162,6 @@ import { Icon } from '../../shared/icon';
   `,
 })
 export class LoginPage {
-  protected readonly productName = PRODUCT_NAME;
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);

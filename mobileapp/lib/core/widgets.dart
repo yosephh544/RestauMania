@@ -5,6 +5,7 @@ import 'localization.dart';
 import 'package:intl/intl.dart';
 import 'models.dart';
 
+const productName = 'DafDine';
 const restaurantName = 'Majete Corner';
 
 // Visual palette adapted from ui-ref; shared by all service screens.

@@ -133,9 +133,9 @@ public static class ServiceCollectionExtensions
         {
             c.SwaggerDoc("v1", new OpenApiInfo
             {
-                Title = "Majete Corner Restaurant Management API",
+                Title = "DafDine API",
                 Version = "v1.0",
-                Description = "RMS v1.0 API — Authentication, Staff Management, Digital Menu, Orders, Kitchen KDS, Bar, ArifPay Payments, and Management Reports."
+                Description = "DafDine v1.0 API — Authentication, Staff Management, Digital Menu, Orders, Kitchen KDS, Bar, ArifPay Payments, and Management Reports."
             });
 
             c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme

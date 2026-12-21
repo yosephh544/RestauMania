@@ -6,11 +6,12 @@ import { ApiService } from '../../core/api.service';
 import { I18nService, PRODUCT_NAME, TranslatePipe } from '../../core/i18n';
 import { ToastService } from '../../core/toast.service';
 import { AuthBrand } from '../../shared/auth-brand';
+import { Wordmark } from '../../shared/wordmark';
 import { Icon } from '../../shared/icon';
 
 @Component({
   selector: 'app-reset-password',
-  imports: [FormsModule, RouterLink, AuthBrand, Icon, TranslatePipe],
+  imports: [FormsModule, RouterLink, AuthBrand, Icon, TranslatePipe, Wordmark],
   template: `
     <div class="auth">
       <button
@@ -32,7 +33,7 @@ import { Icon } from '../../shared/icon';
         <div class="auth-card">
           <div class="brand-mini">
             <span class="brand-mark"><app-icon name="logo" /></span>
-            <strong>{{ productName | t }}</strong>
+            <app-wordmark />
           </div>
 
           @if (!done()) {

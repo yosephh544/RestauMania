@@ -1,6 +1,7 @@
 import { Component, ElementRef, inject, input } from '@angular/core';
 import { PRODUCT_NAME, TranslatePipe } from '../core/i18n';
 import { Icon, IconName } from './icon';
+import { Wordmark } from './wordmark';
 
 /**
  * Left-hand panel shared by the sign-in, forgot-password and reset-password
@@ -13,7 +14,7 @@ import { Icon, IconName } from './icon';
  */
 @Component({
   selector: 'app-auth-brand',
-  imports: [Icon, TranslatePipe],
+  imports: [Icon, TranslatePipe, Wordmark],
   host: {
     class: 'auth-brand',
     '(pointermove)': 'onPointerMove($event)',
@@ -23,7 +24,7 @@ import { Icon, IconName } from './icon';
     <div class="auth-product">
       <span class="brand-mark"><app-icon name="logo" /></span>
       <span class="brand-text">
-        <strong>{{ productName | t }}</strong>
+        <app-wordmark />
         <span>{{ 'For every kitchen, bar and counter' | t }}</span>
       </span>
     </div>

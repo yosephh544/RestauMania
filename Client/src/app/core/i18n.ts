@@ -487,7 +487,6 @@ const AM: Record<string, string> = {
   'Resolved': 'ተፈትቷል',
   'Resolved by ': 'የፈታው በ ',
   'Resolved kitchen notes will show up here.': 'የተፈቱ የኩሽና ማስታወሻዎች እዚህ ይታያሉ።',
-  'Restaurant Management System': 'የሬስቶራንት አስተዳደር ስርዓት',
   'Restaurant name': 'የሬስቶራንት ስም',
   'Restaurant profile': 'የሬስቶራንት መገለጫ',
   'Restaurant settings': 'የሬስቶራንት ቅንብሮች',
@@ -1357,6 +1356,8 @@ const AM: Record<string, string> = {
   'Platform': 'መድረክ',
   'Forgot password': 'የይለፍ ቃል ረሱ',
   'For every kitchen, bar and counter': 'ለእያንዳንዱ ኩሽና፣ ባር እና መቀበያ',
+  'All restaurants': 'ሁሉም ሬስቶራንቶች',
+  'Restaurant workspace': 'የሬስቶራንት የሥራ ቦታ',
   'Service': 'አገልግሎት',
   'starts here.': 'እዚህ ይጀምራል።',
   'Welcome back. Sign in to connect with your floor, your kitchen, and your team.': 'እንኳን ደህና መጡ። ከአዳራሽዎ፣ ከኩሽናዎ እና ከቡድንዎ ጋር ለመገናኘት ይግቡ።',
@@ -1385,7 +1386,7 @@ export function locale(): string {
 }
 
 /** Product name shown in the tab before a restaurant is known (sign-in pages, platform console). */
-export const PRODUCT_NAME = 'Restaurant Management System';
+export const PRODUCT_NAME = 'DafDine';
 
 let lastRouteTitle: string | null = null;
 let titleBrand: string | null = null;
@@ -1404,7 +1405,7 @@ export function setTitleBrand(name: string | null): void {
 
 export function refreshRouteTitle(): void {
   if (typeof document === 'undefined') return;
-  const brand = titleBrand ?? translate(PRODUCT_NAME);
+  const brand = titleBrand ? `${titleBrand} · ${PRODUCT_NAME}` : PRODUCT_NAME;
   document.title = lastRouteTitle ? `${translate(lastRouteTitle)} · ${brand}` : brand;
 }
 

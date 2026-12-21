@@ -1,4 +1,4 @@
-# Majete Corner mobile app
+# DafDine mobile app
 
 Android app for Waiter, Kitchen, Bartender, and Cashier accounts, using the existing ASP.NET Core API in `Api`. The interface supports English and Amharic and displays monetary amounts in Ethiopian birr (ETB).
 

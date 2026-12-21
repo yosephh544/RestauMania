@@ -1,4 +1,4 @@
-# Restaurant Management API
+# DafDine API
 
 The API is an ASP.NET Core Web API targeting .NET 9.
 

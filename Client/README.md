@@ -1,7 +1,7 @@
-# RestoPro — Angular client
+# DafDine — Angular client
 
-Restaurant management UI for the Restaurant Management System API. Angular 20, standalone
-components, signals, lazy routes, no UI framework — the RestoPro design system lives in
+Restaurant management UI for the DafDine API. Angular 20, standalone
+components, signals, lazy routes, no UI framework — the DafDine design system lives in
 `src/styles.css`.
 
 ## Run

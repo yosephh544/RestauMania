@@ -109,7 +109,7 @@ class _RmsAppState extends ConsumerState<RmsApp> with WidgetsBindingObserver {
           GlobalCupertinoLocalizations.delegate,
         ],
         scaffoldMessengerKey: _messenger,
-        title: restaurantName,
+        title: productName,
         debugShowCheckedModeBanner: false,
         theme: serviceTheme(),
         routerConfig: ref.watch(routerProvider));

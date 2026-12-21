@@ -261,7 +261,7 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI(c =>
     {
-        c.SwaggerEndpoint("/swagger/v1/swagger.json", "RMS API v1.0");
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "DafDine API v1.0");
         c.RoutePrefix = "swagger";
     });
 }

@@ -14,6 +14,7 @@ import { PasswordResetService } from '../core/password-reset.service';
 import { Store } from '../core/store';
 import { ToastService, ToastTone } from '../core/toast.service';
 import { BrandMark } from '../shared/brand-mark';
+import { Wordmark } from '../shared/wordmark';
 import { Icon, IconName } from '../shared/icon';
 
 interface NavItem {
@@ -44,7 +45,7 @@ interface BranchOption {
 
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, BrandMark, Icon, TranslatePipe],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, BrandMark, Icon, TranslatePipe, Wordmark],
   template: `
     <div class="app-shell">
       @if (mobileOpen()) {
@@ -52,11 +53,18 @@ interface BranchOption {
       }
 
       <aside class="sidebar" [class.open]="mobileOpen()">
+        <a class="sidebar-wordmark" [routerLink]="home()">
+          <span class="sidebar-wordmark-main">
+            <span class="brand-mark sidebar-product-mark"><app-icon name="logo" /></span>
+            <app-wordmark />
+          </span>
+          <span class="sidebar-tagline">{{ 'For every kitchen, bar and counter' | t }}</span>
+        </a>
         <a class="sidebar-brand" [routerLink]="home()">
           <app-brand-mark [logo]="isPlatform() ? null : brandLogo()" [name]="isPlatform() ? null : settings().restaurant" />
           <span class="brand-text">
             <strong>{{ isPlatform() ? 'Platform console' : settings().restaurant }}</strong>
-            <span>{{ isPlatform() ? 'All restaurants' : ('Restaurant Management System' | t) }}</span>
+            <span>{{ (isPlatform() ? 'All restaurants' : 'Restaurant workspace') | t }}</span>
           </span>
         </a>
 
@@ -102,6 +110,7 @@ interface BranchOption {
           </button>
           <a class="topbar-brand" [routerLink]="home()" [attr.aria-label]="isPlatform() ? 'Platform console' : settings().restaurant">
             <app-brand-mark [logo]="isPlatform() ? null : brandLogo()" [name]="isPlatform() ? null : settings().restaurant" />
+            <app-wordmark class="topbar-wordmark" />
           </a>
 
           @if (!isPlatform()) {
