@@ -15,6 +15,7 @@ export const InventoryPermissions = {
   recipesManage: 'inventory.recipes.manage',
   adjust: 'inventory.adjust',
   settingsManage: 'settings.inventory.manage',
+  marginView: 'inventory.margin.view',
 } as const;
 
 /** Rows per page for purchase and transfer receipts; mirrors the store defaults. */

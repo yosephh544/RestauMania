@@ -6,6 +6,7 @@ using RestaurantManagement.Implementation.Services.Billing;
 using RestaurantManagement.Implementation.Services.Inventory;
 using RestaurantManagement.Implementation.Services.Orders;
 using RestaurantManagement.Implementation.Services.Stations;
+using RestaurantManagement.Infrustructure.Common.Constants;
 using RestaurantManagement.Infrustructure.Common.Exceptions;
 using RestaurantManagement.Infrustructure.Data;
 using RestaurantManagement.Infrustructure.Enums.Billing;
@@ -30,7 +31,9 @@ public class InventoryRecipeTests
         public string? Role => "Manager";
         public string? Phone => null;
         public bool IsAuthenticated => true;
-        public bool HasPermission(string permission) => true;
+        public bool CanViewMargin { get; init; } = true;
+        public bool HasPermission(string permission)
+            => permission != Permissions.InventoryMarginView || CanViewMargin;
     }
 
     private sealed class Numbers : IDailyNumberService
@@ -70,7 +73,8 @@ public class InventoryRecipeTests
         public OrderService Orders { get; }
 
         public Fixture(bool blockNegative = false,
-            decimal riceBalance = 10m, decimal riceCost = 20m, bool inventoryAllowed = true)
+            decimal riceBalance = 10m, decimal riceCost = 20m, bool inventoryAllowed = true,
+            bool canViewMargin = true)
         {
             Settings = new RestaurantSettings
             {
@@ -155,9 +159,9 @@ public class InventoryRecipeTests
             Db.SaveChanges();
             Db.ChangeTracker.Clear();
 
-            var actor = new Actor();
+            var actor = new Actor { CanViewMargin = canViewMargin };
             Consumption = new InventoryConsumptionService(Db, actor);
-            Recipes = new InventoryRecipeService(Db);
+            Recipes = new InventoryRecipeService(Db, actor);
             Orders = new OrderService(Db, actor, new Numbers());
             Station = new StationService(Db, actor, Orders, Consumption);
         }
@@ -429,5 +433,111 @@ public class InventoryRecipeTests
         Assert.Equal(5m, dish.EstimatedCost);
         Assert.Equal("Food", dish.CategoryName);
         Assert.Single(linkedOnly);
+    }
+
+    [Fact]
+    public async Task GetRecipes_HidesProfitAndMarginWithoutMarginPermission()
+    {
+        await using var fixture = new Fixture(canViewMargin: false);
+        var dish = Assert.Single(await fixture.Recipes.GetRecipesAsync(new RecipesQuery()));
+
+        Assert.True(dish.HasRecipe);
+        Assert.Equal(5m, dish.EstimatedCost);
+        Assert.Null(dish.ProfitPerItem);
+        Assert.Null(dish.MarginPercent);
+
+        var saved = await fixture.Recipes.SaveRecipeAsync(fixture.MenuItemId, new SaveRecipeRequest
+        {
+            Lines = new List<RecipeLineInput>
+            {
+                new() { InventoryItemId = fixture.RiceId, QuantityInBase = 0.25m }
+            }
+        });
+        Assert.Null(saved.ProfitPerItem);
+        Assert.Null(saved.MarginPercent);
+    }
+
+    [Fact]
+    public async Task GetRecipes_ComputesProfitAndMarginFromIngredientCost()
+    {
+        await using var fixture = new Fixture();
+        var dish = Assert.Single(await fixture.Recipes.GetRecipesAsync(new RecipesQuery()));
+
+        Assert.Equal(80m, dish.MenuItemPrice);
+        Assert.Equal(5m, dish.EstimatedCost);
+        Assert.Equal(75m, dish.ProfitPerItem);
+        Assert.Equal(93.8m, dish.MarginPercent);
+
+        fixture.Db.MenuItems.Single(m => m.Id == fixture.MenuItemId).UnitPrice = 0m;
+        await fixture.Db.SaveChangesAsync();
+        fixture.Db.ChangeTracker.Clear();
+
+        var freeDish = Assert.Single(await fixture.Recipes.GetRecipesAsync(new RecipesQuery()));
+        Assert.Equal(0m, freeDish.MarginPercent);
+    }
+
+    [Fact]
+    public async Task GetRecipes_WithoutRecipeReportsNoProfitOrMargin()
+    {
+        await using var fixture = new Fixture();
+        fixture.Db.MenuItemRecipeLines.RemoveRange(fixture.Db.MenuItemRecipeLines);
+        await fixture.Db.SaveChangesAsync();
+        fixture.Db.ChangeTracker.Clear();
+
+        var dish = Assert.Single(await fixture.Recipes.GetRecipesAsync(new RecipesQuery()));
+        Assert.False(dish.HasRecipe);
+        Assert.Null(dish.ProfitPerItem);
+        Assert.Null(dish.MarginPercent);
+    }
+
+    [Fact]
+    public async Task GetRecipes_FallsBackToMainStoreCostWhenKitchenHasNoBalance()
+    {
+        await using var fixture = new Fixture();
+        fixture.Db.InventoryBalances.RemoveRange(
+            fixture.Db.InventoryBalances.Where(b => b.ItemId == fixture.RiceId));
+        fixture.Db.InventoryBalances.Add(new InventoryBalance
+        {
+            Id = Guid.NewGuid(), ItemId = fixture.RiceId, LocationId = fixture.MainId,
+            Quantity = 5m, AverageCost = 30m, UpdatedAt = DateTime.UtcNow
+        });
+        await fixture.Db.SaveChangesAsync();
+        fixture.Db.ChangeTracker.Clear();
+
+        var dish = Assert.Single(await fixture.Recipes.GetRecipesAsync(new RecipesQuery()));
+        var line = Assert.Single(dish.Lines);
+        Assert.Equal(30m, line.UnitCost);
+        Assert.Equal(7.5m, dish.EstimatedCost);
+        Assert.Equal(72.5m, dish.ProfitPerItem);
+    }
+
+    [Fact]
+    public async Task GetRecipes_FallsBackToLatestPurchaseCostWhenItemHasNoBalance()
+    {
+        await using var fixture = new Fixture();
+        fixture.Db.InventoryBalances.RemoveRange(
+            fixture.Db.InventoryBalances.Where(b => b.ItemId == fixture.RiceId));
+        var receipt = new PurchaseReceipt
+        {
+            Id = Guid.NewGuid(), Reference = "P-TEST-1", BranchId = fixture.BranchId,
+            LocationId = fixture.MainId, ReceivedAt = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc),
+            TotalCost = 40m
+        };
+        fixture.Db.PurchaseReceipts.Add(receipt);
+        fixture.Db.PurchaseReceiptLines.Add(new PurchaseReceiptLine
+        {
+            Id = Guid.NewGuid(), PurchaseReceiptId = receipt.Id, Receipt = receipt, BranchId = fixture.BranchId,
+            ItemId = fixture.RiceId, UnitId = fixture.KilogramId, Quantity = 2m, FactorToBase = 1m,
+            QuantityInBase = 2m, UnitCost = 40m, CostPerBaseUnit = 40m, LineTotal = 80m
+        });
+        await fixture.Db.SaveChangesAsync();
+        fixture.Db.ChangeTracker.Clear();
+
+        var dish = Assert.Single(await fixture.Recipes.GetRecipesAsync(new RecipesQuery()));
+        var line = Assert.Single(dish.Lines);
+        Assert.Equal(40m, line.UnitCost);
+        Assert.Equal(10m, dish.EstimatedCost);
+        Assert.Equal(70m, dish.ProfitPerItem);
+        Assert.Equal(87.5m, dish.MarginPercent);
     }
 }

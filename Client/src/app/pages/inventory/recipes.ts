@@ -9,7 +9,15 @@ import { Icon } from '../../shared/icon';
 
 interface RecipeDraftLine {
   inventoryItemId: string;
-  quantityInBase: number | null;
+  unitId: string;
+  quantity: number | null;
+}
+
+interface RecipeUnitOption {
+  unitId: string;
+  code: string;
+  name: string;
+  factorToBase: number;
 }
 
 @Component({
@@ -59,6 +67,10 @@ interface RecipeDraftLine {
                 <th class="t-right">{{ 'Price' | t }}</th>
                 <th class="t-right">{{ 'Ingredients' | t }}</th>
                 <th class="t-right">{{ 'Estimated cost' | t }}</th>
+                @if (canViewMargin()) {
+                  <th class="t-right">{{ 'Profit' | t }}</th>
+                  <th class="t-right">{{ 'Margin' | t }}</th>
+                }
                 <th></th>
               </tr>
             </thead>
@@ -87,6 +99,22 @@ interface RecipeDraftLine {
                       <span class="muted">—</span>
                     }
                   </td>
+                  @if (canViewMargin()) {
+                    <td class="t-right">
+                      @if (row.hasRecipe && row.profitPerItem !== null) {
+                        <strong>{{ money(row.profitPerItem) }}</strong>
+                      } @else {
+                        <span class="muted">—</span>
+                      }
+                    </td>
+                    <td class="t-right">
+                      @if (row.hasRecipe && row.marginPercent !== null && row.menuItemPrice > 0) {
+                        <strong>{{ marginText(row.marginPercent) }}</strong>
+                      } @else {
+                        <span class="muted">—</span>
+                      }
+                    </td>
+                  }
                   <td class="t-right">
                     @if (canManage()) {
                       <button class="btn btn-ghost btn-sm" type="button" (click)="openEditor(row)">
@@ -97,7 +125,7 @@ interface RecipeDraftLine {
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="6">
+                  <td [attr.colspan]="canViewMargin() ? 8 : 6">
                     <div class="empty">
                       @if (hasFilters()) {
                         <strong>{{ 'No recipes match these filters' | t }}</strong>
@@ -125,7 +153,7 @@ interface RecipeDraftLine {
           <div class="modal-head">
             <div>
               <h3 id="recipe-title">{{ 'Recipe' | t }} · {{ row.menuItemName }}</h3>
-              <p>{{ "Quantities are per one item, in each ingredient's base unit. Stock is taken from the kitchen." | t }}</p>
+              <p>{{ "Quantities are per one item. Pick any unit defined for the ingredient; cost is converted automatically." | t }}</p>
             </div>
             <button class="modal-close" type="button" [attr.aria-label]="'Close' | t" (click)="closeEditor()">
               <app-icon name="x" />
@@ -140,7 +168,7 @@ interface RecipeDraftLine {
                 <thead>
                   <tr>
                     <th>{{ 'Ingredient' | t }}</th>
-                    <th>{{ 'Base unit' | t }}</th>
+                    <th>{{ 'Unit' | t }}</th>
                     <th class="t-right">{{ 'Quantity per item' | t }}</th>
                     <th class="t-right">{{ 'Kitchen unit cost' | t }}</th>
                     <th class="t-right">{{ 'Line cost' | t }}</th>
@@ -151,17 +179,31 @@ interface RecipeDraftLine {
                   @for (line of draft.lines; track $index) {
                     <tr>
                       <td>
-                        <select class="select" [(ngModel)]="line.inventoryItemId">
+                        <select
+                          class="select"
+                          [ngModel]="line.inventoryItemId"
+                          (ngModelChange)="onIngredientChange(line, $event)"
+                        >
                           @for (item of ingredientOptions(line); track item.id) {
                             <option [ngValue]="item.id">{{ item.name }}</option>
                           }
                         </select>
                       </td>
-                      <td class="muted">{{ baseUnit(line.inventoryItemId) }}</td>
-                      <td class="t-right">
-                        <input class="input t-right" type="number" min="0" step="0.001" [(ngModel)]="line.quantityInBase" />
+                      <td>
+                        <select
+                          class="select"
+                          [ngModel]="line.unitId"
+                          (ngModelChange)="onUnitChange(line, $event)"
+                        >
+                          @for (unit of unitsFor(line.inventoryItemId); track unit.unitId) {
+                            <option [ngValue]="unit.unitId">{{ unit.code }}</option>
+                          }
+                        </select>
                       </td>
-                      <td class="t-right">{{ costText(line.inventoryItemId) }}</td>
+                      <td class="t-right">
+                        <input class="input t-right" type="number" min="0" step="0.001" [(ngModel)]="line.quantity" />
+                      </td>
+                      <td class="t-right">{{ costText(line) }}</td>
                       <td class="t-right">{{ lineCostText(line) }}</td>
                       <td class="t-right">
                         <button
@@ -194,6 +236,12 @@ interface RecipeDraftLine {
               <span class="tiny muted">
                 {{ 'Estimated cost per item' | t }}:
                 <strong>{{ money(draftCost()) }}</strong>
+                @if (canViewMargin() && row.menuItemPrice > 0) {
+                  · {{ 'Profit per item' | t }}:
+                  <strong>{{ money(draftProfit()) }}</strong>
+                  · {{ 'Margin' | t }}:
+                  <strong>{{ marginText(draftMargin()) }}</strong>
+                }
               </span>
             </div>
             @if (!store.inventoryItems().length) {
@@ -227,6 +275,7 @@ export class InventoryRecipesPage implements OnInit {
   protected readonly saving = signal(false);
   protected readonly formError = signal('');
   protected readonly canManage = computed(() => this.store.can(InventoryPermissions.recipesManage));
+  protected readonly canViewMargin = computed(() => this.store.can(InventoryPermissions.marginView));
   protected draft: { lines: RecipeDraftLine[] } = { lines: [] };
 
   protected readonly money = money;
@@ -274,7 +323,8 @@ export class InventoryRecipesPage implements OnInit {
     this.draft = {
       lines: row.lines.map((line) => ({
         inventoryItemId: line.inventoryItemId,
-        quantityInBase: line.quantityInBase,
+        unitId: this.defaultUnitId(line.inventoryItemId),
+        quantity: line.quantityInBase,
       })),
     };
     this.formError.set('');
@@ -296,21 +346,60 @@ export class InventoryRecipesPage implements OnInit {
   }
 
   protected hasOptions(): boolean {
-    return this.ingredientOptions({ inventoryItemId: '', quantityInBase: null }).length > 0;
+    return this.ingredientOptions({ inventoryItemId: '', unitId: '', quantity: null }).length > 0;
   }
 
-  protected baseUnit(itemId: string): string {
-    return this.store.inventoryItems().find((item) => item.id === itemId)?.baseUnitCode ?? '—';
+  protected unitsFor(itemId: string): RecipeUnitOption[] {
+    const item = this.store.inventoryItems().find((row) => row.id === itemId);
+    if (!item) return [];
+    if (item.units?.length) return item.units;
+    return [{ unitId: item.baseUnitId, code: item.baseUnitCode, name: item.baseUnitName, factorToBase: 1 }];
   }
 
-  protected costText(itemId: string): string {
-    const cost = this.costs.get(itemId);
-    return cost === undefined ? '—' : money(cost);
+  private defaultUnitId(itemId: string): string {
+    const units = this.unitsFor(itemId);
+    const item = this.store.inventoryItems().find((row) => row.id === itemId);
+    const base = units.find((unit) => unit.unitId === item?.baseUnitId);
+    return base?.unitId ?? units[0]?.unitId ?? '';
+  }
+
+  private factorForUnit(itemId: string, unitId: string): number {
+    const unit = this.unitsFor(itemId).find((row) => row.unitId === unitId);
+    return unit && unit.factorToBase > 0 ? unit.factorToBase : 1;
+  }
+
+  private baseQuantity(line: RecipeDraftLine): number {
+    const quantity = Number(line.quantity);
+    if (!(quantity > 0)) return 0;
+    return quantity * this.factorForUnit(line.inventoryItemId, line.unitId);
+  }
+
+  protected onIngredientChange(line: RecipeDraftLine, itemId: string): void {
+    line.inventoryItemId = itemId;
+    line.unitId = this.defaultUnitId(itemId);
+  }
+
+  protected onUnitChange(line: RecipeDraftLine, unitId: string): void {
+    if (unitId === line.unitId) return;
+    const baseQuantity = this.baseQuantity(line);
+    if (baseQuantity > 0) {
+      const factor = this.factorForUnit(line.inventoryItemId, unitId);
+      line.quantity = Math.round((baseQuantity / factor) * 1000) / 1000;
+    }
+    line.unitId = unitId;
+  }
+
+  protected costText(line: RecipeDraftLine): string {
+    const baseCost = this.costs.get(line.inventoryItemId);
+    if (baseCost === undefined) return '—';
+    const factor = this.factorForUnit(line.inventoryItemId, line.unitId);
+    const unit = this.unitsFor(line.inventoryItemId).find((row) => row.unitId === line.unitId);
+    return `${money(baseCost * factor)}${unit ? ` / ${unit.code}` : ''}`;
   }
 
   protected lineCostText(line: RecipeDraftLine): string {
     const cost = this.costs.get(line.inventoryItemId);
-    const quantity = Number(line.quantityInBase);
+    const quantity = this.baseQuantity(line);
     if (cost === undefined || !(quantity > 0)) return '—';
     return money(quantity * cost);
   }
@@ -318,15 +407,32 @@ export class InventoryRecipesPage implements OnInit {
   protected draftCost(): number {
     return this.draft.lines.reduce((total, line) => {
       const cost = this.costs.get(line.inventoryItemId);
-      const quantity = Number(line.quantityInBase);
+      const quantity = this.baseQuantity(line);
       return total + (cost !== undefined && quantity > 0 ? quantity * cost : 0);
     }, 0);
+  }
+
+  protected draftProfit(): number {
+    return Number(this.editing()?.menuItemPrice ?? 0) - this.draftCost();
+  }
+
+  protected draftMargin(): number {
+    const price = Number(this.editing()?.menuItemPrice ?? 0);
+    return price > 0 ? ((price - this.draftCost()) / price) * 100 : 0;
+  }
+
+  protected marginText(percent: number): string {
+    return `${Number(percent ?? 0).toFixed(1)}%`;
   }
 
   protected addLine(): void {
     const used = new Set(this.draft.lines.map((line) => line.inventoryItemId));
     const next = this.store.inventoryItems().find((item) => item.isActive && !used.has(item.id));
-    this.draft.lines = [...this.draft.lines, { inventoryItemId: next?.id ?? '', quantityInBase: null }];
+    const itemId = next?.id ?? '';
+    this.draft.lines = [
+      ...this.draft.lines,
+      { inventoryItemId: itemId, unitId: this.defaultUnitId(itemId), quantity: null },
+    ];
   }
 
   protected removeLine(index: number): void {
@@ -342,11 +448,15 @@ export class InventoryRecipesPage implements OnInit {
         this.formError.set(translate('Choose an ingredient for every line.'));
         return;
       }
-      if (!(Number(line.quantityInBase) > 0)) {
+      const quantityInBase = this.baseQuantity(line);
+      if (!(quantityInBase > 0)) {
         this.formError.set(translate('Enter a quantity greater than zero.'));
         return;
       }
-      lines.push({ inventoryItemId: line.inventoryItemId, quantityInBase: Number(line.quantityInBase) });
+      lines.push({
+        inventoryItemId: line.inventoryItemId,
+        quantityInBase: Math.round(quantityInBase * 1000) / 1000,
+      });
     }
 
     this.formError.set('');

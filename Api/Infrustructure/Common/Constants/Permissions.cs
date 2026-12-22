@@ -70,6 +70,9 @@ public static class Permissions
     public const string InventoryApprove = "inventory.approve";
     public const string InventoryReports = "inventory.reports";
 
+    /// <summary>View menu item profit and margin. Owner by default; grant explicitly to other roles.</summary>
+    public const string InventoryMarginView = "inventory.margin.view";
+
     public const string TablesView = "tables.view";
     public const string TablesManage = "tables.manage";
     public const string BillsGenerate = "bills.generate";

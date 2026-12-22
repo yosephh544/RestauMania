@@ -26,6 +26,12 @@ public class MenuItemRecipeDto
     public bool HasRecipe { get; init; }
     public int LineCount { get; init; }
     public decimal EstimatedCost { get; init; }
+
+    /// <summary>Selling price minus ingredient cost for one item; null without inventory.margin.view.</summary>
+    public decimal? ProfitPerItem { get; init; }
+
+    /// <summary>Profit as a percentage of the selling price; null without inventory.margin.view.</summary>
+    public decimal? MarginPercent { get; init; }
     public List<RecipeLineDto> Lines { get; init; } = new();
 }
 

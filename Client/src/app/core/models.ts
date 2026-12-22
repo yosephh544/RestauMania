@@ -1100,6 +1100,8 @@ export interface MenuItemRecipe {
   hasRecipe: boolean;
   lineCount: number;
   estimatedCost: number;
+  profitPerItem: number | null;
+  marginPercent: number | null;
   lines: RecipeLine[];
 }
 
