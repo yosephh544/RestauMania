@@ -2,13 +2,29 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>DafDine</title>
+    <title>Ember</title>
     <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#1e242b" />
+    <meta name="theme-color" content="#0b0a0a" />
+    <meta name="color-scheme" content="dark" />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('ember-theme') === 'light' ? 'light' : 'dark';
+          document.documentElement.dataset.theme = t;
+          document.querySelector('meta[name="color-scheme"]').setAttribute('content', t);
+          document.querySelector('meta[name="theme-color"]').setAttribute('content', t === 'dark' ? '#0b0a0a' : '#f7f2ea');
+        } catch (e) {}
+      })();
+    </script>
+    <meta name="description" content="Ember — the warm hospitality operating system for restaurants, bars and cafés." />
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
   </head>
   <body>
     <app-root></app-root>

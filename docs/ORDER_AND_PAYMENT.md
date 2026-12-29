@@ -1,6 +1,6 @@
 # Orders & Payments — Complete Implementation Reference
 
-Restaurant Management System — API v1
+DafDine — API v1
 
 Last updated: 2026-11-19
 

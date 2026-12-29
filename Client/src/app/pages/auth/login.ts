@@ -6,21 +6,25 @@ import { I18nService, TranslatePipe } from '../../core/i18n';
 import { AuthBrand } from '../../shared/auth-brand';
 import { Wordmark } from '../../shared/wordmark';
 import { Icon } from '../../shared/icon';
+import { ThemeToggleComponent } from '../../shared/theme-toggle';
 
 @Component({
   selector: 'app-login',
-  imports: [FormsModule, RouterLink, AuthBrand, Icon, TranslatePipe, Wordmark],
+  imports: [FormsModule, RouterLink, AuthBrand, Icon, TranslatePipe, Wordmark, ThemeToggleComponent],
   template: `
     <div class="auth">
-      <button
-        class="lang-btn auth-lang"
-        type="button"
-        (click)="i18n.toggle()"
-        [attr.title]="(i18n.lang() === 'en' ? 'Switch to Amharic' : 'Switch to English') | t"
-        [attr.aria-label]="(i18n.lang() === 'en' ? 'Switch to Amharic' : 'Switch to English') | t"
-      >
-        {{ i18n.lang() === 'en' ? 'አማርኛ' : ('English' | t) }}
-      </button>
+      <div class="auth-controls">
+        <app-theme-toggle [ghost]="true" />
+        <button
+          class="lang-btn auth-lang"
+          type="button"
+          (click)="i18n.toggle()"
+          [attr.title]="(i18n.lang() === 'en' ? 'Switch to Amharic' : 'Switch to English') | t"
+          [attr.aria-label]="(i18n.lang() === 'en' ? 'Switch to Amharic' : 'Switch to English') | t"
+        >
+          {{ i18n.lang() === 'en' ? 'አማርኛ' : ('English' | t) }}
+        </button>
+      </div>
       <app-auth-brand
         headline="Service "
         accent=" Starts here."

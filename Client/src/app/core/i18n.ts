@@ -1372,6 +1372,24 @@ const AM: Record<string, string> = {
   'Good afternoon': 'እንደምን ዋሉ',
   'Good evening': 'እንደምን አመሹ',
   'Caps Lock is on': 'Caps Lock በርቷል',
+  'Here is your floor at a glance.': 'የአዳራሽዎ ሁኔታ በአጭሩ እነሆ።',
+  'Platform overview': 'የመድረክ አጠቃላይ እይታ',
+  'Recent orders': 'የቅርብ ትዕዛዞች',
+  'Trending menu items': 'ተወዳጅ የምናሌ ዕቃዎች',
+  'Revenue overview': 'የገቢ አጠቃላይ እይታ',
+  'Latest tickets from the floor': 'ከአዳራሹ የመጡ አዲስ ትኬቶች',
+  'New orders from the floor will appear here.': 'ከአዳራሹ የሚመጡ አዲስ ትዕዛዞች እዚህ ይታያሉ።',
+  'No orders yet': 'እስካሁን ትዕዛዝ የለም',
+  'Nothing sold yet today': 'ዛሬ እስካሁን የተሸጠ የለም',
+  'Best sellers from today’s orders': 'ከዛሬ ትዕዛዞች ምርጥ ሽያጮች',
+  'Once orders start flowing, your best sellers show up here.': 'ትዕዛዞች መፍሰስ ሲጀምሩ ምርጥ ሽያጮችዎ እዚህ ይታያሉ።',
+  'sold': 'ተሽጧል',
+  'Floor events will appear here as your team works.': 'ቡድንዎ ሲሠራ የአዳራሽ ክስተቶች እዚህ ይታያሉ።',
+  'No recent activity': 'የቅርብ እንቅስቃሴ የለም',
+  'Switch branch': 'ቅርንጫፍ ቀይር',
+  'No other branches available.': 'ሌሎች ቅርንጫፎች የሉም።',
+  'Switch to light mode': 'ወደ ብሩህ ሁነታ ይቀይሩ',
+  'Switch to dark mode': 'ወደ ጨለማ ሁነታ ይቀይሩ',
 };
 
 let active: I18nService | null = null;
@@ -1389,7 +1407,7 @@ export function locale(): string {
 }
 
 /** Product name shown in the tab before a restaurant is known (sign-in pages, platform console). */
-export const PRODUCT_NAME = 'DafDine';
+export const PRODUCT_NAME = 'Ember';
 
 let lastRouteTitle: string | null = null;
 let titleBrand: string | null = null;

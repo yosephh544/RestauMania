@@ -415,7 +415,7 @@ const POLL_MS = 10_000;
       .pm-head.has-cover .pm-head-inner{padding-top:56px}
       .pm-brand{display:flex;align-items:center;gap:14px;min-width:0}
       .pm-logo{flex:none;width:64px;height:64px;border-radius:18px;object-fit:cover;background:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.9),0 6px 18px rgba(0,0,0,.3)}
-      .pm-mono{display:grid;place-items:center;background:var(--brand);color:#fff;font-weight:700;font-size:22px;letter-spacing:.5px}
+      .pm-mono{display:grid;place-items:center;background:var(--brand-gradient);color:var(--on-brand);font-weight:700;font-size:22px;letter-spacing:.5px}
       .pm-title{min-width:0}
       .pm-kicker{font-size:11px;font-weight:600;letter-spacing:1.2px;text-transform:uppercase;opacity:.7}
       .pm-head h1{margin:2px 0 0;font-size:24px;line-height:1.15;overflow-wrap:anywhere}
@@ -433,19 +433,19 @@ const POLL_MS = 10_000;
       .pm-search input{flex:1;min-width:0;border:0;outline:0;background:none;font:inherit;font-size:15px;padding:6px 0;color:var(--ink)}
       .pm-search button{border:0;background:none;color:var(--muted);display:grid;place-items:center;width:32px;height:32px;border-radius:50%;cursor:pointer}
       .pm-search .pm-filter-btn{width:auto;min-width:36px;padding:0 10px;gap:4px;grid-auto-flow:column;background:var(--bg)}
-      .pm-filter-btn.on{background:var(--brand);color:#fff}
+      .pm-filter-btn.on{background:var(--brand-gradient);color:var(--on-brand)}
       .pm-filter-btn span{font-size:12px;font-weight:700}
       .pm-filters{display:grid;gap:8px}
       .pm-chips,.pm-cats{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
       .pm-chips button,.pm-sort{flex:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
-      .pm-chips button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+      .pm-chips button.on{background:var(--brand-gradient);border-color:transparent;color:var(--on-brand)}
       .pm-cats a{flex:none;padding:8px 2px 10px;margin-right:12px;color:var(--muted);text-decoration:none;font-size:14px;font-weight:500;border-bottom:2px solid transparent;white-space:nowrap}
       .pm-cats a small{font-size:11px;opacity:.7}
       .pm-cats a.active{color:var(--brand-dark);border-color:var(--brand)}
       .pm-result{display:flex;justify-content:space-between;align-items:center;padding:10px 14px 0;font-size:13px;color:var(--muted)}
       .pm-result button{border:0;background:none;color:var(--brand-dark);font:inherit;font-weight:600;cursor:pointer}
-      .pm-pop{background:rgba(228,87,46,.92)!important}
-      .pm-tag{position:absolute;left:8px;bottom:8px;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.9);color:var(--green)}
+      .pm-pop{background:rgba(255,106,53,.94)!important}
+      .pm-tag{position:absolute;left:8px;bottom:8px;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:rgba(11,10,10,.82);color:var(--green);border:1px solid var(--green-line)}
       .pm-section {
         padding: 14px;
         scroll-margin-top: 120px;
@@ -501,8 +501,8 @@ const POLL_MS = 10_000;
         display: grid;
         place-items: center;
         background:
-          radial-gradient(circle at 30% 25%, rgba(255, 255, 255, 0.55), transparent 60%),
-          hsl(var(--tint, 20) 70% 88%);
+          radial-gradient(circle at 30% 25%, rgba(255, 255, 255, 0.08), transparent 60%),
+          linear-gradient(160deg, hsl(var(--tint, 24) 26% 17%), hsl(var(--tint, 24) 30% 10%));
       }
       .pm-media img {
         position: absolute;
@@ -514,7 +514,7 @@ const POLL_MS = 10_000;
       .pm-initial {
         font-size: 40px;
         font-weight: 700;
-        color: hsl(var(--tint, 20) 45% 38%);
+        color: hsl(var(--tint, 24) 52% 68%);
         text-transform: uppercase;
       }
       .pm-flag,
@@ -538,8 +538,8 @@ const POLL_MS = 10_000;
         display: grid;
         place-items: center;
         padding: 0 6px;
-        background: var(--brand);
-        color: #fff;
+        background: var(--brand-gradient);
+        color: var(--on-brand);
       }
       .pm-card-body {
         display: flex;
@@ -586,10 +586,10 @@ const POLL_MS = 10_000;
         border: 0;
         display: grid;
         place-items: center;
-        background: var(--brand);
-        color: #fff;
+        background: var(--brand-gradient);
+        color: var(--on-brand);
         cursor: pointer;
-        box-shadow: 0 4px 12px rgba(228, 87, 46, 0.35);
+        box-shadow: 0 4px 12px rgba(255, 106, 53, 0.35);
       }
       .pm-add:active {
         transform: scale(0.94);

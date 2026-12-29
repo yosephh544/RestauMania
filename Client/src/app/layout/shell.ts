@@ -16,6 +16,7 @@ import { ToastService, ToastTone } from '../core/toast.service';
 import { BrandMark } from '../shared/brand-mark';
 import { Wordmark } from '../shared/wordmark';
 import { Icon, IconName } from '../shared/icon';
+import { ThemeToggleComponent } from '../shared/theme-toggle';
 
 interface NavItem {
   label: string;
@@ -43,9 +44,17 @@ interface BranchOption {
   isActive: boolean;
 }
 
+interface SidebarPromo {
+  icon: IconName;
+  title: string;
+  text: string;
+  cta: string;
+  path: string;
+}
+
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, BrandMark, Icon, TranslatePipe, Wordmark],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, BrandMark, Icon, TranslatePipe, Wordmark, ThemeToggleComponent],
   template: `
     <div class="app-shell">
       @if (mobileOpen()) {
@@ -59,13 +68,6 @@ interface BranchOption {
             <app-wordmark />
           </span>
           <span class="sidebar-tagline">{{ 'For every kitchen, bar and counter' | t }}</span>
-        </a>
-        <a class="sidebar-brand" [routerLink]="home()">
-          <app-brand-mark [logo]="isPlatform() ? null : brandLogo()" [name]="isPlatform() ? null : settings().restaurant" />
-          <span class="brand-text">
-            <strong>{{ isPlatform() ? 'Platform console' : settings().restaurant }}</strong>
-            <span>{{ (isPlatform() ? 'All restaurants' : 'Restaurant workspace') | t }}</span>
-          </span>
         </a>
 
         @for (group of navGroups(); track group.label) {
@@ -90,12 +92,23 @@ interface BranchOption {
           </div>
         }
 
+        @if (promo(); as p) {
+          <div class="sidebar-promo">
+            <span class="sidebar-promo-icon"><app-icon [name]="p.icon" /></span>
+            <div class="sidebar-promo-title">{{ p.title | t }}</div>
+            <p>{{ p.text | t }}</p>
+            <a class="sidebar-promo-btn" [routerLink]="p.path" (click)="mobileOpen.set(false)">
+              {{ p.cta | t }} <app-icon name="chevron-right" />
+            </a>
+          </div>
+        }
+
         <div class="sidebar-foot">
           <a class="side-user" routerLink="/profile" (click)="mobileOpen.set(false)">
             <span class="avatar">{{ initials(user()?.name ?? '') }}</span>
-            <div>
+            <div class="side-user-copy">
               <strong>{{ user()?.name }}</strong>
-              <span>{{ 'My profile' | t }}</span>
+              <span>{{ roleLabel() }} · {{ 'My profile' | t }}</span>
             </div>
           </a>
           <button class="side-logout" type="button" (click)="logout()">
@@ -112,6 +125,11 @@ interface BranchOption {
             <app-brand-mark [logo]="isPlatform() ? null : brandLogo()" [name]="isPlatform() ? null : settings().restaurant" />
             <app-wordmark class="topbar-wordmark" />
           </a>
+
+          <div class="topbar-greeting">
+            <span class="topbar-hello">{{ greeting() }}, <strong>{{ firstName() || roleLabel() }}</strong></span>
+            <span class="topbar-sub">{{ isPlatform() ? ('Platform overview' | t) : ('Here is your floor at a glance.' | t) }}</span>
+          </div>
 
           @if (!isPlatform()) {
           <div class="branch-wrap">
@@ -171,7 +189,6 @@ interface BranchOption {
                 <app-brand-mark [logo]="brandLogo()" [name]="settings().restaurant" />
               </span>
               <span class="topbar-restaurant-copy">
-                <span>{{ 'Restaurant workspace' | t }}</span>
                 <strong>{{ settings().restaurant }}</strong>
               </span>
             </div>
@@ -190,6 +207,7 @@ interface BranchOption {
               </span>
             }
             <span class="top-date">{{ today() }}</span>
+            <app-theme-toggle />
             <button
               class="lang-btn"
               type="button"
@@ -379,6 +397,70 @@ export class Shell implements OnDestroy {
   protected readonly roleLabel = computed(() => {
     const role = this.user()?.role;
     return role ? this.i18n.t(ROLE_LABEL[role]) : '';
+  });
+
+  protected readonly firstName = computed(() => (this.user()?.name ?? '').trim().split(/\s+/)[0] ?? '');
+
+  protected readonly greeting = computed(() => {
+    const hour = new Date().getHours();
+    return this.i18n.t(hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening');
+  });
+
+  protected readonly promo = computed<SidebarPromo | null>(() => {
+    const role = this.user()?.role;
+    if (!role) return null;
+    if (role === Role.SuperAdmin) {
+      return {
+        icon: 'home',
+        title: 'Restaurant network',
+        text: 'Review tenants and their payment connections.',
+        cta: 'View restaurants',
+        path: '/platform/restaurants',
+      };
+    }
+    if (role === Role.Waiter) {
+      return {
+        icon: 'plus',
+        title: 'Start an order',
+        text: 'Pick a table, add dishes and send them to the line.',
+        cta: 'New order',
+        path: '/waiter/new',
+      };
+    }
+    if (role === Role.Kitchen) {
+      return {
+        icon: 'utensils',
+        title: 'Kitchen board',
+        text: 'See what is cooking and move tickets to the pass.',
+        cta: 'Open board',
+        path: '/kitchen',
+      };
+    }
+    if (role === Role.Bartender) {
+      return {
+        icon: 'glass',
+        title: 'Bar board',
+        text: 'Keep drinks moving and mark tickets ready.',
+        cta: 'Open bar',
+        path: '/bar',
+      };
+    }
+    if (role === Role.Cashier) {
+      return {
+        icon: 'bill',
+        title: 'Open bills',
+        text: 'Collect payment and close tables quickly.',
+        cta: 'View bills',
+        path: '/cashier/bills',
+      };
+    }
+    return {
+      icon: 'utensils',
+      title: 'Shape the menu',
+      text: 'Add dishes, set prices and tune availability.',
+      cta: 'Open menu',
+      path: '/manager/menu',
+    };
   });
 
   protected home(): string {

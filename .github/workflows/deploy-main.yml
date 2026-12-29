@@ -1,0 +1,299 @@
+name: Deploy to IIS
+
+# Builds the API and the Angular client, then pushes both to every configured
+# IIS server with Web Deploy. See docs/DEPLOYMENT.md for the required variables,
+# secrets and server setup.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "mobileapp/**"
+      - "**.md"
+  workflow_dispatch:
+    inputs:
+      servers:
+        description: "IPs to deploy to, comma separated. Leave empty for every configured server."
+        required: false
+        default: ""
+      sync_all_files:
+        description: "Also deploy web.config and appsettings*.json. First-time servers only: overwrites the server secrets."
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One deployment at a time; a queued run deploys after the current one finishes.
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
+env:
+  DOTNET_VERSION: "9.0.x"
+  NODE_VERSION: "22.x"
+  API_PROJECT: "Api/Api/RestaurantManagement.Api.csproj"
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Publish API
+        run: dotnet publish "$API_PROJECT" --configuration Release --output publish/api --nologo
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: Client/package-lock.json
+
+      - name: Build client
+        working-directory: Client
+        run: |
+          npm ci
+          npm run build -- --configuration production
+
+      - name: Upload API
+        uses: actions/upload-artifact@v4
+        with:
+          name: api
+          path: publish/api
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload client
+        uses: actions/upload-artifact@v4
+        with:
+          name: client
+          path: Client/dist/restaurant-management-client/browser
+          if-no-files-found: error
+          retention-days: 7
+
+  # Reads the server list from the production environment so the deploy matrix
+  # can be filled in at run time. Accepts either IIS_SERVERS (JSON array) or the
+  # single-server IIS_SERVER_IP variable.
+  resolve-servers:
+    name: Resolve servers
+    runs-on: ubuntu-latest
+    environment: production
+    outputs:
+      servers: ${{ steps.resolve.outputs.servers }}
+    steps:
+      - name: Resolve server list
+        id: resolve
+        env:
+          IIS_SERVERS: ${{ vars.IIS_SERVERS }}
+          IIS_SERVER_IP: ${{ vars.IIS_SERVER_IP }}
+          IIS_API_APP: ${{ vars.IIS_API_APP }}
+          IIS_CLIENT_APP: ${{ vars.IIS_CLIENT_APP }}
+          ONLY_SERVERS: ${{ inputs.servers }}
+        run: |
+          set -euo pipefail
+
+          servers="${IIS_SERVERS:-}"
+          if [ -z "$servers" ] || [ "$servers" = "null" ]; then
+            if [ -z "${IIS_SERVER_IP:-}" ]; then
+              echo "::error::Set the IIS_SERVER_IP variable (or IIS_SERVERS) in the production environment."
+              exit 1
+            fi
+            servers=$(jq -cn \
+              --arg ip "${IIS_SERVER_IP}" \
+              --arg api "${IIS_API_APP:-RestaurantManagementApi}" \
+              --arg client "${IIS_CLIENT_APP:-RestoPro}" \
+              '[{ ip: $ip, apiApp: $api, clientApp: $client }]')
+          fi
+
+          if ! jq -e 'type == "array"' <<<"$servers" > /dev/null 2>&1; then
+            echo "::error::IIS_SERVERS must be a JSON array of server objects."
+            exit 1
+          fi
+
+          # Fill in defaults for the optional per-server fields.
+          servers=$(jq -c '[.[] | {
+            name: (.name // .ip),
+            ip: (.ip // ""),
+            apiApp: (.apiApp // "RestaurantManagementApi"),
+            clientApp: (.clientApp // "RestoPro"),
+            wmsvcPort: (.wmsvcPort // 8172),
+            scheme: (.scheme // "https")
+          }]' <<<"$servers")
+
+          if [ "$(jq '[.[] | select(.ip == "")] | length' <<<"$servers")" -gt 0 ]; then
+            echo "::error::Every entry in IIS_SERVERS needs an \"ip\"."
+            exit 1
+          fi
+
+          if [ -n "${ONLY_SERVERS// /}" ]; then
+            servers=$(jq -c --arg only "$ONLY_SERVERS" '
+              ($only | split(",") | map(gsub("^\\s+|\\s+$"; ""))) as $ips
+              | [ .[] | select(.ip as $ip | $ips | index($ip)) ]' <<<"$servers")
+            if [ "$(jq 'length' <<<"$servers")" -eq 0 ]; then
+              echo "::error::No configured server matched: $ONLY_SERVERS"
+              exit 1
+            fi
+          fi
+
+          if [ "$(jq 'length' <<<"$servers")" -eq 0 ]; then
+            echo "::error::The production environment has no servers configured."
+            exit 1
+          fi
+
+          echo "Deploying to:"
+          jq -r '.[] | "  \(.name)  \(.scheme)://\(.ip):\(.wmsvcPort)  api=\(.apiApp)  client=\(.clientApp)"' <<<"$servers"
+          echo "servers=$(jq -c . <<<"$servers")" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    name: Deploy ${{ matrix.server.name }}
+    needs: [build, resolve-servers]
+    runs-on: windows-latest # msdeploy.exe is Windows-only.
+    environment: production
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false # One unreachable server must not stop the others.
+      matrix:
+        server: ${{ fromJson(needs.resolve-servers.outputs.servers) }}
+    steps:
+      - name: Download build output
+        uses: actions/download-artifact@v4
+        with:
+          path: ${{ github.workspace }}\artifacts
+          pattern: "*"
+
+      - name: Deploy API and client
+        shell: pwsh
+        env:
+          SERVER_IP: ${{ matrix.server.ip }}
+          API_APP: ${{ matrix.server.apiApp }}
+          CLIENT_APP: ${{ matrix.server.clientApp }}
+          WMSVC_PORT: ${{ matrix.server.wmsvcPort }}
+          WMSVC_SCHEME: ${{ matrix.server.scheme }}
+          IIS_DEPLOY_USERNAME: ${{ secrets.IIS_DEPLOY_USERNAME }}
+          IIS_DEPLOY_PASSWORD: ${{ secrets.IIS_DEPLOY_PASSWORD }}
+          SYNC_ALL_FILES: ${{ inputs.sync_all_files }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          function Resolve-MsDeploy {
+            $roots = @($env:ProgramFiles, ${env:ProgramFiles(x86)}) | Where-Object { $_ }
+            foreach ($root in $roots) {
+              foreach ($relative in @('IIS\Microsoft Web Deploy V3\msdeploy.exe', 'IIS\Microsoft Web Deploy\msdeploy.exe')) {
+                $candidate = Join-Path $root $relative
+                if (Test-Path $candidate) { return $candidate }
+              }
+            }
+            $command = Get-Command msdeploy.exe -ErrorAction SilentlyContinue
+            if ($command) { return $command.Source }
+            return $null
+          }
+
+          $msdeploy = Resolve-MsDeploy
+          if (-not $msdeploy) {
+            Write-Host 'Web Deploy is not on this runner; installing it.'
+            choco install webdeploy --yes --no-progress
+            $msdeploy = Resolve-MsDeploy
+          }
+          if (-not $msdeploy) {
+            # Fallback for a failed Chocolatey install: the same Microsoft MSI it uses.
+            $msi = Join-Path $env:TEMP 'WebDeploy_amd64_en-US.msi'
+            Invoke-WebRequest -Uri 'https://download.microsoft.com/download/0/1/D/01DC28EA-638C-4A22-A57B-4CEF97755C6C/WebDeploy_amd64_en-US.msi' -OutFile $msi
+            Start-Process msiexec.exe -Wait -ArgumentList "/i `"$msi`" /qn /norestart ADDLOCAL=ALL"
+            $msdeploy = Resolve-MsDeploy
+          }
+          if (-not $msdeploy) { throw 'msdeploy.exe is not available on this runner.' }
+          Write-Host "Using $msdeploy"
+
+          $apiSource = Join-Path $env:GITHUB_WORKSPACE 'artifacts/api'
+          $clientSource = Join-Path $env:GITHUB_WORKSPACE 'artifacts/client'
+          foreach ($source in @($apiSource, $clientSource)) {
+            if (-not (Test-Path $source)) { throw "Build output is missing: $source" }
+          }
+
+          if (-not $env:IIS_DEPLOY_USERNAME -or -not $env:IIS_DEPLOY_PASSWORD) {
+            throw 'Set the IIS_DEPLOY_USERNAME and IIS_DEPLOY_PASSWORD secrets in the production environment.'
+          }
+
+          $endpoint = "$($env:WMSVC_SCHEME)://$($env:SERVER_IP):$($env:WMSVC_PORT)/msdeploy.axd"
+
+          # Files the server owns: connection strings, JWT/profile keys and uploaded
+          # menu images must survive a deployment.
+          $serverOwnedFiles = @(
+            '-skip:objectName=filePath,absolutePath=.*appsettings\..*\.json$',
+            '-skip:objectName=filePath,absolutePath=.*\\web\.config$',
+            '-skip:objectName=filePath,absolutePath=.*\\wwwroot\\uploads\\.*'
+          )
+          $preserveServerFiles = $env:SYNC_ALL_FILES -ne 'true'
+          if ($preserveServerFiles) {
+            Write-Host 'Preserving server web.config, appsettings*.json and wwwroot/uploads.'
+          }
+
+          function Invoke-MsDeploy {
+            param(
+              [string]$Source,
+              [string]$IisApp,
+              [string[]]$SkipRules = @(),
+              [switch]$Offline
+            )
+
+            $destination = "contentPath=`"$IisApp`",computerName=`"$endpoint`?site=$IisApp`",userName=`"$($env:IIS_DEPLOY_USERNAME)`",password=`"$($env:IIS_DEPLOY_PASSWORD)`",authType=`"Basic`""
+            $msdeployArgs = @(
+              '-verb:sync',
+              "-source:contentPath=`"$Source`"",
+              "-dest:$destination",
+              '-allowUntrusted',
+              '-retryAttempts:3'
+            )
+            if ($Offline) { $msdeployArgs += '-enableRule:AppOffline' }
+            $msdeployArgs += $SkipRules
+
+            Write-Host "Syncing $Source -> $IisApp on $($env:SERVER_IP)"
+            & $msdeploy @msdeployArgs
+            # msdeploy: 0 = success, 1 = failure, 2 = completed with warnings.
+            if ($LASTEXITCODE -eq 2) {
+              Write-Warning "msdeploy reported warnings while syncing $IisApp."
+            }
+            elseif ($LASTEXITCODE -ne 0) {
+              throw "msdeploy failed syncing $IisApp (exit code $LASTEXITCODE)."
+            }
+          }
+
+          $apiSkip = @()
+          if ($preserveServerFiles) { $apiSkip = $serverOwnedFiles }
+          Invoke-MsDeploy -Source $apiSource -IisApp $env:API_APP -SkipRules $apiSkip -Offline
+
+          # The client package carries its own web.config (Angular route rewrite).
+          Invoke-MsDeploy -Source $clientSource -IisApp $env:CLIENT_APP
+
+          Write-Host "Deployed $env:GITHUB_SHA to $($env:SERVER_IP)."
+
+      - name: Summarize
+        if: always()
+        shell: pwsh
+        env:
+          SERVER_NAME: ${{ matrix.server.name }}
+          SERVER_IP: ${{ matrix.server.ip }}
+          API_APP: ${{ matrix.server.apiApp }}
+          CLIENT_APP: ${{ matrix.server.clientApp }}
+        run: |
+          $status = if ('${{ job.status }}' -eq 'success') { 'deployed' } else { 'FAILED' }
+          @(
+            "### $env:SERVER_NAME ($env:SERVER_IP): $status"
+            ''
+            "| App | IIS path |"
+            "| --- | --- |"
+            "| API | ``$env:API_APP`` |"
+            "| Client | ``$env:CLIENT_APP`` |"
+            ''
+            "Commit: ``$env:GITHUB_SHA``"
+          ) | Add-Content -Path $env:GITHUB_STEP_SUMMARY

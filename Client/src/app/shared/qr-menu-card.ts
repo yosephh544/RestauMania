@@ -80,9 +80,11 @@ export interface QrMenuCardBranch {
       .qr-image {
         width: 180px;
         height: 180px;
-        border-radius: 12px;
+        border-radius: 16px;
         background: #fff;
-        border: 1px solid var(--line);
+        border: 1px solid var(--line-2);
+        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32);
+        padding: 8px;
         display: grid;
         place-items: center;
         overflow: hidden;

@@ -1,6 +1,6 @@
 # Implemented backend changes
 
-Restaurant Management System · ASP.NET Core / .NET 9
+DafDine · ASP.NET Core / .NET 9
 
 Updated: 2026-11-24
 

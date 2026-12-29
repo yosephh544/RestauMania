@@ -1,4 +1,4 @@
-# DafDine — deployment setup
+# Ember — deployment setup
 
 This repository deploys the ASP.NET Core 9 API (`Api/`) and the Angular 20 client (`Client/`)
 to IIS on every push to `main`. The workflow is `.github/workflows/deploy-main.yml` and

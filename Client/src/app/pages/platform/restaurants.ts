@@ -1026,7 +1026,9 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
       .restaurant-cover {
         display: block;
         height: 104px;
-        background: linear-gradient(135deg, #f2e6d8, #e7d8c6);
+        background:
+          radial-gradient(circle at 20% 0%, rgba(255, 138, 76, 0.28), transparent 55%),
+          linear-gradient(135deg, #221a16, #141110);
       }
       .restaurant-cover img {
         width: 100%;
@@ -1044,8 +1046,8 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
         margin-top: -23px;
         border-radius: 12px;
         border: 3px solid var(--card);
-        background: linear-gradient(145deg, #16884a, #0b5c2e);
-        color: #fff;
+        background: var(--brand-gradient);
+        color: var(--on-brand);
         display: grid;
         place-items: center;
         font-size: 22px;
@@ -1080,8 +1082,8 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
         height: 96px;
         border-radius: 16px;
         border: 1px solid var(--line);
-        background: linear-gradient(145deg, #16884a, #0b5c2e);
-        color: #fff;
+        background: var(--brand-gradient);
+        color: var(--on-brand);
         display: grid;
         place-items: center;
         font-size: 38px;
@@ -1097,7 +1099,7 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
         height: 132px;
         border-radius: 16px;
         border: 1px solid var(--line);
-        background: var(--bg);
+        background: var(--card-2);
         display: grid;
         place-items: center;
         color: var(--muted);
@@ -1137,8 +1139,9 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
         height: 28px;
         border: 0;
         border-radius: 8px;
-        background: rgba(20, 24, 28, 0.65);
-        color: #fff;
+        background: rgba(11, 10, 10, 0.72);
+        border: 1px solid var(--line-2);
+        color: var(--ink);
         display: grid;
         place-items: center;
         cursor: pointer;

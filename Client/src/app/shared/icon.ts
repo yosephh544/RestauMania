@@ -42,10 +42,12 @@ export type IconName =
   | 'glass'
   | 'bag'
   | 'check-circle'
-  | 'alert-circle';
+  | 'alert-circle'
+  | 'sun'
+  | 'moon';
 
 const PATHS: Record<IconName, string> = {
-  logo: '<path d="M3 18h18"/><path d="M5 18a7 7 0 0 1 14 0"/><path d="M12 11V8.5"/><path d="M10.5 8.5h3"/><path d="M4 21h16"/>',
+  logo: '<path fill="currentColor" stroke="none" d="M12.6 2.2c.4 3.1 2.6 4.7 4.2 6.6 1.5 1.8 2.2 3.4 2.2 5.4a7 7 0 0 1-14 0c0-2.8 1.5-4.8 3.4-6.6.1 1.4.6 2.4 1.5 3 .1-3 .9-5.8 2.7-8.4Z"/><path fill="currentColor" stroke="none" opacity=".55" d="M12.1 12.4c1.2 1.6 2.3 2.7 2.3 4.3a2.4 2.4 0 0 1-4.8 0c0-1.1.6-2 1.4-2.9.1.7.5 1.2 1 1.4-.1-.9 0-1.9.1-2.8Z"/>',
   receipt:
     '<path d="M6 2h12v20l-3-2-3 2-3-2-3 2V2z"/><path d="M9 7h6M9 11h6M9 15h4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -98,6 +100,9 @@ const PATHS: Record<IconName, string> = {
   bag: '<path d="M6 7h12l1 14H5L6 7Z"/><path d="M9 7V5a3 3 0 0 1 6 0v2"/>',
   'check-circle': '<circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/>',
   'alert-circle': '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/>',
+  sun:
+    '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/>',
 };
 
 @Component({

@@ -293,7 +293,7 @@ import { Icon } from '../../shared/icon';
                 </button>
 
                 @if (bankCheckError()) {
-                  <p class="tiny" style="color: #b42318">{{ bankCheckError() }}</p>
+                  <p class="tiny" style="color: var(--red)">{{ bankCheckError() }}</p>
                 }
 
                 @if (bankCheck(); as result) {
@@ -310,7 +310,7 @@ import { Icon } from '../../shared/icon';
                     </div>
                     <p class="tiny muted" style="margin: 4px 0 0">{{ bankSummary(bank) }}</p>
                     @if (bank.error) {
-                      <p class="tiny" style="color: #b42318; margin: 4px 0 0">{{ bank.error }}</p>
+                      <p class="tiny" style="color: var(--red); margin: 4px 0 0">{{ bank.error }}</p>
                     }
                   }
                 }

@@ -1,7 +1,18 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { locale, TranslatePipe, translate } from '../../core/i18n';
 import { RouterLink } from '@angular/router';
-import { ageLabel, dayKey, Issue, issueLabel, money, OrderStatus, PayState } from '../../core/models';
+import {
+  ageLabel,
+  dayKey,
+  Issue,
+  issueLabel,
+  money,
+  Order,
+  OrderStatus,
+  orderStatusLabel,
+  PayState,
+  statusTone,
+} from '../../core/models';
 import { Store } from '../../core/store';
 import { ToastService } from '../../core/toast.service';
 import { Icon, IconName } from '../../shared/icon';
@@ -10,8 +21,8 @@ import { Icon, IconName } from '../../shared/icon';
   selector: 'app-manager-dashboard',
   imports: [RouterLink, Icon, TranslatePipe],
   template: `
-    <div class="page">
-      <div class="page-head">
+    <div class="page dash">
+      <div class="page-head dash-head">
         <div>
           <div class="eyebrow">{{ 'Manager overview' | t }}</div>
           <h1 class="page-title">{{ 'Dashboard' | t }}</h1>
@@ -23,50 +34,69 @@ import { Icon, IconName } from '../../shared/icon';
         </div>
       </div>
 
-      <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-bottom: 18px">
-        <div class="stat-card">
-          <div class="stat-icon"><app-icon name="receipt" /></div>
-          <div class="stat-label">{{ "Today's orders" | t }}</div>
-          <div class="stat-value">{{ metrics().orders }}</div>
-          <div class="stat-foot">{{ 'Across all waiters' | t }}</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-icon" style="background: var(--green-soft); color: var(--green)"><app-icon name="chart" /></div>
-          <div class="stat-label">{{ 'Sales today' | t }}</div>
-          <div class="stat-value">{{ money(metrics().sales) }}</div>
-          <div class="stat-foot">{{ 'Food and drinks, no tips' | t }}</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-icon" style="background: var(--blue-soft); color: var(--blue)"><app-icon name="check-circle" /></div>
-          <div class="stat-label">{{ 'Money received' | t }}</div>
-          <div class="stat-value">{{ money(metrics().collected) }}</div>
-          <div class="stat-foot">{{ 'Paid today, includes tips' | t }}</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-icon" style="background: var(--red-soft); color: var(--red)"><app-icon name="wallet" /></div>
-          <div class="stat-label">{{ 'Not paid yet' | t }}</div>
-          <div class="stat-value">{{ money(metrics().outstanding) }}</div>
-          <div class="stat-foot">{{ 'Open bills to collect' | t }}</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-icon" style="background: var(--amber-soft); color: var(--amber)"><app-icon name="retract" /></div>
-          <div class="stat-label">{{ 'Refunded' | t }}</div>
-          <div class="stat-value">{{ money(metrics().refunds) }}</div>
-          <div class="stat-foot">{{ 'Returned today' | t }}</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-icon" style="background: var(--brand-soft); color: var(--brand-dark)"><app-icon name="cash" /></div>
-          <div class="stat-label">{{ 'Tips received' | t }}</div>
-          <div class="stat-value">{{ money(metrics().tips) }}</div>
-          <div class="stat-foot">{{ 'Credited to waiters' | t }}</div>
-        </div>
-      </div>
+      <section class="dash-kpis" aria-label="Today at a glance">
+        <article class="kpi-card">
+          <div class="kpi-top">
+            <span class="kpi-icon tone-brand"><app-icon name="receipt" /></span>
+            <span class="kpi-tag">{{ 'Today' | t }}</span>
+          </div>
+          <div class="kpi-label">{{ "Today's orders" | t }}</div>
+          <div class="kpi-value">{{ metrics().orders }}</div>
+          <div class="kpi-foot">{{ 'Across all waiters' | t }}</div>
+          <svg class="kpi-spark" viewBox="0 0 124 34" preserveAspectRatio="none" aria-hidden="true">
+            <path [attr.d]="sparkArea()" class="kpi-spark-area" />
+            <path [attr.d]="sparkLine()" class="kpi-spark-line" />
+          </svg>
+        </article>
 
-      <div class="split">
-        <div class="card">
+        <article class="kpi-card">
+          <div class="kpi-top">
+            <span class="kpi-icon tone-green"><app-icon name="chart" /></span>
+            <span class="kpi-tag">{{ 'Sales' | t }}</span>
+          </div>
+          <div class="kpi-label">{{ 'Sales today' | t }}</div>
+          <div class="kpi-value">{{ money(metrics().sales) }}</div>
+          <div class="kpi-foot">{{ 'Food and drinks, no tips' | t }}</div>
+          <svg class="kpi-spark" viewBox="0 0 124 34" preserveAspectRatio="none" aria-hidden="true">
+            <path [attr.d]="sparkArea()" class="kpi-spark-area green" />
+            <path [attr.d]="sparkLine()" class="kpi-spark-line green" />
+          </svg>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-top">
+            <span class="kpi-icon tone-blue"><app-icon name="check-circle" /></span>
+            <span class="kpi-tag">{{ 'Collected' | t }}</span>
+          </div>
+          <div class="kpi-label">{{ 'Money received' | t }}</div>
+          <div class="kpi-value">{{ money(metrics().collected) }}</div>
+          <div class="kpi-foot">{{ 'Paid today, includes tips' | t }}</div>
+          <svg class="kpi-spark" viewBox="0 0 124 34" preserveAspectRatio="none" aria-hidden="true">
+            <path [attr.d]="sparkArea()" class="kpi-spark-area blue" />
+            <path [attr.d]="sparkLine()" class="kpi-spark-line blue" />
+          </svg>
+        </article>
+
+        <article class="kpi-card kpi-attention">
+          <div class="kpi-top">
+            <span class="kpi-icon tone-red"><app-icon name="wallet" /></span>
+            <span class="kpi-tag">{{ 'Open' | t }}</span>
+          </div>
+          <div class="kpi-label">{{ 'Not paid yet' | t }}</div>
+          <div class="kpi-value">{{ money(metrics().outstanding) }}</div>
+          <div class="kpi-foot">{{ 'Open bills to collect' | t }}</div>
+          <svg class="kpi-spark" viewBox="0 0 124 34" preserveAspectRatio="none" aria-hidden="true">
+            <path [attr.d]="sparkArea()" class="kpi-spark-area red" />
+            <path [attr.d]="sparkLine()" class="kpi-spark-line red" />
+          </svg>
+        </article>
+      </section>
+
+      <section class="dash-bento">
+        <div class="card dash-chart">
           <div class="card-head">
             <div>
-              <div class="card-title">{{ 'Money received' | t }}</div>
+              <div class="card-title">{{ 'Revenue overview' | t }}</div>
               <div class="card-sub">{{ 'Payments taken in the selected period' | t }}</div>
             </div>
             <div class="seg">
@@ -74,48 +104,34 @@ import { Icon, IconName } from '../../shared/icon';
               <button type="button" [class.active]="range() === 'week'" (click)="range.set('week')">{{ '7 days' | t }}</button>
             </div>
           </div>
-          <div class="card-pad" style="padding-bottom: 4px">
-            <div class="between">
-              <div>
-                <div class="eyebrow" style="margin-bottom: 2px">{{ 'Money received' | t }}</div>
-                <div class="stat-value" style="font-size: 26px">{{ money(seriesTotal()) }} <small>{{ 'ETB' | t }}</small></div>
-              </div>
-              <div class="chart-legend">
-                <span><span class="legend-dot"></span> {{ 'Money received' | t }}</span>
-                <span class="muted">{{ paymentsCount() }} {{ 'payments' | t }}</span>
-              </div>
+
+          <div class="dash-chart-summary">
+            <div>
+              <div class="eyebrow">{{ 'Money received' | t }}</div>
+              <div class="dash-total">{{ money(seriesTotal()) }} <small>{{ 'ETB' | t }}</small></div>
+            </div>
+            <div class="dash-chips">
+              <span class="dash-chip"><i class="dot brand"></i>{{ paymentsCount() }} {{ 'payments' | t }}</span>
+              <span class="dash-chip"><i class="dot green"></i>{{ 'Tips' | t }} <strong>{{ money(metrics().tips) }}</strong></span>
+              <span class="dash-chip"><i class="dot amber"></i>{{ 'Refunded' | t }} <strong>{{ money(metrics().refunds) }}</strong></span>
             </div>
           </div>
-          <div class="chart-wrap">
-            <svg class="chart-svg" viewBox="0 0 640 200" role="img" [attr.aria-label]="'Sales chart' | t">
-              <defs>
-                <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="#e4572e" stop-opacity="0.22" />
-                  <stop offset="100%" stop-color="#e4572e" stop-opacity="0" />
-                </linearGradient>
-              </defs>
-              <g class="chart-grid">
-                @for (y of gridLines; track y) {
-                  <line x1="20" [attr.y1]="y" x2="620" [attr.y2]="y" />
-                }
-              </g>
-              <path [attr.d]="areaPath()" class="chart-area" />
-              <path [attr.d]="linePath()" class="chart-line" />
-              @for (point of points(); track point.label) {
-                <circle [attr.cx]="point.x" [attr.cy]="point.y" r="3" class="chart-dot" />
-              }
-              <g class="chart-axis">
-                @for (point of points(); track point.label) {
-                  @if (point.showLabel) {
-                    <text [attr.x]="point.x" y="196" text-anchor="middle">{{ point.label }}</text>
-                  }
-                }
-              </g>
-            </svg>
+
+          <div class="dash-bars" role="img" [attr.aria-label]="'Sales chart' | t">
+            @for (bar of bars(); track bar.label) {
+              <div class="dash-bar-col" [class.peak]="bar.peak" [attr.title]="bar.label + ' · ' + money(bar.value) + ' ETB'">
+                <div class="dash-bar-track">
+                  <span class="dash-bar" [style.height.%]="bar.height" [style.--i]="$index">
+                    <span class="dash-bar-value">{{ money(bar.value) }}</span>
+                  </span>
+                </div>
+                <span class="dash-bar-label">{{ bar.label }}</span>
+              </div>
+            }
           </div>
         </div>
 
-        <div class="card">
+        <div class="card dash-issues">
           <div class="card-head">
             <div>
               <div class="card-title">{{ 'Active kitchen issues' | t }}</div>
@@ -145,13 +161,97 @@ import { Icon, IconName } from '../../shared/icon';
             </div>
           }
 
-          <div style="padding: 12px 16px; border-top: 1px solid var(--line); background: #fcfaf7">
+          <div class="dash-card-foot">
             <a class="btn btn-secondary btn-sm btn-block" routerLink="/manager/issues">{{ 'Open issue management' | t }}</a>
           </div>
         </div>
-      </div>
+      </section>
 
-      <div class="split" style="margin-top: 18px">
+      <section class="dash-bento">
+        <div class="card dash-recent">
+          <div class="card-head">
+            <div>
+              <div class="card-title">{{ 'Recent orders' | t }}</div>
+              <div class="card-sub">{{ 'Latest tickets from the floor' | t }}</div>
+            </div>
+            <a class="link-btn" routerLink="/manager/reports">{{ 'Reports' | t }} <app-icon name="chevron-right" /></a>
+          </div>
+
+          @if (recentOrders().length) {
+            <div class="table-wrap">
+              <table class="table dash-table">
+                <thead>
+                  <tr>
+                    <th>{{ 'Order' | t }}</th>
+                    <th>{{ 'Table' | t }}</th>
+                    <th>{{ 'Waiter' | t }}</th>
+                    <th>{{ 'Items' | t }}</th>
+                    <th class="t-right">{{ 'Total' | t }}</th>
+                    <th>{{ 'Status' | t }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (order of recentOrders(); track order.id) {
+                    <tr>
+                      <td><strong class="num">#{{ order.number }}</strong></td>
+                      <td>{{ order.table }}</td>
+                      <td>{{ order.waiterName }}</td>
+                      <td class="num">{{ orderQty(order) }}</td>
+                      <td class="t-right num"><strong>{{ money(order.total) }}</strong></td>
+                      <td><span [class]="'pill pill-' + statusTone(order.status)">{{ statusLabel(order) }}</span></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else {
+            <div class="empty">
+              <app-icon name="receipt" />
+              <strong>{{ 'No orders yet' | t }}</strong>
+              <p>{{ 'New orders from the floor will appear here.' | t }}</p>
+            </div>
+          }
+        </div>
+
+        <div class="card dash-trending">
+          <div class="card-head">
+            <div>
+              <div class="card-title">{{ 'Trending menu items' | t }}</div>
+              <div class="card-sub">{{ 'Best sellers from today’s orders' | t }}</div>
+            </div>
+            <span class="pill pill-brand no-dot">{{ 'Today' | t }}</span>
+          </div>
+
+          @if (topItems().length) {
+            <div class="trend-list">
+              @for (item of topItems(); track item.name; let i = $index) {
+                <div class="trend-row" [style.--row]="i">
+                  <span class="trend-rank" [class.top]="i === 0">{{ i + 1 }}</span>
+                  <div class="trend-main">
+                    <div class="between">
+                      <strong>{{ item.name }}</strong>
+                      <span class="num">{{ money(item.revenue) }}</span>
+                    </div>
+                    <div class="trend-meta">
+                      <span>{{ item.qty }} {{ 'sold' | t }}</span>
+                      <span>{{ item.share }}%</span>
+                    </div>
+                    <span class="trend-bar"><i [style.--share]="item.share / 100"></i></span>
+                  </div>
+                </div>
+              }
+            </div>
+          } @else {
+            <div class="empty">
+              <app-icon name="utensils" />
+              <strong>{{ 'Nothing sold yet today' | t }}</strong>
+              <p>{{ 'Once orders start flowing, your best sellers show up here.' | t }}</p>
+            </div>
+          }
+        </div>
+      </section>
+
+      <section class="dash-bento dash-bento-even">
         <div class="card">
           <div class="card-head">
             <div>
@@ -161,18 +261,18 @@ import { Icon, IconName } from '../../shared/icon';
             <a class="link-btn" routerLink="/manager/reports">{{ 'Reports' | t }} <app-icon name="chevron-right" /></a>
           </div>
           <div class="card-pad">
-            <div class="grid grid-3" style="margin-bottom: 16px">
-              <div>
-                <div class="stat-label">{{ 'Avg. preparation' | t }}</div>
-                <div class="stat-value" style="font-size: 22px">{{ performance().prep }} <small>{{ 'min' | t }}</small></div>
+            <div class="dash-metrics-row">
+              <div class="dash-metric">
+                <span class="stat-label">{{ 'Avg. preparation' | t }}</span>
+                <strong>{{ performance().prep }} <small>{{ 'min' | t }}</small></strong>
               </div>
-              <div>
-                <div class="stat-label">{{ 'Avg. pickup' | t }}</div>
-                <div class="stat-value" style="font-size: 22px">{{ performance().pickup }} <small>{{ 'min' | t }}</small></div>
+              <div class="dash-metric">
+                <span class="stat-label">{{ 'Avg. pickup' | t }}</span>
+                <strong>{{ performance().pickup }} <small>{{ 'min' | t }}</small></strong>
               </div>
-              <div>
-                <div class="stat-label">{{ 'On time' | t }}</div>
-                <div class="stat-value" style="font-size: 22px">{{ performance().onTime }}<small>%</small></div>
+              <div class="dash-metric">
+                <span class="stat-label">{{ 'On time' | t }}</span>
+                <strong>{{ performance().onTime }}<small>%</small></strong>
               </div>
             </div>
 
@@ -189,11 +289,23 @@ import { Icon, IconName } from '../../shared/icon';
 
             <div class="divider"></div>
 
-            <div class="between" style="gap: 8px">
-              <div><span class="stat-label">{{ 'Waiting for kitchen' | t }}</span><strong class="strong" style="font-size: 16px">{{ floor().pending }}</strong></div>
-              <div><span class="stat-label">{{ 'Preparing' | t }}</span><strong class="strong" style="font-size: 16px">{{ floor().preparing }}</strong></div>
-              <div><span class="stat-label">{{ 'Ready at pass' | t }}</span><strong class="strong" style="font-size: 16px">{{ floor().ready }}</strong></div>
-              <div><span class="stat-label">{{ 'Open bills' | t }}</span><strong class="strong" style="font-size: 16px">{{ floor().bills }}</strong></div>
+            <div class="floor-grid">
+              <div class="floor-cell">
+                <span class="stat-label">{{ 'Waiting for kitchen' | t }}</span>
+                <strong>{{ floor().pending }}</strong>
+              </div>
+              <div class="floor-cell">
+                <span class="stat-label">{{ 'Preparing' | t }}</span>
+                <strong>{{ floor().preparing }}</strong>
+              </div>
+              <div class="floor-cell">
+                <span class="stat-label">{{ 'Ready at pass' | t }}</span>
+                <strong>{{ floor().ready }}</strong>
+              </div>
+              <div class="floor-cell">
+                <span class="stat-label">{{ 'Open bills' | t }}</span>
+                <strong>{{ floor().bills }}</strong>
+              </div>
             </div>
           </div>
         </div>
@@ -206,20 +318,28 @@ import { Icon, IconName } from '../../shared/icon';
             </div>
             <a class="link-btn" routerLink="/manager/audit">{{ 'Audit log' | t }} <app-icon name="chevron-right" /></a>
           </div>
-          <div class="timeline">
-            @for (event of activity(); track event.id) {
-              <div class="tl-item">
-                <span [class]="'tl-dot ' + event.kind"><app-icon [name]="kindIcon(event.kind)" /></span>
-                <div class="tl-main">
-                  <strong>{{ event.action }}</strong>
-                  <p>{{ event.detail }}</p>
-                  <span>{{ event.actor }} · {{ ageLabel(event.at) }} {{ 'ago' | t }}</span>
+          @if (activity().length) {
+            <div class="timeline">
+              @for (event of activity(); track event.id) {
+                <div class="tl-item">
+                  <span [class]="'tl-dot ' + event.kind"><app-icon [name]="kindIcon(event.kind)" /></span>
+                  <div class="tl-main">
+                    <strong>{{ event.action }}</strong>
+                    <p>{{ event.detail }}</p>
+                    <span>{{ event.actor }} · {{ ageLabel(event.at) }} {{ 'ago' | t }}</span>
+                  </div>
                 </div>
-              </div>
-            }
-          </div>
+              }
+            </div>
+          } @else {
+            <div class="empty">
+              <app-icon name="clock" />
+              <strong>{{ 'No recent activity' | t }}</strong>
+              <p>{{ 'Floor events will appear here as your team works.' | t }}</p>
+            </div>
+          }
         </div>
-      </div>
+      </section>
     </div>
   `,
 })
@@ -229,8 +349,8 @@ export class ManagerDashboardPage {
 
   protected readonly money = money;
   protected readonly ageLabel = ageLabel;
+  protected readonly statusTone = statusTone;
   protected readonly range = signal<'today' | 'week'>('today');
-  protected readonly gridLines = [30, 65, 100, 135, 170];
 
   protected readonly today = new Date().toLocaleDateString(locale(), {
     weekday: 'short',
@@ -260,6 +380,32 @@ export class ManagerDashboardPage {
   });
   protected readonly issues = computed(() => this.store.openIssues().slice(0, 4));
   protected readonly activity = computed(() => this.store.audit().slice(0, 5));
+
+  protected readonly recentOrders = computed(() =>
+    [...this.store.orders()]
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .slice(0, 6),
+  );
+
+  protected readonly topItems = computed(() => {
+    const today = dayKey(new Date().toISOString());
+    const totals = new Map<string, { qty: number; revenue: number }>();
+    for (const order of this.store.orders()) {
+      if (dayKey(order.createdAt) !== today || order.status === OrderStatus.CancelledByKitchen) continue;
+      for (const line of order.lines) {
+        const entry = totals.get(line.name) ?? { qty: 0, revenue: 0 };
+        entry.qty += line.qty;
+        entry.revenue += line.lineTotal;
+        totals.set(line.name, entry);
+      }
+    }
+    const ranked = [...totals.entries()]
+      .map(([name, value]) => ({ name, ...value }))
+      .sort((a, b) => b.qty - a.qty || b.revenue - a.revenue)
+      .slice(0, 5);
+    const maxQty = Math.max(...ranked.map((item) => item.qty), 1);
+    return ranked.map((item) => ({ ...item, share: Math.round((item.qty / maxQty) * 100) }));
+  });
 
   protected readonly series = computed(() => {
     const paid = this.store.payments().filter((p) => p.status === PayState.Paid);
@@ -306,31 +452,35 @@ export class ManagerDashboardPage {
       .filter((p) => p.status === PayState.Paid && new Date(p.createdAt).getTime() >= cutoff).length;
   });
 
-  protected readonly points = computed(() => {
+  protected readonly bars = computed(() => {
     const data = this.series();
     const max = Math.max(...data.map((d) => d.value), 1);
-    const step = data.length > 1 ? 600 / (data.length - 1) : 0;
-    const labelEvery = this.range() === 'today' ? 2 : 1;
-    return data.map((d, index) => ({
+    return data.map((d) => ({
       label: d.label,
       value: d.value,
-      x: 20 + index * step,
-      y: 170 - (d.value / max) * 140,
-      showLabel: index % labelEvery === 0,
+      height: d.value > 0 ? Math.max(6, Math.round((d.value / max) * 100)) : 2,
+      peak: d.value === max && d.value > 0,
     }));
   });
 
-  protected readonly linePath = computed(() =>
-    this.points()
-      .map((point, index) => `${index === 0 ? 'M' : 'L'}${point.x.toFixed(1)} ${point.y.toFixed(1)}`)
+  private readonly sparkPoints = computed(() => {
+    const data = this.series();
+    const max = Math.max(...data.map((d) => d.value), 1);
+    const step = data.length > 1 ? 116 / (data.length - 1) : 0;
+    return data.map((d, index) => ({ x: 4 + index * step, y: 29 - (d.value / max) * 22 }));
+  });
+
+  protected readonly sparkLine = computed(() =>
+    this.sparkPoints()
+      .map((p, index) => `${index === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
       .join(' '),
   );
 
-  protected readonly areaPath = computed(() => {
-    const points = this.points();
+  protected readonly sparkArea = computed(() => {
+    const points = this.sparkPoints();
     if (!points.length) return '';
-    const line = points.map((point) => `L${point.x.toFixed(1)} ${point.y.toFixed(1)}`).join(' ');
-    return `M${points[0].x} 170 ${line} L${points[points.length - 1].x} 170 Z`;
+    const line = points.map((p) => `L${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+    return `M${points[0].x} 31 ${line} L${points[points.length - 1].x} 31 Z`;
   });
 
   protected readonly performance = computed(() => {
@@ -381,6 +531,14 @@ export class ManagerDashboardPage {
 
   protected reasonLabel(reason: Issue['reason']): string {
     return issueLabel(reason);
+  }
+
+  protected statusLabel(order: Order): string {
+    return orderStatusLabel(order.status);
+  }
+
+  protected orderQty(order: Order): number {
+    return order.lines.reduce((sum, line) => sum + line.qty, 0);
   }
 
   protected kindIcon(kind: string): IconName {

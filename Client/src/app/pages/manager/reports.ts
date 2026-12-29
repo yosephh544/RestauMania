@@ -668,7 +668,7 @@ type OrderFilter = 'all' | 'unpaid' | 'pending' | 'paid' | 'refunded';
         font-size: 12.5px;
       }
       .item-filter-option:hover {
-        background: #faf6f1;
+        background: rgba(255, 246, 235, 0.05);
       }
       .item-filter-option.checked {
         background: var(--brand-soft);
@@ -966,19 +966,19 @@ export class ReportsPage implements OnInit {
       const data = this.buildExport();
       const pptx = new PptxGenJS();
       pptx.layout = 'LAYOUT_16x9';
-      pptx.author = 'Majete Corner';
+      pptx.author = 'Ember';
       pptx.title = data.title;
 
-      const brand = 'E4572E';
-      const ink = '20252B';
-      const border = { type: 'solid' as const, pt: 0.5, color: 'E3DED5' };
+      const brand = 'FF7A3D';
+      const ink = '231B15';
+      const border = { type: 'solid' as const, pt: 0.5, color: 'E7DACB' };
 
       const cover = pptx.addSlide();
-      cover.background = { color: '0B4527' };
+      cover.background = { color: '141110' };
       cover.addShape(pptx.ShapeType.rect, { x: 0.6, y: 1.9, w: 1.1, h: 0.08, fill: { color: brand } });
-      cover.addText('Majete Corner', { x: 0.6, y: 2.1, w: 8.8, h: 0.4, fontSize: 13, color: 'CDE3D6', charSpacing: 2 });
-      cover.addText(data.title, { x: 0.6, y: 2.5, w: 8.8, h: 0.9, fontSize: 30, bold: true, color: 'FFFFFF' });
-      cover.addText(data.subtitle, { x: 0.6, y: 3.5, w: 8.5, h: 0.9, fontSize: 12, color: 'CDE3D6' });
+      cover.addText('EMBER', { x: 0.6, y: 2.1, w: 8.8, h: 0.4, fontSize: 13, color: 'FFB068', charSpacing: 4 });
+      cover.addText(data.title, { x: 0.6, y: 2.5, w: 8.8, h: 0.9, fontSize: 30, bold: true, color: 'F7F1E8' });
+      cover.addText(data.subtitle, { x: 0.6, y: 3.5, w: 8.5, h: 0.9, fontSize: 12, color: 'BFB3A6' });
 
       const addTable = (heading: string, head: string[], rows: string[][]) => {
         if (!rows.length) return;
@@ -989,7 +989,7 @@ export class ReportsPage implements OnInit {
         const width = 9.1 / head.length;
         const body = rows.map((row) => row.map((cell) => ({ text: cell, options: { color: ink } })));
         slide.addTable(
-          [head.map((cell) => ({ text: cell, options: { bold: true, color: 'FFFFFF', fill: { color: brand } } })), ...body],
+          [head.map((cell) => ({ text: cell, options: { bold: true, color: '1B0D06', fill: { color: brand } } })), ...body],
           {
             x: 0.45,
             y: 1.0,
@@ -1011,7 +1011,7 @@ export class ReportsPage implements OnInit {
       }
       for (const table of data.tables) addTable(table.title, table.head, table.rows);
 
-      await pptx.writeFile({ fileName: `majete-${this.tab()}-${this.period()}.pptx` });
+      await pptx.writeFile({ fileName: `ember-${this.tab()}-${this.period()}.pptx` });
       this.toast.show(translate('Report exported'));
       this.exportOpen.set(false);
     } catch {
@@ -1064,7 +1064,7 @@ export class ReportsPage implements OnInit {
       runTable(data.title, ['Metric', 'Value'], data.summary);
       for (const table of data.tables) runTable(table.title, table.head, table.rows);
 
-      doc.save(`majete-${this.tab()}-${this.period()}.pdf`);
+      doc.save(`ember-${this.tab()}-${this.period()}.pdf`);
       this.toast.show(translate('Report exported'));
       this.exportOpen.set(false);
     } catch {

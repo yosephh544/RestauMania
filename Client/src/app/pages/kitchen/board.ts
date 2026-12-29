@@ -31,7 +31,7 @@ import { IssueDialog } from '../../shared/issue-dialog';
 
       <div class="grid grid-4" style="margin-bottom: 18px">
         <div class="stat-card">
-          <div class="stat-icon" style="background: #f1ede7; color: var(--muted)"><app-icon name="bell" /></div>
+          <div class="stat-icon" style="background: rgba(255, 246, 235, 0.06); color: var(--muted)"><app-icon name="bell" /></div>
           <div class="stat-label">{{ 'New tickets' | t }}</div>
           <div class="stat-value">{{ counts().new }}</div>
           <div class="stat-foot">{{ 'Waiting for accept' | t }}</div>
