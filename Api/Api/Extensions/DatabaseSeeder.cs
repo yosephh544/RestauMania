@@ -5,13 +5,8 @@ using Microsoft.Extensions.Logging;
 using RestaurantManagement.Infrustructure.Common.Constants;
 using RestaurantManagement.Infrustructure.Common.Tenancy;
 using RestaurantManagement.Infrustructure.Data;
-using RestaurantManagement.Infrustructure.Enums;
 using RestaurantManagement.Infrustructure.Enums.Identity;
-using RestaurantManagement.Infrustructure.Enums.Inventory;
-using RestaurantManagement.Infrustructure.Models.Configuration;
 using RestaurantManagement.Infrustructure.Models.Identity;
-using RestaurantManagement.Infrustructure.Models.Inventory;
-using RestaurantManagement.Infrustructure.Models.Tenancy;
 
 using RestaurantManagement.Implementation.Services.Common;
 
@@ -20,8 +15,6 @@ namespace RestaurantManagement.Api.Extensions;
 public static class DatabaseSeeder
 {
     private static readonly Guid BootstrapAdminId = Guid.Parse("b4b4f0d8-0d10-4a9c-9e77-0fcd6cda1001");
-    private static readonly Guid DefaultRestaurantId = Guid.Parse("6a3e9f70-2f4c-4c6e-9a4b-0c1d2e3f4a01");
-    private static readonly Guid DefaultBranchId = Guid.Parse("6a3e9f70-2f4c-4c6e-9a4b-0c1d2e3f4a02");
 
     // Inventory is handled by the Owner and Manager only until a dedicated
     // store-manager role exists, so no other role may keep these grants.
@@ -48,50 +41,6 @@ public static class DatabaseSeeder
 
         var tenant = scope.ServiceProvider.GetRequiredService<TenantContext>();
         tenant.BypassFilters = true;
-
-        // Every deployment starts with one tenant and one branch. Existing rows are
-        // backfilled by the tenancy migration before this runs.
-        var restaurant = await db.Restaurants
-            .IgnoreQueryFilters()
-            .OrderBy(r => r.CreatedAt)
-            .FirstOrDefaultAsync(ct);
-
-        if (restaurant is null)
-        {
-            restaurant = new Restaurant
-            {
-                Id = DefaultRestaurantId,
-                Name = "Majete Corner",
-                Slug = "majete-corner",
-                IsActive = true,
-                CreatedAt = DateTime.UtcNow
-            };
-            db.Restaurants.Add(restaurant);
-            await db.SaveChangesAsync(ct);
-        }
-
-        var branch = await db.Branches
-            .IgnoreQueryFilters()
-            .Where(b => b.RestaurantId == restaurant.Id)
-            .OrderBy(b => b.CreatedAt)
-            .FirstOrDefaultAsync(ct);
-
-        if (branch is null)
-        {
-            branch = new Branch
-            {
-                Id = DefaultBranchId,
-                RestaurantId = restaurant.Id,
-                Name = "Main Branch",
-                Code = InventoryLocationCode.Main.ToCode(),
-                IsActive = true,
-                CreatedAt = DateTime.UtcNow
-            };
-            db.Branches.Add(branch);
-            await db.SaveChangesAsync(ct);
-        }
-
-        tenant.Set(restaurant.Id, branch.Id, true);
 
         var permissionNames = typeof(Permissions).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
             .Select(f => f.GetValue(null) as string)
@@ -188,32 +137,6 @@ public static class DatabaseSeeder
 
         await db.SaveChangesAsync(ct);
 
-        var morningShift = await EnsureShiftAsync(db, "Morning", 7 * 60, 15 * 60, ct);
-        await EnsureShiftAsync(db, "Afternoon", 15 * 60, 21 * 60, ct);
-        await EnsureShiftAsync(db, "Late Night", 21 * 60, 3 * 60, ct);
-
-        if (!await db.RestaurantSettings.AnyAsync(ct))
-        {
-            db.RestaurantSettings.Add(new RestaurantSettings
-            {
-                Id = Guid.NewGuid(),
-                BranchId = branch.Id,
-                RestaurantName = restaurant.Name,
-                BranchName = branch.Name,
-                TaxRate = 15m,
-                PricesIncludeTax = false,
-                ServiceCharge = 0m,
-                TipPresetsCsv = "0,10,15,20",
-                CashEnabled = true,
-                QrEnabled = true,
-                PhonePayEnabled = true
-            });
-            await db.SaveChangesAsync(ct);
-        }
-
-        await EnsureInventoryCatalogueAsync(db, ct);
-        await EnsurePaymentProvidersAsync(db, ct);
-
         var superAdminRole = roles[Roles.SuperAdmin];
 
         // Guarantee one administrator. Owners are deliberately never promoted: the
@@ -280,24 +203,6 @@ public static class DatabaseSeeder
                 logger.LogInformation("Bootstrapped SuperAdmin {Username} from configuration.", username);
         }
 
-        // Existing floor staff predate shift gating. Give them the Morning shift
-        // so nobody is locked out; administrators correct afternoon staff afterwards.
-        var unassigned = await db.Users
-            .Include(u => u.RoleEntity)
-            .Where(u => !db.UserShifts.Any(us => us.UserId == u.Id))
-            .ToListAsync(ct);
-
-        foreach (var user in unassigned)
-        {
-            var roleName = user.RoleEntity?.Name ?? user.Role.ToString();
-            if (string.Equals(roleName, Roles.Owner, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(roleName, Roles.SuperAdmin, StringComparison.OrdinalIgnoreCase))
-                continue;
-
-            db.UserShifts.Add(new UserShift { UserId = user.Id, ShiftId = morningShift.Id });
-            user.UpdatedAt = DateTime.UtcNow;
-        }
-
         // The platform SuperAdmin is deliberately tenant-free. Older deployments
         // attached every user to the default tenant, so detach administrators that
         // were captured by the backfill.
@@ -316,6 +221,18 @@ public static class DatabaseSeeder
             admin.UpdatedAt = DateTime.UtcNow;
         }
 
+        var restaurant = await db.Restaurants
+            .IgnoreQueryFilters()
+            .OrderBy(r => r.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+        var branch = restaurant is null
+            ? null
+            : await db.Branches
+                .IgnoreQueryFilters()
+                .Where(b => b.RestaurantId == restaurant.Id)
+                .OrderBy(b => b.CreatedAt)
+                .FirstOrDefaultAsync(ct);
+
         var tenantless = await db.Users
             .IgnoreQueryFilters()
             .Where(u => u.RestaurantId == null &&
@@ -326,9 +243,12 @@ public static class DatabaseSeeder
 
         foreach (var user in tenantless)
         {
-            user.RestaurantId = restaurant.Id;
-            user.BranchId ??= branch.Id;
-            user.UpdatedAt = DateTime.UtcNow;
+            if (restaurant is not null)
+                user.RestaurantId = restaurant.Id;
+            if (branch is not null)
+                user.BranchId ??= branch.Id;
+            if (restaurant is not null || branch is not null)
+                user.UpdatedAt = DateTime.UtcNow;
         }
 
         await db.SaveChangesAsync(ct);

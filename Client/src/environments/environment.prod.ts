@@ -1,4 +1,4 @@
 export const environment = {
   production: true,
-  apiOrigin: 'http://196.190.251.194:6066'
+  apiOrigin: 'http://78.46.136.211:5100'
 };
