@@ -80,7 +80,8 @@ public class InventoryRecipeTests
             {
                 Id = Guid.NewGuid(),
                 BranchId = BranchId,
-                InventoryBlockNegativeStock = blockNegative
+                InventoryBlockNegativeStock = blockNegative,
+                InventoryOrderStoreId = KitchenId
             };
 
             Db.Restaurants.Add(new Restaurant
@@ -98,8 +99,8 @@ public class InventoryRecipeTests
                 Id = KilogramId, Code = "KG", Name = "Kilogram", Kind = UnitKind.Weight, IsActive = true
             });
             Db.InventoryLocations.AddRange(
-                new InventoryLocation { Id = MainId, Code = "MAIN", Name = "Main Store", IsActive = true, SortOrder = 1 },
-                new InventoryLocation { Id = KitchenId, Code = "KITCHEN", Name = "Kitchen", IsActive = true, SortOrder = 2 });
+                new InventoryLocation { Id = MainId, Name = "Main Store", IsActive = true, SortOrder = 1 },
+                new InventoryLocation { Id = KitchenId, Name = "Kitchen", IsActive = true, SortOrder = 2 });
             Db.InventoryCategories.Add(new InventoryCategory { Id = CategoryId, Name = "Dry Goods", IsActive = true });
             Db.InventoryItems.AddRange(
                 new InventoryItem

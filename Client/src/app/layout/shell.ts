@@ -623,11 +623,11 @@ export class Shell implements OnDestroy {
         icon: 'bag',
         tabs: [
           { label: t('Items'), path: '/inventory/items', icon: 'bag' },
-          { label: t('Main Store'), path: '/inventory/main', icon: 'home' },
-          { label: t('Kitchen Store'), path: '/inventory/kitchen', icon: 'utensils' },
+          { label: t('Stock'), path: '/inventory/stock', icon: 'home' },
           { label: t('Purchases'), path: '/inventory/purchases', icon: 'receipt' },
           { label: t('Transfers'), path: '/inventory/transfers', icon: 'transfer' },
           { label: t('Recipes'), path: '/inventory/recipes', icon: 'bill' },
+          { label: t('Stores'), path: '/inventory/stores', icon: 'settings' },
         ],
       });
     }
@@ -658,11 +658,11 @@ export class Shell implements OnDestroy {
       icon: 'bag',
       tabs: [
         { label: t('Items'), path: '/inventory/items', icon: 'bag' },
-        { label: t('Main Store'), path: '/inventory/main', icon: 'home' },
-        { label: t('Kitchen Store'), path: '/inventory/kitchen', icon: 'utensils' },
+        { label: t('Stock'), path: '/inventory/stock', icon: 'home' },
         { label: t('Purchases'), path: '/inventory/purchases', icon: 'receipt' },
         { label: t('Transfers'), path: '/inventory/transfers', icon: 'transfer' },
         { label: t('Recipes'), path: '/inventory/recipes', icon: 'bill' },
+        { label: t('Stores'), path: '/inventory/stores', icon: 'settings' },
       ],
     };
   });

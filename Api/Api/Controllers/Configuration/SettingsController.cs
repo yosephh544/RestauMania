@@ -28,12 +28,8 @@ public class SettingsController : ApiControllerBase
     public async Task<IActionResult> Update([FromBody] UpdateRestaurantSettingsRequest request, CancellationToken ct)
         => OkResponse(await _settingsService.UpdateAsync(request, ct), "Settings updated successfully.");
 
-    /// <summary>
-    /// Global inventory configuration. Restricted to the SuperAdmin regardless of role grants,
-    /// so Owners and Managers can view the values but never change them.
-    /// </summary>
+    /// <summary>Inventory rules. Owner-only unless the owner grants the permission to another role.</summary>
     [HttpPatch("inventory")]
-    [Authorize(Roles = Roles.SuperAdmin)]
     [Permission(Permissions.SettingsInventoryManage)]
     public async Task<IActionResult> UpdateInventory([FromBody] UpdateInventorySettingsRequest request, CancellationToken ct)
         => OkResponse(await _settingsService.UpdateInventorySettingsAsync(request, ct), "Inventory settings updated successfully.");

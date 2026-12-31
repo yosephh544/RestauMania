@@ -1,6 +1,7 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { TranslatePipe, translate } from '../../core/i18n';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import {
   BankReachabilityItem,
   BankReachabilityResponse,
@@ -21,7 +22,7 @@ import { Icon } from '../../shared/icon';
 
 @Component({
   selector: 'app-settings',
-  imports: [BranchPicker, FormsModule, Icon, TranslatePipe, ConfirmDialog],
+  imports: [BranchPicker, FormsModule, Icon, RouterLink, TranslatePipe, ConfirmDialog],
   template: `
     <div class="page">
       <div class="page-head">
@@ -109,17 +110,19 @@ import { Icon } from '../../shared/icon';
             </div>
           </div>
 
-          @if (isSuperAdmin()) {
+          @if (canManageInventory()) {
             <div class="card">
               <div class="card-head">
                 <div>
                   <div class="card-title">{{ 'Inventory' | t }}</div>
-                  <div class="card-sub">{{ 'Optional stock, purchasing and recipe tracking. The platform administrator decides whether this restaurant can use it.' | t }}</div>
+                  <div class="card-sub">
+                    {{ 'Rules for stock and preparation.' | t }}
+                  </div>
                 </div>
                 <div class="head-actions">
-                  <span class="pill no-dot">
-                    <app-icon name="shield" /> {{ 'Super admin' | t }}
-                  </span>
+                  @if (form.inventoryAllowed) {
+                    <a class="btn btn-secondary btn-sm" routerLink="/inventory/stores">{{ 'Set up stores' | t }}</a>
+                  }
                   <span [class]="'pill no-dot ' + (form.inventoryAllowed ? 'pill-green' : 'pill-grey')">
                     {{ (form.inventoryAllowed ? 'Available' : 'Withdrawn') | t }}
                   </span>
@@ -372,7 +375,7 @@ export class SettingsPage {
   protected readonly bankCheckError = signal('');
   protected readonly isSuperAdmin = computed(() => this.auth.user()?.role === Role.SuperAdmin);
   protected readonly canManageInventory = computed(
-    () => this.isSuperAdmin() && this.store.can(InventoryPermissions.settingsManage),
+    () => this.store.can(InventoryPermissions.settingsManage) && (this.isSuperAdmin() || this.store.settings().inventoryAllowed),
   );
   protected readonly target = signal<BranchTarget>(CURRENT_BRANCH_ONLY);
   protected readonly inventoryTarget = signal<BranchTarget>(CURRENT_BRANCH_ONLY);

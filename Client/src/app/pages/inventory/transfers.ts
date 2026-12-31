@@ -5,9 +5,7 @@ import {
   defaultUnitId,
   INVENTORY_PAGE_SIZE,
   INVENTORY_SEARCH_DEBOUNCE_MS,
-  InventoryLocationCode,
   InventoryPermissions,
-  locationByCode,
   receiptDay,
 } from '../../core/inventory';
 import { money, TransferLineInput } from '../../core/models';
@@ -37,7 +35,7 @@ interface TransferDraft {
         <div>
           <div class="eyebrow">{{ 'Inventory' | t }}</div>
           <h1 class="page-title">{{ 'Stock transfers' | t }}</h1>
-          <p class="page-sub">{{ 'Move stock between the main store, kitchen and bar without changing its value.' | t }}</p>
+          <p class="page-sub">{{ 'Move stock between stores without changing its value.' | t }}</p>
         </div>
         <div class="head-actions">
           <div class="search">
@@ -66,7 +64,7 @@ interface TransferDraft {
             <button class="btn btn-ghost btn-sm" type="button" (click)="clearFilters()">{{ 'Clear filters' | t }}</button>
           }
           @if (canTransfer()) {
-            <button class="btn btn-primary" type="button" (click)="openNew()" [disabled]="!store.inventoryItems().length">
+            <button class="btn btn-primary" type="button" (click)="openNew()" [disabled]="!store.inventoryItems().length || !canMove()">
               <app-icon name="plus" /> {{ 'New transfer' | t }}
             </button>
           }
@@ -90,7 +88,12 @@ interface TransferDraft {
             <tbody>
               @for (row of transfers(); track row.id) {
                 <tr>
-                  <td class="mono">{{ row.reference }}</td>
+                  <td class="mono">
+                    {{ row.reference }}
+                    @if (row.branchName && row.branchName !== branchName()) {
+                      <div class="tiny muted">{{ row.branchName }}</div>
+                    }
+                  </td>
                   <td>{{ day(row.createdAt) }}</td>
                   <td>{{ row.fromLocationName }}</td>
                   <td>{{ row.toLocationName }}</td>
@@ -143,7 +146,7 @@ interface TransferDraft {
                         </button>
                       } @else {
                         <strong>{{ 'No transfers yet' | t }}</strong>
-                        <span>{{ 'Move stock from the main store to the kitchen when preparation needs it.' | t }}</span>
+                        <span>{{ (canMove() ? 'Move stock to the store that orders use when preparation needs it.' : 'This branch uses one store, so there is nothing to transfer.') | t }}</span>
                       }
                     </div>
                   </td>
@@ -286,6 +289,9 @@ export class InventoryTransfersPage implements OnInit {
   protected readonly draftOpen = signal(false);
   protected readonly draftError = signal('');
   protected readonly saving = signal(false);
+  protected readonly canMove = computed(() => this.store.inventoryLocations().length > 1);
+  /** Records other branches made in a shared store are labelled with their branch. */
+  protected readonly branchName = computed(() => this.store.settings().branch);
   protected readonly canTransfer = computed(() => this.store.can(InventoryPermissions.transfer));
   protected fromFilter = '';
   protected toFilter = '';
@@ -335,11 +341,12 @@ export class InventoryTransfersPage implements OnInit {
   }
 
   protected openNew(): void {
-    const main = locationByCode(this.store.inventoryLocations(), InventoryLocationCode.Main);
-    const kitchen = locationByCode(this.store.inventoryLocations(), InventoryLocationCode.Kitchen, 1);
+    const stores = this.store.inventoryLocations();
+    const from = stores.find((l) => l.isPurchaseStore) ?? stores[0];
+    const to = stores.find((l) => l.isOrderStore && l !== from) ?? stores.find((l) => l !== from);
     this.draft = {
-      fromLocationId: main?.id ?? '',
-      toLocationId: kitchen?.id ?? '',
+      fromLocationId: from?.id ?? '',
+      toLocationId: to?.id ?? '',
       note: '',
       lines: [this.blankLine()],
     };

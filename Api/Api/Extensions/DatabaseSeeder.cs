@@ -71,16 +71,12 @@ public static class DatabaseSeeder
 
         var roles = await db.Roles.ToDictionaryAsync(r => r.Name, r => r, ct);
 
-        // SuperAdmin is kept in sync with every permission. Owner receives everything
-        // except permissions reserved for the SuperAdmin. Other roles get any baseline
+        // SuperAdmin and Owner are kept in sync with every permission. Platform-wide actions
+        // are limited by role, not by permission. Other roles get any baseline
         // grants they are missing (so existing databases pick up new capabilities);
         // extra grants made through the roles API are preserved.
         AssignRolePermissions(roles[Roles.SuperAdmin], permissionNames, permissions, db);
-        AssignRolePermissions(
-            roles[Roles.Owner],
-            permissionNames.Where(name => !Permissions.SuperAdminOnly.Contains(name)),
-            permissions,
-            db);
+        AssignRolePermissions(roles[Roles.Owner], permissionNames, permissions, db);
 
         await EnsureRolePermissionsAsync(roles[Roles.Manager], new[]
         {

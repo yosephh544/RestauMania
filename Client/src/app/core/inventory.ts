@@ -1,10 +1,4 @@
-import { locale, translate } from './i18n';
-
-/** Mirrors RestaurantManagement.Infrustructure.Enums.Inventory.InventoryLocationCode. */
-export enum InventoryLocationCode {
-  Main = 'MAIN',
-  Kitchen = 'KITCHEN',
-}
+import { locale } from './i18n';
 
 /** Permission strings issued by the API (RestaurantManagement.Infrustructure.Common.Constants.Permissions). */
 export const InventoryPermissions = {
@@ -27,30 +21,12 @@ export const INVENTORY_SEARCH_DEBOUNCE_MS = 250;
 /** Base unit seeded by the API; used as the preferred default when adding an item. */
 export const DEFAULT_BASE_UNIT_CODE = 'KG';
 
-export function inventoryLocationLabel(
-  code: string,
-  locations: ReadonlyArray<{ code: string; name: string }>,
-): string {
-  const location = locations.find((entry) => entry.code === code);
-  if (location) return location.name;
-  return translate(code === InventoryLocationCode.Kitchen ? 'Kitchen store' : 'Main store');
-}
-
 /** Unit a new document line starts with: the item's default purchase unit, else its first unit. */
 export function defaultUnitId(
   units: ReadonlyArray<{ unitId: string; isDefaultPurchase: boolean }> | null | undefined,
   fallback = '',
 ): string {
   return units?.find((u) => u.isDefaultPurchase)?.unitId ?? units?.[0]?.unitId ?? fallback;
-}
-
-/** Location with the given code, else the one at fallbackIndex (stores without seeded codes). */
-export function locationByCode<T extends { code: string }>(
-  locations: ReadonlyArray<T>,
-  code: InventoryLocationCode,
-  fallbackIndex = 0,
-): T | undefined {
-  return locations.find((l) => l.code === code) ?? locations[fallbackIndex];
 }
 
 /** Date shown on purchase and transfer receipts. */

@@ -1,7 +1,6 @@
 import { Routes } from '@angular/router';
 import { authGuard, roleGuard } from './core/guards';
-import { financeGuard, financeHome, FinancePermissions } from './core/finance';
-import { InventoryLocationCode } from './core/inventory';
+import { financeGuard, financeHome, FinancePermissions, profitReportRedirect } from './core/finance';
 import { Role, Station } from './core/models';
 import { Shell } from './layout/shell';
 import { Home } from './pages/home';
@@ -231,17 +230,18 @@ export const routes: Routes = [
             loadComponent: () => import('./pages/inventory/items').then((m) => m.InventoryItemsPage),
           },
           {
-            path: 'main',
-            title: 'Main store',
-            data: { locationCode: InventoryLocationCode.Main },
+            path: 'stock',
+            title: 'Stock',
             loadComponent: () => import('./pages/inventory/stock').then((m) => m.InventoryStockPage),
           },
           {
-            path: 'kitchen',
-            title: 'Kitchen store',
-            data: { locationCode: InventoryLocationCode.Kitchen },
-            loadComponent: () => import('./pages/inventory/stock').then((m) => m.InventoryStockPage),
+            path: 'stores',
+            title: 'Stores',
+            loadComponent: () => import('./pages/inventory/stores').then((m) => m.InventoryStoresPage),
           },
+          // Old bookmarks from when every branch had a fixed main and kitchen store.
+          { path: 'main', redirectTo: 'stock' },
+          { path: 'kitchen', redirectTo: 'stock' },
           {
             path: 'purchases',
             title: 'Purchases',
@@ -268,9 +268,7 @@ export const routes: Routes = [
           {
             path: 'report',
             title: 'Profit report',
-            canActivate: [financeGuard],
-            data: { permission: FinancePermissions.reports },
-            loadComponent: () => import('./pages/finance/report').then((m) => m.FinanceReportPage),
+            redirectTo: profitReportRedirect,
           },
           {
             path: 'entries',

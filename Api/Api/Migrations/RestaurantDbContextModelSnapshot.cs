@@ -569,6 +569,12 @@ namespace RestaurantManagement.Api.Migrations
                     b.Property<bool>("InventoryBlockNegativeStock")
                         .HasColumnType("bit");
 
+                    b.Property<Guid?>("InventoryOrderStoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("InventoryPurchaseStoreId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("PaymentQrUrl")
                         .HasMaxLength(400)
                         .HasColumnType("nvarchar(400)");
@@ -623,6 +629,10 @@ namespace RestaurantManagement.Api.Migrations
 
                     b.HasIndex("BranchId")
                         .IsUnique();
+
+                    b.HasIndex("InventoryOrderStoreId");
+
+                    b.HasIndex("InventoryPurchaseStoreId");
 
                     b.ToTable("restaurant_settings", (string)null);
                 });
@@ -1330,9 +1340,6 @@ namespace RestaurantManagement.Api.Migrations
                         .HasPrecision(18, 4)
                         .HasColumnType("decimal(18,4)");
 
-                    b.Property<Guid>("BranchId")
-                        .HasColumnType("uniqueidentifier");
-
                     b.Property<Guid>("ItemId")
                         .HasColumnType("uniqueidentifier");
 
@@ -1342,6 +1349,9 @@ namespace RestaurantManagement.Api.Migrations
                     b.Property<decimal>("Quantity")
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -1354,9 +1364,9 @@ namespace RestaurantManagement.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("BranchId");
-
                     b.HasIndex("LocationId");
+
+                    b.HasIndex("RestaurantId");
 
                     b.HasIndex("ItemId", "LocationId")
                         .IsUnique();
@@ -1504,13 +1514,8 @@ namespace RestaurantManagement.Api.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<Guid>("BranchId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("Code")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)");
+                    b.Property<bool>("AllBranches")
+                        .HasColumnType("bit");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
@@ -1520,15 +1525,33 @@ namespace RestaurantManagement.Api.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("nvarchar(80)");
 
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<int>("SortOrder")
                         .HasColumnType("int");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("BranchId", "Code")
+                    b.HasIndex("RestaurantId", "Name")
                         .IsUnique();
 
                     b.ToTable("inventory_locations", (string)null);
+                });
+
+            modelBuilder.Entity("RestaurantManagement.Infrustructure.Models.Inventory.InventoryLocationBranch", b =>
+                {
+                    b.Property<Guid>("LocationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("LocationId", "BranchId");
+
+                    b.HasIndex("BranchId");
+
+                    b.ToTable("inventory_location_branches", (string)null);
                 });
 
             modelBuilder.Entity("RestaurantManagement.Infrustructure.Models.Inventory.InventorySettingAudit", b =>
@@ -2867,6 +2890,16 @@ namespace RestaurantManagement.Api.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("RestaurantManagement.Infrustructure.Models.Inventory.InventoryLocation", null)
+                        .WithMany()
+                        .HasForeignKey("InventoryOrderStoreId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("RestaurantManagement.Infrustructure.Models.Inventory.InventoryLocation", null)
+                        .WithMany()
+                        .HasForeignKey("InventoryPurchaseStoreId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Branch");
                 });
 
@@ -3145,12 +3178,6 @@ namespace RestaurantManagement.Api.Migrations
 
             modelBuilder.Entity("RestaurantManagement.Infrustructure.Models.Inventory.InventoryBalance", b =>
                 {
-                    b.HasOne("RestaurantManagement.Infrustructure.Models.Tenancy.Branch", "Branch")
-                        .WithMany()
-                        .HasForeignKey("BranchId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.HasOne("RestaurantManagement.Infrustructure.Models.Inventory.InventoryItem", "Item")
                         .WithMany("Balances")
                         .HasForeignKey("ItemId")
@@ -3163,11 +3190,17 @@ namespace RestaurantManagement.Api.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.Navigation("Branch");
+                    b.HasOne("RestaurantManagement.Infrustructure.Models.Tenancy.Restaurant", "Restaurant")
+                        .WithMany()
+                        .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
 
                     b.Navigation("Item");
 
                     b.Navigation("Location");
+
+                    b.Navigation("Restaurant");
                 });
 
             modelBuilder.Entity("RestaurantManagement.Infrustructure.Models.Inventory.InventoryCategory", b =>
@@ -3237,13 +3270,32 @@ namespace RestaurantManagement.Api.Migrations
 
             modelBuilder.Entity("RestaurantManagement.Infrustructure.Models.Inventory.InventoryLocation", b =>
                 {
+                    b.HasOne("RestaurantManagement.Infrustructure.Models.Tenancy.Restaurant", "Restaurant")
+                        .WithMany()
+                        .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Restaurant");
+                });
+
+            modelBuilder.Entity("RestaurantManagement.Infrustructure.Models.Inventory.InventoryLocationBranch", b =>
+                {
                     b.HasOne("RestaurantManagement.Infrustructure.Models.Tenancy.Branch", "Branch")
                         .WithMany()
                         .HasForeignKey("BranchId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("RestaurantManagement.Infrustructure.Models.Inventory.InventoryLocation", "Location")
+                        .WithMany("Branches")
+                        .HasForeignKey("LocationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.Navigation("Branch");
+
+                    b.Navigation("Location");
                 });
 
             modelBuilder.Entity("RestaurantManagement.Infrustructure.Models.Inventory.InventorySettingAudit", b =>
@@ -3719,6 +3771,8 @@ namespace RestaurantManagement.Api.Migrations
             modelBuilder.Entity("RestaurantManagement.Infrustructure.Models.Inventory.InventoryLocation", b =>
                 {
                     b.Navigation("Balances");
+
+                    b.Navigation("Branches");
                 });
 
             modelBuilder.Entity("RestaurantManagement.Infrustructure.Models.Inventory.PurchaseReceipt", b =>

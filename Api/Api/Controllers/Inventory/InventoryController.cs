@@ -17,15 +17,18 @@ public class InventoryController : ApiControllerBase
     private readonly IInventoryCatalogService _catalog;
     private readonly IInventoryStockService _stock;
     private readonly IInventoryRecipeService _recipes;
+    private readonly IInventoryStoreService _stores;
 
     public InventoryController(
         IInventoryCatalogService catalog,
         IInventoryStockService stock,
-        IInventoryRecipeService recipes)
+        IInventoryRecipeService recipes,
+        IInventoryStoreService stores)
     {
         _catalog = catalog;
         _stock = stock;
         _recipes = recipes;
+        _stores = stores;
     }
 
     [HttpGet("categories")]
@@ -57,6 +60,26 @@ public class InventoryController : ApiControllerBase
     [Permission(Permissions.InventoryView)]
     public async Task<IActionResult> GetLocations(CancellationToken ct)
         => OkResponse(await _catalog.GetLocationsAsync(ct));
+
+    [HttpGet("stores")]
+    [Permission(Permissions.InventoryView)]
+    public async Task<IActionResult> GetStores(CancellationToken ct)
+        => OkResponse(await _stores.GetAsync(ct));
+
+    [HttpPost("stores")]
+    [Permission(Permissions.SettingsInventoryManage)]
+    public async Task<IActionResult> CreateStore([FromBody] SaveInventoryStoreRequest request, CancellationToken ct)
+        => CreatedResponse(await _stores.CreateAsync(request, ct), "Store created successfully.");
+
+    [HttpPut("stores/{id:guid}")]
+    [Permission(Permissions.SettingsInventoryManage)]
+    public async Task<IActionResult> UpdateStore(Guid id, [FromBody] SaveInventoryStoreRequest request, CancellationToken ct)
+        => OkResponse(await _stores.UpdateAsync(id, request, ct), "Store updated successfully.");
+
+    [HttpPut("stores/branches/{branchId:guid}")]
+    [Permission(Permissions.SettingsInventoryManage)]
+    public async Task<IActionResult> SetBranchStores(Guid branchId, [FromBody] SetBranchStoresRequest request, CancellationToken ct)
+        => OkResponse(await _stores.SetBranchStoresAsync(branchId, request, ct), "Branch stores updated successfully.");
 
     [HttpGet("items")]
     [Permission(Permissions.InventoryView)]

@@ -57,11 +57,69 @@ public class CreateInventoryUnitRequest
     public int DisplayOrder { get; set; }
 }
 
+/// <summary>A store the current branch can use.</summary>
 public class InventoryLocationDto
 {
     public Guid Id { get; init; }
-    public string Code { get; init; } = string.Empty;
     public string Name { get; init; } = string.Empty;
+
+    /// <summary>Other branches use this store too, so its stock is theirs as well.</summary>
+    public bool IsShared { get; init; }
+
+    /// <summary>Prepared orders in this branch take ingredients from here.</summary>
+    public bool IsOrderStore { get; init; }
+
+    /// <summary>New purchases in this branch go here unless another store is picked.</summary>
+    public bool IsPurchaseStore { get; init; }
+}
+
+public class SaveInventoryStoreRequest
+{
+    [Required, MaxLength(80)]
+    public string Name { get; set; } = default!;
+
+    /// <summary>Every branch uses the store, including branches added later.</summary>
+    public bool AllBranches { get; set; }
+
+    /// <summary>Branches that use the store. Ignored when <see cref="AllBranches"/> is set.</summary>
+    public List<Guid>? BranchIds { get; set; }
+
+    public bool IsActive { get; set; } = true;
+}
+
+public class SetBranchStoresRequest
+{
+    public Guid OrderStoreId { get; set; }
+    public Guid PurchaseStoreId { get; set; }
+}
+
+public class InventoryStoreDto
+{
+    public Guid Id { get; init; }
+    public string Name { get; init; } = string.Empty;
+    public bool AllBranches { get; init; }
+    public List<Guid> BranchIds { get; init; } = new();
+    public bool IsActive { get; init; }
+    public int ItemsInStock { get; init; }
+    public decimal StockValue { get; init; }
+}
+
+public class BranchStoresDto
+{
+    public Guid BranchId { get; init; }
+    public string BranchName { get; init; } = string.Empty;
+
+    /// <summary>Null when the branch has no store yet.</summary>
+    public Guid? OrderStoreId { get; init; }
+    public Guid? PurchaseStoreId { get; init; }
+}
+
+public class InventoryStoreSetupDto
+{
+    /// <summary>Managers see the setup of their branches but cannot change it.</summary>
+    public bool CanEdit { get; init; }
+    public List<InventoryStoreDto> Stores { get; init; } = new();
+    public List<BranchStoresDto> Branches { get; init; } = new();
 }
 
 public class InventoryItemUnitDto

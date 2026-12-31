@@ -90,6 +90,7 @@ public class RestaurantDbContext : DbContext
     public DbSet<InventoryItem> InventoryItems { get; set; }
     public DbSet<InventoryItemUnit> InventoryItemUnits { get; set; }
     public DbSet<InventoryLocation> InventoryLocations { get; set; }
+    public DbSet<InventoryLocationBranch> InventoryLocationBranches { get; set; }
     public DbSet<InventoryBalance> InventoryBalances { get; set; }
     public DbSet<StockTransaction> StockTransactions { get; set; }
     public DbSet<PurchaseReceipt> PurchaseReceipts { get; set; }
@@ -146,6 +147,7 @@ public class RestaurantDbContext : DbContext
         modelBuilder.Entity<InventoryItem>().ToTable("inventory_items");
         modelBuilder.Entity<InventoryItemUnit>().ToTable("inventory_item_units");
         modelBuilder.Entity<InventoryLocation>().ToTable("inventory_locations");
+        modelBuilder.Entity<InventoryLocationBranch>().ToTable("inventory_location_branches");
         modelBuilder.Entity<InventoryBalance>().ToTable("inventory_balances");
         modelBuilder.Entity<StockTransaction>().ToTable("stock_transactions");
         modelBuilder.Entity<PurchaseReceipt>().ToTable("purchase_receipts");
@@ -221,6 +223,10 @@ public class RestaurantDbContext : DbContext
 
         modelBuilder.Entity<RestaurantSettings>(entity =>
         {
+            entity.HasOne<InventoryLocation>().WithMany()
+                .HasForeignKey(s => s.InventoryOrderStoreId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<InventoryLocation>().WithMany()
+                .HasForeignKey(s => s.InventoryPurchaseStoreId).OnDelete(DeleteBehavior.Restrict);
             entity.HasKey(s => s.Id);
             entity.HasIndex(s => s.BranchId).IsUnique();
             entity.Property(s => s.RestaurantName).IsRequired().HasMaxLength(120);
@@ -313,9 +319,17 @@ public class RestaurantDbContext : DbContext
         modelBuilder.Entity<InventoryLocation>(entity =>
         {
             entity.HasKey(l => l.Id);
-            entity.Property(l => l.Code).IsRequired().HasMaxLength(20);
             entity.Property(l => l.Name).IsRequired().HasMaxLength(80);
-            entity.HasIndex(l => new { l.BranchId, l.Code }).IsUnique();
+            entity.HasIndex(l => new { l.RestaurantId, l.Name }).IsUnique();
+        });
+
+        modelBuilder.Entity<InventoryLocationBranch>(entity =>
+        {
+            entity.HasKey(b => new { b.LocationId, b.BranchId });
+            entity.HasOne(b => b.Location).WithMany(l => l.Branches)
+                .HasForeignKey(b => b.LocationId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(b => b.Branch).WithMany()
+                .HasForeignKey(b => b.BranchId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<InventoryBalance>(entity =>

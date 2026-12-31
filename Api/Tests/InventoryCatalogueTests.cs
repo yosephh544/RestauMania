@@ -49,8 +49,8 @@ public sealed class InventoryCatalogueTests
         var gram = new UnitOfMeasure { Id = Guid.NewGuid(), Code = "G", Name = "Gram", Kind = UnitKind.Weight, IsActive = true };
         var sack = new UnitOfMeasure { Id = Guid.NewGuid(), Code = "SACK", Name = "Sack", Kind = UnitKind.Weight, IsActive = true };
         var packet = new UnitOfMeasure { Id = Guid.NewGuid(), Code = "PACKET", Name = "Packet", Kind = UnitKind.Count, IsActive = true };
-        var main = new InventoryLocation { Id = Guid.NewGuid(), Code = "MAIN", Name = "Main Store", IsActive = true };
-        var kitchen = new InventoryLocation { Id = Guid.NewGuid(), Code = "KITCHEN", Name = "Kitchen", IsActive = true };
+        var main = new InventoryLocation { Id = Guid.NewGuid(), Name = "Main Store", IsActive = true };
+        var kitchen = new InventoryLocation { Id = Guid.NewGuid(), Name = "Kitchen", IsActive = true };
 
         db.RestaurantSettings.Add(new RestaurantSettings { Id = Guid.NewGuid() });
         db.InventoryCategories.Add(category);
@@ -198,8 +198,8 @@ public sealed class InventoryCatalogueTests
             ItemId = item.Id, LocationId = f.Main.Id, UnitId = f.Kilogram.Id, Quantity = 3m, UnitCost = 4m
         });
 
-        var main = await f.Service.GetBalancesAsync(new InventoryStockQuery { LocationCode = "MAIN", LowOnly = true });
-        var kitchen = await f.Service.GetBalancesAsync(new InventoryStockQuery { LocationCode = "KITCHEN" });
+        var main = await f.Service.GetBalancesAsync(new InventoryStockQuery { LocationId = f.Main.Id, LowOnly = true });
+        var kitchen = await f.Service.GetBalancesAsync(new InventoryStockQuery { LocationId = f.Kitchen.Id });
 
         var row = Assert.Single(main);
         Assert.Equal(3m, row.Quantity);

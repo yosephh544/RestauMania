@@ -5,9 +5,7 @@ import {
   defaultUnitId,
   INVENTORY_PAGE_SIZE,
   INVENTORY_SEARCH_DEBOUNCE_MS,
-  InventoryLocationCode,
   InventoryPermissions,
-  locationByCode,
   receiptDay,
 } from '../../core/inventory';
 import { money, PurchaseLineInput } from '../../core/models';
@@ -77,7 +75,7 @@ interface PurchaseDraft {
             <button class="btn btn-ghost btn-sm" type="button" (click)="clearFilters()">{{ 'Clear filters' | t }}</button>
           }
           @if (canPurchase()) {
-            <button class="btn btn-primary" type="button" (click)="openNew()" [disabled]="!store.inventoryItems().length">
+            <button class="btn btn-primary" type="button" (click)="openNew()" [disabled]="!store.inventoryItems().length || !store.inventoryLocations().length">
               <app-icon name="plus" /> {{ 'New purchase' | t }}
             </button>
           }
@@ -101,7 +99,12 @@ interface PurchaseDraft {
             <tbody>
               @for (row of purchases(); track row.id) {
                 <tr>
-                  <td class="mono">{{ row.reference }}</td>
+                  <td class="mono">
+                    {{ row.reference }}
+                    @if (row.branchName && row.branchName !== branchName()) {
+                      <div class="tiny muted">{{ row.branchName }}</div>
+                    }
+                  </td>
                   <td>{{ day(row.receivedAt) }}</td>
                   <td>{{ row.locationName }}</td>
                   <td class="t-right">{{ row.lines.length }}</td>
@@ -299,6 +302,8 @@ export class InventoryPurchasesPage implements OnInit {
   protected readonly draftOpen = signal(false);
   protected readonly draftError = signal('');
   protected readonly saving = signal(false);
+  /** Records other branches made in a shared store are labelled with their branch. */
+  protected readonly branchName = computed(() => this.store.settings().branch);
   protected readonly canPurchase = computed(() => this.store.can(InventoryPermissions.purchase));
   protected locationFilter = '';
   protected from = '';
@@ -351,9 +356,9 @@ export class InventoryPurchasesPage implements OnInit {
   }
 
   protected openNew(): void {
-    const main = locationByCode(this.store.inventoryLocations(), InventoryLocationCode.Main);
+    const stores = this.store.inventoryLocations();
     this.draft = {
-      locationId: main?.id ?? '',
+      locationId: (stores.find((l) => l.isPurchaseStore) ?? stores[0])?.id ?? '',
       receivedAt: new Date().toISOString().slice(0, 10),
       note: '',
       lines: [this.blankLine()],

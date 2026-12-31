@@ -68,8 +68,8 @@ public class InventoryStockTests
                 new UnitOfMeasure { Id = SackId, Code = "SACK", Name = "Sack", Kind = UnitKind.Weight, IsActive = true },
                 new UnitOfMeasure { Id = GramId, Code = "G", Name = "Gram", Kind = UnitKind.Weight, IsActive = true });
             Db.InventoryLocations.AddRange(
-                new InventoryLocation { Id = MainId, Code = "MAIN", Name = "Main Store", IsActive = true, SortOrder = 1 },
-                new InventoryLocation { Id = KitchenId, Code = "KITCHEN", Name = "Kitchen", IsActive = true, SortOrder = 2 });
+                new InventoryLocation { Id = MainId, Name = "Main Store", IsActive = true, SortOrder = 1 },
+                new InventoryLocation { Id = KitchenId, Name = "Kitchen", IsActive = true, SortOrder = 2 });
             Db.InventoryCategories.Add(new InventoryCategory { Id = CategoryId, Name = "Dry Goods", IsActive = true });
             Db.InventoryItems.Add(new InventoryItem
             {

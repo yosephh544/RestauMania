@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using RestaurantManagement.Implementation.Services.Inventory;
 using RestaurantManagement.Implementation.Dtos.Shifts;
 using RestaurantManagement.Implementation.Dtos.Tenancy;
 using RestaurantManagement.Implementation.Interfaces.Tenancy;
@@ -179,6 +180,7 @@ public class PlatformService : IPlatformService
             Address = mainBranch.Address,
             UpdatedAt = now
         });
+        await BranchStores.AddForNewBranchAsync(_dbContext, restaurant.Id, mainBranch.Id, "Main Store", ct);
 
         await _dbContext.SaveChangesAsync(ct);
         return await GetRestaurantAsync(restaurant.Id, ct);
@@ -380,6 +382,7 @@ public class PlatformService : IPlatformService
             BranchName = branch.Name,
             UpdatedAt = DateTime.UtcNow
         });
+        await BranchStores.AddForNewBranchAsync(_dbContext, restaurantId, branch.Id, $"{branch.Name} Store", ct);
 
         await _dbContext.SaveChangesAsync(ct);
         return Map(branch);

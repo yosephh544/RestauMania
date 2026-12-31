@@ -195,31 +195,23 @@ public class InventoryRecipeService : IInventoryRecipeService
         if (ids.Count == 0)
             return costs;
 
-        var kitchenCode = InventoryLocationCode.Kitchen.ToCode();
-        var kitchenId = await _db.InventoryLocations
-            .AsNoTracking()
-            .Where(l => l.Code == kitchenCode)
-            .Select(l => (Guid?)l.Id)
-            .FirstOrDefaultAsync(ct);
+        var orderStoreId = (await BranchStores.ForOrdersAsync(_db, ct))?.Id;
+        var storeIds = await BranchStores.Available(_db).Select(l => l.Id).ToListAsync(ct);
 
         var balances = await _db.InventoryBalances
             .AsNoTracking()
-            .Where(b => ids.Contains(b.ItemId))
+            .Where(b => ids.Contains(b.ItemId) && storeIds.Contains(b.LocationId))
             .Select(b => new { b.ItemId, b.LocationId, b.Quantity, b.AverageCost })
             .ToListAsync(ct);
 
         foreach (var group in balances.GroupBy(b => b.ItemId))
         {
-            // The kitchen carries what recipes actually consume, so its moving
-            // average is the preferred cost.
-            if (kitchenId.HasValue)
+            // Orders consume from this store, so its moving average is the preferred cost.
+            var orderStore = group.FirstOrDefault(b => b.LocationId == orderStoreId && b.AverageCost > 0);
+            if (orderStore is not null)
             {
-                var kitchen = group.FirstOrDefault(b => b.LocationId == kitchenId.Value && b.AverageCost > 0);
-                if (kitchen is not null)
-                {
-                    costs[group.Key] = kitchen.AverageCost;
-                    continue;
-                }
+                costs[group.Key] = orderStore.AverageCost;
+                continue;
             }
 
             var stocked = group.Where(b => b.Quantity > 0 && b.AverageCost > 0).ToList();
@@ -236,7 +228,7 @@ public class InventoryRecipeService : IInventoryRecipeService
         }
 
         // Never costed into stock yet (for example bought but not transferred to
-        // the kitchen): fall back to the most recent purchase price paid.
+        // the store orders use): fall back to the most recent purchase price paid.
         var missing = ids.Where(id => costs.GetValueOrDefault(id) <= 0).ToList();
         if (missing.Count > 0)
         {

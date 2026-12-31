@@ -52,6 +52,9 @@ public class PurchaseReceiptDto
     public Guid LocationId { get; init; }
     public string LocationName { get; init; } = string.Empty;
     public DateTime ReceivedAt { get; init; }
+
+    /// <summary>Branch that recorded it; a shared store shows records of every branch using it.</summary>
+    public string BranchName { get; init; } = string.Empty;
     public string? Note { get; init; }
     public decimal TotalCost { get; init; }
     public Guid? CreatedByUserId { get; init; }
@@ -107,6 +110,9 @@ public class StockTransferDto
     public string FromLocationName { get; init; } = string.Empty;
     public Guid ToLocationId { get; init; }
     public string ToLocationName { get; init; } = string.Empty;
+
+    /// <summary>Branch that recorded it; a shared store shows records of every branch using it.</summary>
+    public string BranchName { get; init; } = string.Empty;
     public string? Note { get; init; }
     public decimal TotalCost { get; init; }
     public Guid? CreatedByUserId { get; init; }

@@ -58,4 +58,10 @@ public class RestaurantSettings : BranchScopedEntity
     public bool FinanceDeductSalesTax { get; set; } = true;
 
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+
+    /// <summary>Store that prepared orders take ingredients from. Null uses the branch's first store.</summary>
+    public Guid? InventoryOrderStoreId { get; set; }
+
+    /// <summary>Store new purchases go to by default. Null uses the branch's first store.</summary>
+    public Guid? InventoryPurchaseStoreId { get; set; }
 }

@@ -146,8 +146,12 @@ public class InventoryStockService : IInventoryStockService
 
     public async Task<PagedResponse<PurchaseReceiptDto>> GetPurchasesAsync(PurchasesQuery query, CancellationToken ct = default)
     {
+        // A shared store shows what every branch delivered to it, so the stock on hand adds up.
+        var (unscoped, branchId, storeIds) = await ScopeAsync(ct);
         var receipts = _db.PurchaseReceipts
+            .IgnoreQueryFilters()
             .AsNoTracking()
+            .Where(r => unscoped || r.BranchId == branchId || storeIds.Contains(r.LocationId))
             .Include(r => r.Location)
             .Include(r => r.Lines).ThenInclude(l => l.Item).ThenInclude(i => i.BaseUnit)
             .Include(r => r.Lines).ThenInclude(l => l.Unit)
@@ -182,8 +186,9 @@ public class InventoryStockService : IInventoryStockService
             .Take(query.PageSize)
             .ToListAsync(ct);
 
+        var names = await BranchNamesAsync(rows.Select(r => r.BranchId), ct);
         return PagedResponse<PurchaseReceiptDto>.Ok(
-            rows.Select(MapPurchase).ToList(),
+            rows.Select(r => MapPurchase(r, names.GetValueOrDefault(r.BranchId))).ToList(),
             PaginationMeta.Create(query.Page, query.PageSize, total));
     }
 
@@ -329,8 +334,12 @@ public class InventoryStockService : IInventoryStockService
 
     public async Task<PagedResponse<StockTransferDto>> GetTransfersAsync(TransfersQuery query, CancellationToken ct = default)
     {
+        var (unscoped, branchId, storeIds) = await ScopeAsync(ct);
         var transfers = _db.StockTransfers
+            .IgnoreQueryFilters()
             .AsNoTracking()
+            .Where(t => unscoped || t.BranchId == branchId
+                || storeIds.Contains(t.FromLocationId) || storeIds.Contains(t.ToLocationId))
             .Include(t => t.FromLocation)
             .Include(t => t.ToLocation)
             .Include(t => t.Lines).ThenInclude(l => l.Item).ThenInclude(i => i.BaseUnit)
@@ -369,8 +378,9 @@ public class InventoryStockService : IInventoryStockService
             .Take(query.PageSize)
             .ToListAsync(ct);
 
+        var names = await BranchNamesAsync(rows.Select(t => t.BranchId), ct);
         return PagedResponse<StockTransferDto>.Ok(
-            rows.Select(MapTransfer).ToList(),
+            rows.Select(t => MapTransfer(t, names.GetValueOrDefault(t.BranchId))).ToList(),
             PaginationMeta.Create(query.Page, query.PageSize, total));
     }
 
@@ -514,8 +524,19 @@ public class InventoryStockService : IInventoryStockService
         return items.ToDictionary(i => i.Id);
     }
 
+    private async Task<(bool Unscoped, Guid BranchId, List<Guid> StoreIds)> ScopeAsync(CancellationToken ct)
+        => (_db.TenantFiltersDisabled, _db.TenantBranchId, await BranchStores.Available(_db).Select(l => l.Id).ToListAsync(ct));
+
+    private async Task<Dictionary<Guid, string>> BranchNamesAsync(IEnumerable<Guid> branchIds, CancellationToken ct)
+    {
+        var ids = branchIds.Distinct().ToList();
+        return await _db.Branches.AsNoTracking()
+            .Where(b => ids.Contains(b.Id))
+            .ToDictionaryAsync(b => b.Id, b => b.Name, ct);
+    }
+
     private async Task<InventoryLocation?> FindLocationAsync(Guid id, CancellationToken ct)
-        => await _db.InventoryLocations.FirstOrDefaultAsync(l => l.Id == id, ct);
+        => await BranchStores.Available(_db).FirstOrDefaultAsync(l => l.Id == id, ct);
 
     private async Task<Dictionary<Guid, InventoryBalance>> LoadBalancesAsync(
         IReadOnlyCollection<Guid> itemIds,
@@ -526,13 +547,14 @@ public class InventoryStockService : IInventoryStockService
             .ToDictionaryAsync(b => b.ItemId, b => b, ct);
 
 
-    private static PurchaseReceiptDto MapPurchase(PurchaseReceipt receipt) => new()
+    private static PurchaseReceiptDto MapPurchase(PurchaseReceipt receipt, string? branchName = null) => new()
     {
         Id = receipt.Id,
         Reference = receipt.Reference,
         LocationId = receipt.LocationId,
         LocationName = receipt.Location?.Name ?? string.Empty,
         ReceivedAt = receipt.ReceivedAt,
+        BranchName = branchName ?? string.Empty,
         Note = receipt.Note,
         TotalCost = receipt.TotalCost,
         CreatedByUserId = receipt.CreatedByUserId,
@@ -554,7 +576,7 @@ public class InventoryStockService : IInventoryStockService
         }).ToList()
     };
 
-    private static StockTransferDto MapTransfer(StockTransfer transfer) => new()
+    private static StockTransferDto MapTransfer(StockTransfer transfer, string? branchName = null) => new()
     {
         Id = transfer.Id,
         Reference = transfer.Reference,
@@ -562,6 +584,7 @@ public class InventoryStockService : IInventoryStockService
         FromLocationName = transfer.FromLocation?.Name ?? string.Empty,
         ToLocationId = transfer.ToLocationId,
         ToLocationName = transfer.ToLocation?.Name ?? string.Empty,
+        BranchName = branchName ?? string.Empty,
         Note = transfer.Note,
         TotalCost = transfer.TotalCost,
         CreatedByUserId = transfer.CreatedByUserId,

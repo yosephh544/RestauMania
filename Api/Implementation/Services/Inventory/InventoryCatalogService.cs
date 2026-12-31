@@ -119,15 +119,20 @@ public class InventoryCatalogService : IInventoryCatalogService
 
     public async Task<List<InventoryLocationDto>> GetLocationsAsync(CancellationToken ct = default)
     {
-        var locations = await _db.InventoryLocations
-            .AsNoTracking()
-            .Where(l => l.IsActive)
-            .OrderBy(l => l.SortOrder)
-            .ThenBy(l => l.Name)
-            .ToListAsync(ct);
+        var stores = await BranchStores.Available(_db).AsNoTracking().Include(l => l.Branches).ToListAsync(ct);
+        var orders = await BranchStores.ForOrdersAsync(_db, ct);
+        var purchases = await BranchStores.ForPurchasesAsync(_db, ct);
+        var branchCount = await _db.Branches.CountAsync(b => b.IsActive, ct);
 
-        return locations
-            .Select(l => new InventoryLocationDto { Id = l.Id, Code = l.Code, Name = l.Name })
+        return stores
+            .Select(l => new InventoryLocationDto
+            {
+                Id = l.Id,
+                Name = l.Name,
+                IsShared = l.AllBranches ? branchCount > 1 : l.Branches.Count > 1,
+                IsOrderStore = l.Id == orders?.Id,
+                IsPurchaseStore = l.Id == purchases?.Id
+            })
             .ToList();
     }
 
@@ -216,9 +221,8 @@ public class InventoryCatalogService : IInventoryCatalogService
             });
         }
 
-        var locations = await _db.InventoryLocations
-            .Where(l => l.IsActive)
-            .ToListAsync(ct);
+        // Every store of the restaurant: items are shared by all branches.
+        var locations = await _db.InventoryLocations.ToListAsync(ct);
 
         foreach (var location in locations)
         {
@@ -340,7 +344,7 @@ public class InventoryCatalogService : IInventoryCatalogService
 
     public async Task<List<InventoryBalanceDto>> GetBalancesAsync(InventoryStockQuery query, CancellationToken ct = default)
     {
-        var location = await FindLocationAsync(query.LocationCode, ct);
+        var location = await FindLocationAsync(query.LocationId, ct);
 
         var balances = _db.InventoryBalances
             .AsNoTracking()
@@ -381,7 +385,7 @@ public class InventoryCatalogService : IInventoryCatalogService
             throw new ValidationException("UnitCost", "The unit cost cannot be negative.");
 
         var item = await LoadItemAsync(request.ItemId, ct);
-        var location = await FindLocationAsync(request.LocationId.ToString(), ct);
+        var location = await FindLocationAsync(request.LocationId, ct);
 
         var itemUnit = item.Units.FirstOrDefault(u => u.UnitId == request.UnitId)
             ?? throw new ValidationException("UnitId", "The selected unit is not configured for this item.");
@@ -459,18 +463,9 @@ public class InventoryCatalogService : IInventoryCatalogService
                .FirstOrDefaultAsync(i => i.Id == id, ct)
            ?? throw new NotFoundException("InventoryItem", id);
 
-    private async Task<InventoryLocation> FindLocationAsync(string codeOrId, CancellationToken ct)
-    {
-        if (Guid.TryParse(codeOrId, out var locationId))
-        {
-            return await _db.InventoryLocations.FirstOrDefaultAsync(l => l.Id == locationId, ct)
-                ?? throw new NotFoundException("InventoryLocation", locationId);
-        }
-
-        var code = (codeOrId ?? string.Empty).Trim().ToUpperInvariant();
-        return await _db.InventoryLocations.FirstOrDefaultAsync(l => l.Code == code, ct)
-            ?? throw new NotFoundException("InventoryLocation", code);
-    }
+    private async Task<InventoryLocation> FindLocationAsync(Guid id, CancellationToken ct)
+        => await BranchStores.Available(_db).FirstOrDefaultAsync(l => l.Id == id, ct)
+           ?? throw new NotFoundException("InventoryLocation", id);
 
     private async Task<Dictionary<Guid, UnitOfMeasure>> LoadUnitDictionaryAsync(CancellationToken ct)
         => await _db.UnitsOfMeasure

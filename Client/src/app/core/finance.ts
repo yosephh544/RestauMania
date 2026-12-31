@@ -297,7 +297,6 @@ export const FINANCE_CASH_SOURCE_LABEL: Record<string, string> = {
 /** Tabs the signed-in person may open, in menu order. */
 export function financeTabs(can: (permission: string) => boolean): { label: string; path: string; icon: IconName }[] {
   const tabs: { label: string; path: string; icon: IconName; permission: string }[] = [
-    { label: 'Profit report', path: '/finance/report', icon: 'chart', permission: FinancePermissions.reports },
     { label: 'Expenses & income', path: '/finance/entries', icon: 'wallet', permission: FinancePermissions.view },
     { label: 'Recurring bills', path: '/finance/recurring', icon: 'retract', permission: FinancePermissions.view },
     { label: 'Payroll', path: '/finance/payroll', icon: 'users', permission: FinancePermissions.payroll },
@@ -314,6 +313,10 @@ export const financeGuard: CanActivateFn = (route) => {
 };
 
 export const financeHome: RedirectFunction = () => firstFinancePath(inject(AuthService));
+
+/** The profit report now lives in the Reports page, so old links land on its tab. */
+export const profitReportRedirect: RedirectFunction = () =>
+  inject(Router).createUrlTree(['/manager/reports'], { queryParams: { tab: 'profit' } });
 
 function firstFinancePath(auth: AuthService): string {
   return financeTabs((permission) => auth.can(permission))[0]?.path ?? auth.home();

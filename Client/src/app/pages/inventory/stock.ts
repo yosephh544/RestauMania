@@ -1,12 +1,10 @@
 import { Component, computed, HostListener, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { TranslatePipe, translate } from '../../core/i18n';
 import {
   defaultUnitId,
   INVENTORY_SEARCH_DEBOUNCE_MS,
-  InventoryLocationCode,
-  inventoryLocationLabel,
   InventoryPermissions,
 } from '../../core/inventory';
 import { money } from '../../core/models';
@@ -24,16 +22,28 @@ interface OpeningDraft {
 
 @Component({
   selector: 'app-inventory-stock',
-  imports: [FormsModule, Icon, TranslatePipe],
+  imports: [FormsModule, Icon, RouterLink, TranslatePipe],
   template: `
     <div class="page">
       <div class="page-head">
         <div>
           <div class="eyebrow">{{ 'Inventory' | t }}</div>
-          <h1 class="page-title">{{ locationLabel() }}</h1>
-          <p class="page-sub">{{ 'Live balances for every item kept in this location.' | t }}</p>
+          <h1 class="page-title">{{ location()?.name ?? ('Stock' | t) }}</h1>
+          <p class="page-sub">
+            {{ 'Live balances for every item kept in this location.' | t }}
+            @if (location()?.isShared) {
+              {{ 'Other branches use this store too.' | t }}
+            }
+          </p>
         </div>
         <div class="head-actions">
+          @if (store.inventoryLocations().length > 1) {
+            <select class="select" style="width: auto" [attr.aria-label]="'Store' | t" [ngModel]="locationId()" (ngModelChange)="pickStore($event)">
+              @for (option of store.inventoryLocations(); track option.id) {
+                <option [ngValue]="option.id">{{ option.name }}</option>
+              }
+            </select>
+          }
           <div class="search">
             <app-icon name="search" />
             <input
@@ -66,7 +76,7 @@ interface OpeningDraft {
             <button class="btn btn-ghost btn-sm" type="button" (click)="clearFilters()">{{ 'Clear filters' | t }}</button>
           }
           @if (canAdjust()) {
-            <button class="btn btn-primary" type="button" (click)="openOpening()" [disabled]="!store.inventoryItems().length">
+            <button class="btn btn-primary" type="button" (click)="openOpening()" [disabled]="!store.inventoryItems().length || !location()">
               <app-icon name="plus" /> {{ 'Opening stock' | t }}
             </button>
           }
@@ -147,6 +157,9 @@ interface OpeningDraft {
                         <button class="btn btn-secondary btn-sm" type="button" (click)="clearFilters()">
                           {{ 'Clear filters' | t }}
                         </button>
+                      } @else if (!location()) {
+                        <strong>{{ 'No stores yet' | t }}</strong>
+                        <a class="btn btn-secondary btn-sm" routerLink="/inventory/stores">{{ 'Open stores' | t }}</a>
                       } @else {
                         <strong>{{ 'Nothing here yet' | t }}</strong>
                         <span>{{ 'Post opening stock or add items to the catalogue first.' | t }}</span>
@@ -209,7 +222,7 @@ interface OpeningDraft {
                 </div>
               </div>
               <span class="hint">
-                {{ 'Location' | t }}: {{ locationLabel() }} · {{ 'Value' | t }}:
+                {{ 'Location' | t }}: {{ location()?.name }} · {{ 'Value' | t }}:
                 {{ money(openingValue()) }}
               </span>
             </div>
@@ -227,10 +240,9 @@ interface OpeningDraft {
 })
 export class InventoryStockPage implements OnInit {
   protected readonly store = inject(Store);
-  private readonly route = inject(ActivatedRoute);
   private readonly toast = inject(ToastService);
 
-  protected readonly locationCode = signal<InventoryLocationCode>(InventoryLocationCode.Main);
+  protected readonly locationId = signal('');
   protected readonly search = signal('');
   protected readonly lowOnly = signal(false);
   protected readonly hideZero = signal(false);
@@ -244,9 +256,7 @@ export class InventoryStockPage implements OnInit {
 
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
 
-  protected readonly locationLabel = computed(() =>
-    inventoryLocationLabel(this.locationCode(), this.store.inventoryLocations()),
-  );
+  protected readonly location = computed(() => this.store.inventoryLocations().find((l) => l.id === this.locationId()));
 
   protected readonly hasFilters = computed(() => !!this.search().trim() || this.lowOnly() || this.hideZero());
   protected readonly lowCount = computed(() => this.stock().filter((row) => row.isLow && row.isActive).length);
@@ -259,10 +269,15 @@ export class InventoryStockPage implements OnInit {
   }
 
   async ngOnInit(): Promise<void> {
-    const code = (this.route.snapshot.data['locationCode'] as InventoryLocationCode | undefined) ?? InventoryLocationCode.Main;
-    this.locationCode.set(code);
     await this.store.loadInventoryCatalogue();
+    const stores = this.store.inventoryLocations();
+    this.locationId.set((stores.find((l) => l.isPurchaseStore) ?? stores[0])?.id ?? '');
     await this.reload();
+  }
+
+  protected pickStore(id: string): void {
+    this.locationId.set(id);
+    void this.reload();
   }
 
   protected onSearch(value: string): void {
@@ -324,7 +339,7 @@ export class InventoryStockPage implements OnInit {
     if (this.openingBusy()) return;
 
     const draft = this.openingDraft;
-    const location = this.store.inventoryLocations().find((l) => l.code === this.locationCode());
+    const location = this.location();
     const quantity = Number(draft.quantity);
     const unitCost = Number(draft.unitCost);
 
@@ -368,7 +383,11 @@ export class InventoryStockPage implements OnInit {
   }
 
   private async reload(): Promise<void> {
-    await this.store.loadInventoryStock(this.locationCode(), {
+    if (!this.locationId()) {
+      this.store.inventoryStock.set([]);
+      return;
+    }
+    await this.store.loadInventoryStock(this.locationId(), {
       search: this.search(),
       lowOnly: this.lowOnly(),
       hideZero: this.hideZero(),

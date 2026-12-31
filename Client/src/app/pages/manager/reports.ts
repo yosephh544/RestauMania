@@ -1,16 +1,19 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
+import { FinancePermissions } from '../../core/finance';
 import { locale, TranslatePipe, translate } from '../../core/i18n';
 import { CancellationItem, IssueReason, money, OrderReportItem, OrderStatus, OrderType, PaymentStatus, periodLabel, periodStart, ReportPeriod, SalesSummary, Station, StationReport } from '../../core/models';
 import { Store } from '../../core/store';
 import { ToastService } from '../../core/toast.service';
+import { FinanceReportPanel } from '../finance/report';
 import { Icon, IconName } from '../../shared/icon';
 
-type Tab = 'sales' | 'orders' | 'items' | 'waiters' | 'cancellations' | 'kitchen';
+type Tab = 'sales' | 'orders' | 'items' | 'waiters' | 'cancellations' | 'kitchen' | 'profit';
 type OrderFilter = 'all' | 'unpaid' | 'pending' | 'paid' | 'refunded';
 
 @Component({
   selector: 'app-reports',
-  imports: [Icon, TranslatePipe],
+  imports: [FinanceReportPanel, Icon, TranslatePipe],
   template: `
     <div class="page">
       <div class="page-head">
@@ -20,12 +23,14 @@ type OrderFilter = 'all' | 'unpaid' | 'pending' | 'paid' | 'refunded';
           <p class="page-sub">{{ 'Sales, collections, staff, menu demand, cancellations and station timing.' | t }}</p>
         </div>
         <div class="head-actions">
-          <div class="seg">
-            <button type="button" [class.active]="period() === 'today'" (click)="setPeriod('today')">{{ 'Today' | t }}</button>
-            <button type="button" [class.active]="period() === 'week'" (click)="setPeriod('week')">{{ 'This week' | t }}</button>
-            <button type="button" [class.active]="period() === 'month'" (click)="setPeriod('month')">{{ 'This month' | t }}</button>
-          </div>
-          <button class="btn btn-secondary" type="button" (click)="exportOpen.set(true)"><app-icon name="printer" /> {{ 'Export' | t }}</button>
+          @if (tab() !== 'profit') {
+            <div class="seg">
+              <button type="button" [class.active]="period() === 'today'" (click)="setPeriod('today')">{{ 'Today' | t }}</button>
+              <button type="button" [class.active]="period() === 'week'" (click)="setPeriod('week')">{{ 'This week' | t }}</button>
+              <button type="button" [class.active]="period() === 'month'" (click)="setPeriod('month')">{{ 'This month' | t }}</button>
+            </div>
+            <button class="btn btn-secondary" type="button" (click)="exportOpen.set(true)"><app-icon name="printer" /> {{ 'Export' | t }}</button>
+          }
         </div>
       </div>
 
@@ -38,10 +43,19 @@ type OrderFilter = 'all' | 'unpaid' | 'pending' | 'paid' | 'refunded';
             <button type="button" [class.active]="tab() === 'waiters'" (click)="tab.set('waiters')">{{ 'Waiters' | t }}</button>
             <button type="button" [class.active]="tab() === 'cancellations'" (click)="tab.set('cancellations')">{{ 'Cancellations' | t }}</button>
             <button type="button" [class.active]="tab() === 'kitchen'" (click)="tab.set('kitchen')">{{ 'Kitchen & bar' | t }}</button>
+            @if (financeAvailable()) {
+              <button type="button" [class.active]="tab() === 'profit'" (click)="tab.set('profit')">{{ 'Profit report' | t }}</button>
+            }
           </div>
-          <span class="tiny muted">{{ 'Range:' | t }} {{ rangeLabel() }}</span>
+          @if (tab() !== 'profit') {
+            <span class="tiny muted">{{ 'Range:' | t }} {{ rangeLabel() }}</span>
+          }
         </div>
       </div>
+
+      @if (tab() === 'profit' && financeAvailable()) {
+        <app-finance-report />
+      }
 
       @if (tab() === 'sales') {
         <div class="grid grid-4" style="margin-bottom: 18px">
@@ -692,8 +706,12 @@ type OrderFilter = 'all' | 'unpaid' | 'pending' | 'paid' | 'refunded';
 export class ReportsPage implements OnInit {
   private readonly store = inject(Store);
   private readonly toast = inject(ToastService);
+  private readonly route = inject(ActivatedRoute);
 
   protected readonly money = money;
+  protected readonly financeAvailable = computed(
+    () => this.store.settings().financeAllowed && this.store.can(FinancePermissions.reports),
+  );
   protected readonly tab = signal<Tab>('sales');
   protected readonly period = signal<ReportPeriod>('today');
   protected readonly orderFilter = signal<OrderFilter>('all');
@@ -725,6 +743,9 @@ export class ReportsPage implements OnInit {
   protected readonly barStation = computed(() => this.store.reports().barStation);
 
   async ngOnInit(): Promise<void> {
+    if (this.route.snapshot.queryParamMap.get('tab') === 'profit' && this.financeAvailable()) {
+      this.tab.set('profit');
+    }
     await this.reload();
   }
 
@@ -953,7 +974,9 @@ export class ReportsPage implements OnInit {
               ? 'Waiters'
               : this.tab() === 'cancellations'
                 ? 'Cancellations'
-                : 'Kitchen & bar';
+                : this.tab() === 'profit'
+                  ? 'Profit report'
+                  : 'Kitchen & bar';
     return localize ? translate(label) : label;
   }
 

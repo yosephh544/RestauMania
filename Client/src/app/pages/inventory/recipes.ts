@@ -170,7 +170,7 @@ interface RecipeUnitOption {
                     <th>{{ 'Ingredient' | t }}</th>
                     <th>{{ 'Unit' | t }}</th>
                     <th class="t-right">{{ 'Quantity per item' | t }}</th>
-                    <th class="t-right">{{ 'Kitchen unit cost' | t }}</th>
+                    <th class="t-right">{{ 'Unit cost' | t }}</th>
                     <th class="t-right">{{ 'Line cost' | t }}</th>
                     <th></th>
                   </tr>

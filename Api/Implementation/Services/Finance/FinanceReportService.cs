@@ -477,8 +477,10 @@ public class FinanceReportService : IFinanceReportService
             .Where(t => branchIds.Contains(t.BranchId) && t.PayoutStatus == PayoutStatus.Unsettled)
             .SumAsync(t => t.TipAmount, ct);
         // Negative balances are missing deliveries, not negative assets.
-        var stock = await _db.InventoryBalances.AsNoTracking().IgnoreQueryFilters()
-            .Where(b => branchIds.Contains(b.BranchId) && b.Quantity > 0m)
+        // A store shared by several branches counts once here, in full.
+        var stock = await _db.InventoryBalances.AsNoTracking()
+            .Where(b => b.Quantity > 0m
+                && (b.Location.AllBranches || b.Location.Branches.Any(l => branchIds.Contains(l.BranchId))))
             .SumAsync(b => b.Quantity * b.AverageCost, ct);
 
         return new FinancePositionDto

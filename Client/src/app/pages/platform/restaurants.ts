@@ -5,6 +5,7 @@ import { assetUrl } from '../../core/api.config';
 import { isDigits, isOptionalPhone } from '../../core/input-guard';
 import { Role, ROLE_LABEL, roleFrom } from '../../core/models';
 import { ToastService } from '../../core/toast.service';
+import { StoreSetup } from '../../shared/store-setup';
 import { BranchPicker, BranchTarget, CURRENT_BRANCH_ONLY } from '../../shared/branch-picker';
 import { Icon } from '../../shared/icon';
 import { QrMenuCard } from '../../shared/qr-menu-card';
@@ -123,7 +124,7 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
 
 @Component({
   selector: 'app-platform-restaurants',
-  imports: [BranchPicker, FormsModule, Icon, QrMenuCard],
+  imports: [BranchPicker, FormsModule, Icon, QrMenuCard, StoreSetup],
   template: `
     <div class="page">
       @if (selected(); as restaurant) {
@@ -515,6 +516,12 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
               }
             </div>
           </div>
+
+          @if (restaurant.inventoryAllowed) {
+            <div style="margin-bottom: 16px">
+              <app-store-setup [restaurantId]="restaurant.id" />
+            </div>
+          }
 
           <div style="margin-bottom: 16px">
             <app-qr-menu-card

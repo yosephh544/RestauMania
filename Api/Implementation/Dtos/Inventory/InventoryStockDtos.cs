@@ -1,5 +1,3 @@
-using RestaurantManagement.Infrustructure.Enums.Inventory;
-
 namespace RestaurantManagement.Implementation.Dtos.Inventory;
 
 public class InventoryBalanceDto{
@@ -21,8 +19,7 @@ public class InventoryBalanceDto{
 
 public class InventoryStockQuery
 {
-    /// <summary>Location code from <see cref="InventoryLocationCode"/>.</summary>
-    public string LocationCode { get; set; } = InventoryLocationCode.Main.ToCode();
+    public Guid LocationId { get; set; }
 
     public string? Search { get; set; }
 

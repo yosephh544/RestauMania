@@ -52,34 +52,29 @@ const STATEMENT: StatementLine[] = [
   selector: 'app-finance-report',
   imports: [FormsModule, Icon, ProfitChart, RouterLink, TranslatePipe],
   template: `
-    <div class="page">
-      <div class="page-head">
-        <div>
-          <div class="eyebrow">{{ 'Finance' | t }}</div>
-          <h1 class="page-title">{{ 'Profit report' | t }}</h1>
-          <p class="page-sub">{{ rangeText() }}</p>
+    <div class="finance-report">
+      <div class="report-bar">
+        <div class="controls">
+          <div class="seg">
+            @for (option of presets; track option.id) {
+              <button type="button" [class.active]="preset() === option.id" (click)="choose(option.id)">{{ option.label | t }}</button>
+            }
+          </div>
+          @if (preset() === 'custom') {
+            <input class="input" type="date" [attr.aria-label]="'From date' | t" [ngModel]="from()" (ngModelChange)="from.set($event)" />
+            <input class="input" type="date" [attr.aria-label]="'To date' | t" [ngModel]="to()" (ngModelChange)="to.set($event)" />
+          }
+          @if (isOwner()) {
+            <label class="row small" style="gap: 8px">
+              <input type="checkbox" [ngModel]="allBranches()" (ngModelChange)="allBranches.set($event)" /> {{ 'All branches together' | t }}
+            </label>
+          }
         </div>
         <div class="head-actions">
+          <span class="tiny muted">{{ rangeText() }}</span>
           <button class="btn btn-secondary" type="button" [disabled]="!report()" (click)="exportCsv()">{{ 'Excel (CSV)' | t }}</button>
           <button class="btn btn-secondary" type="button" [disabled]="!report() || exporting()" (click)="exportPdf()"><app-icon name="printer" /> {{ 'PDF' | t }}</button>
         </div>
-      </div>
-
-      <div class="controls">
-        <div class="seg">
-          @for (option of presets; track option.id) {
-            <button type="button" [class.active]="preset() === option.id" (click)="choose(option.id)">{{ option.label | t }}</button>
-          }
-        </div>
-        @if (preset() === 'custom') {
-          <input class="input" type="date" [attr.aria-label]="'From date' | t" [ngModel]="from()" (ngModelChange)="from.set($event)" />
-          <input class="input" type="date" [attr.aria-label]="'To date' | t" [ngModel]="to()" (ngModelChange)="to.set($event)" />
-        }
-        @if (isOwner()) {
-          <label class="row small" style="gap: 8px">
-            <input type="checkbox" [ngModel]="allBranches()" (ngModelChange)="allBranches.set($event)" /> {{ 'All branches together' | t }}
-          </label>
-        }
       </div>
 
       @if (error()) {
@@ -305,7 +300,9 @@ const STATEMENT: StatementLine[] = [
   `,
   styles: [
     `
-      .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 18px; }
+      .report-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+      .report-bar .controls { margin-bottom: 0; }
+      .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
       .controls .input { width: 150px; }
       /* Let wide tables scroll inside their card on a phone instead of stretching the page. */
       .split > * { min-width: 0; }
@@ -317,7 +314,7 @@ const STATEMENT: StatementLine[] = [
     `,
   ],
 })
-export class FinanceReportPage {
+export class FinanceReportPanel {
   protected readonly api = inject(FinanceApi);
   private readonly auth = inject(AuthService);
   private readonly store = inject(Store);

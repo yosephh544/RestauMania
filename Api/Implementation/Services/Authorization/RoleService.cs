@@ -103,12 +103,6 @@ public class RoleService : IRoleService
         if (unknown.Count > 0)
             throw new ValidationException("Permissions", $"Unknown permissions: {string.Join(", ", unknown)}.");
 
-        var reserved = requestedNames.Where(name => Permissions.SuperAdminOnly.Contains(name)).ToList();
-        if (reserved.Count > 0)
-            throw new ValidationException(
-                "Permissions",
-                $"Only the SuperAdmin can hold: {string.Join(", ", reserved)}.");
-
         // Nobody hands out a permission they do not hold themselves.
         if (!actorIsSuperAdmin && _currentUser.UserId is { } actorId)
         {

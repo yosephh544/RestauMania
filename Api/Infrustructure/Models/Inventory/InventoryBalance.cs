@@ -4,9 +4,10 @@ namespace RestaurantManagement.Infrustructure.Models.Inventory;
 
 /// <summary>
 /// Current quantity and moving-average cost of one item at one location.
-/// One row per item/location; updated only inside stock posting transactions.
+/// One row per item/location, shared by every branch that uses the location; updated only
+/// inside stock posting transactions.
 /// </summary>
-public class InventoryBalance : BranchScopedEntity
+public class InventoryBalance : RestaurantScopedEntity
 {
     public Guid Id { get; set; }
 

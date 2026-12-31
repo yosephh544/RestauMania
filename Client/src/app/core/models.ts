@@ -917,10 +917,36 @@ export interface InventoryUnit {
   isActive: boolean;
 }
 
+/** A store the current branch can use. */
 export interface InventoryLocation {
   id: string;
-  code: string;
   name: string;
+  isShared: boolean;
+  isOrderStore: boolean;
+  isPurchaseStore: boolean;
+}
+
+export interface InventoryStore {
+  id: string;
+  name: string;
+  allBranches: boolean;
+  branchIds: string[];
+  isActive: boolean;
+  itemsInStock: number;
+  stockValue: number;
+}
+
+export interface BranchStores {
+  branchId: string;
+  branchName: string;
+  orderStoreId: string | null;
+  purchaseStoreId: string | null;
+}
+
+export interface InventoryStoreSetup {
+  canEdit: boolean;
+  stores: InventoryStore[];
+  branches: BranchStores[];
 }
 
 export interface InventoryItemUnit {
@@ -1034,6 +1060,7 @@ export interface PurchaseReceipt {
   reference: string;
   locationId: string;
   locationName: string;
+  branchName: string;
   receivedAt: string;
   note?: string | null;
   totalCost: number;
@@ -1076,6 +1103,7 @@ export interface StockTransfer {
   fromLocationName: string;
   toLocationId: string;
   toLocationName: string;
+  branchName: string;
   note?: string | null;
   totalCost: number;
   createdByUserId?: string | null;

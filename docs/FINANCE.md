@@ -46,4 +46,6 @@ Net sales − cost of food and drinks = gross profit. Gross profit + other incom
 
 - Income tax and pension are not calculated. Enter them as payroll deductions, and record what is paid to the government as an expense.
 - Inventory does not store how a delivery was paid, so purchases are treated as paid on arrival.
+- When branches share a store, a purchase counts as a cost of the branch that recorded it. Use the inventory usage rule for a fair profit per branch.
+- Stock value counts every store the branch uses, so a shared store appears in full in each of its branches and once in the all-branches report.
 - Equipment is a cost on the day it is bought; there is no depreciation.

@@ -578,11 +578,11 @@ export class Store {
   }
 
   async loadInventoryStock(
-    locationCode: string,
+    locationId: string,
     options: { search?: string; lowOnly?: boolean; hideZero?: boolean } = {},
   ): Promise<void> {
     await this.guard(async () => {
-      const params = new URLSearchParams({ locationCode });
+      const params = new URLSearchParams({ locationId });
       if (options.search?.trim()) params.set('search', options.search.trim());
       if (options.lowOnly) params.set('lowOnly', 'true');
       if (options.hideZero) params.set('hideZero', 'true');

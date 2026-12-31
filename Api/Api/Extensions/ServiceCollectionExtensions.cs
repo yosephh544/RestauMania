@@ -230,6 +230,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IInventoryCatalogService, InventoryCatalogService>();
         services.AddScoped<IInventoryStockService, InventoryStockService>();
         services.AddScoped<IInventoryRecipeService, InventoryRecipeService>();
+        services.AddScoped<IInventoryStoreService, InventoryStoreService>();
         services.AddScoped<IOrderInventoryService, InventoryConsumptionService>();
         services.AddScoped<IFinanceNumberService, DailyNumberService>();
         services.AddScoped<IFinanceService, FinanceService>();

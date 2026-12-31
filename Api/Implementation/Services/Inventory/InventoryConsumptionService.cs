@@ -13,12 +13,11 @@ namespace RestaurantManagement.Implementation.Services.Inventory;
 /// <summary>
 /// Turns a station "preparation started" event into ingredient movements. Consumed
 /// quantities and unit costs are snapshotted, so later recipe or cost edits never
-/// rewrite history. Stock is taken from the kitchen store; the main store is only
-/// touched through explicit transfers.
+/// rewrite history. Stock is taken from the store the owner chose for the branch's orders;
+/// other stores are only touched through explicit transfers.
 /// </summary>
 public class InventoryConsumptionService : IOrderInventoryService
 {
-    private static readonly string KitchenLocationCode = InventoryLocationCode.Kitchen.ToCode();
     private static readonly string OrderItemReference = StockReferenceType.OrderItem.ToString();
 
     private readonly RestaurantDbContext _db;
@@ -96,14 +95,12 @@ public class InventoryConsumptionService : IOrderInventoryService
         if (requirements.Count == 0)
             return;
 
-        var kitchen = await _db.InventoryLocations
-            .AsNoTracking()
-            .FirstOrDefaultAsync(l => l.Code == KitchenLocationCode, ct)
-            ?? throw new ConflictException("The kitchen inventory location is not configured.");
+        var store = await BranchStores.ForOrdersAsync(_db, ct)
+            ?? throw new ConflictException(BranchStores.MissingStoreMessage);
 
         var itemIds = requirements.Select(r => r.Line.InventoryItemId).Distinct().ToList();
         var balances = await _db.InventoryBalances
-            .Where(b => b.LocationId == kitchen.Id && itemIds.Contains(b.ItemId))
+            .Where(b => b.LocationId == store.Id && itemIds.Contains(b.ItemId))
             .ToDictionaryAsync(b => b.ItemId, b => b, ct);
 
         var totals = requirements
@@ -122,7 +119,7 @@ public class InventoryConsumptionService : IOrderInventoryService
                     var unit = line.InventoryItem?.BaseUnit?.Code ?? string.Empty;
                     throw new ValidationException(
                         "Stock",
-                        $"Not enough {name} in the kitchen: available {available:0.###} {unit}, required {required:0.###} {unit}.");
+                        $"Not enough {name} in {store.Name}: available {available:0.###} {unit}, required {required:0.###} {unit}.");
                 }
             }
         }
@@ -143,7 +140,7 @@ public class InventoryConsumptionService : IOrderInventoryService
                     {
                         Id = Guid.NewGuid(),
                         ItemId = line.InventoryItemId,
-                        LocationId = kitchen.Id
+                        LocationId = store.Id
                     };
                     _db.InventoryBalances.Add(balance);
                     balances[line.InventoryItemId] = balance;
@@ -157,7 +154,7 @@ public class InventoryConsumptionService : IOrderInventoryService
                 {
                     Id = Guid.NewGuid(),
                     ItemId = line.InventoryItemId,
-                    LocationId = kitchen.Id,
+                    LocationId = store.Id,
                     Type = StockTransactionType.Consumption,
                     QuantityDelta = -quantity,
                     UnitCost = unitCost,
