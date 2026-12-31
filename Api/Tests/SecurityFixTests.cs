@@ -42,16 +42,16 @@ public sealed class SecurityFixTests
     private static RestaurantDbContext Database(string name, ITenantContext? tenant = null) =>
         new(new DbContextOptionsBuilder<RestaurantDbContext>().UseInMemoryDatabase(name).Options, tenant);
 
-    // ---- M2: PIN sign-in only for floor roles ----
+    // ---- M2: PIN sign-in for every restaurant role ----
 
     [Theory]
     [InlineData(Roles.SuperAdmin, false)]
-    [InlineData(Roles.Owner, false)]
-    [InlineData(Roles.Manager, false)]
+    [InlineData(Roles.Owner, true)]
+    [InlineData(Roles.Manager, true)]
     [InlineData(Roles.Waiter, true)]
     [InlineData(Roles.Cashier, true)]
     [InlineData(Roles.Kitchen, true)]
-    public void Only_floor_roles_may_use_a_pin(string role, bool allowed) =>
+    public void Every_restaurant_role_may_use_a_pin(string role, bool allowed) =>
         Assert.Equal(allowed, Roles.CanUsePin(role));
 
     // ---- C2: role edits stay inside one restaurant ----

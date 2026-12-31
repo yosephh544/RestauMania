@@ -72,7 +72,7 @@ public class UserService : IUserService
             ?? throw new ValidationException("Role", "Role does not exist or is inactive.");
 
         if (!string.IsNullOrWhiteSpace(request.Pin) && !Roles.CanUsePin(roleName))
-            throw new ValidationException("Pin", "Owner and Manager accounts sign in with a password only.");
+            throw new ValidationException("Pin", "This account must sign in with a password only.");
 
         if (UsesPassword(roleName) && string.IsNullOrWhiteSpace(request.Password))
             throw new ValidationException("Password", "Set a password so this account can sign in.");
@@ -225,10 +225,10 @@ public class UserService : IUserService
 
         var credentialsChanged = false;
         if (!string.IsNullOrWhiteSpace(request.Pin) && !Roles.CanUsePin(finalRoleName))
-            throw new ValidationException("Pin", "Owner and Manager accounts sign in with a password only.");
+            throw new ValidationException("Pin", "This account must sign in with a password only.");
         if (!Roles.CanUsePin(finalRoleName) && user.PinHash is not null)
         {
-            // Promoted to a privileged role: the old floor PIN must stop working.
+            // Platform accounts never keep a PIN.
             user.PinHash = null;
             credentialsChanged = true;
         }

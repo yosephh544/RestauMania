@@ -122,10 +122,10 @@ public class AuthService : IAuthService
             throw new UnauthorizedException(ErrorMessages.InvalidCredentials);
         }
 
-        // A 4-6 digit PIN is too weak for accounts that manage staff, money or settings.
+        // Only the platform SuperAdmin account is refused PIN sign-in.
         if (pinSignIn && !Roles.CanUsePin(user.RoleEntity?.Name ?? user.Role.ToString()))
         {
-            _logger.LogWarning("PIN sign-in refused for privileged account {Username}.", username);
+            _logger.LogWarning("PIN sign-in refused for account {Username}.", username);
             _auditLog.Security("signin", "refused", username, user.Id, $"{attemptKind}: PIN not allowed for this role");
             throw new ForbiddenException("This account must sign in with its password.");
         }
@@ -380,7 +380,7 @@ public class AuthService : IAuthService
         var passwordChange = !string.IsNullOrWhiteSpace(request.NewPassword);
         var pinChange = !string.IsNullOrWhiteSpace(request.NewPin);
         if (pinChange && !Roles.CanUsePin(user.RoleEntity?.Name ?? user.Role.ToString()))
-            throw new ValidationException("NewPin", "Owner and Manager accounts sign in with a password only.");
+            throw new ValidationException("NewPin", "This account must sign in with a password only.");
         var firstPin = pinChange && string.IsNullOrEmpty(user.PinHash);
 
         // A borrowed session must not be able to rename the account or plant a PIN.

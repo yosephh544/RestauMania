@@ -411,7 +411,7 @@ interface UserDraft {
                 <input id="user-pin" class="input" [(ngModel)]="draft.pin" maxlength="6" inputmode="numeric" autocomplete="off" data-format="digits" pattern="[0-9]{4,6}" />
               </div>
             </div>
-            <p class="tiny muted mt-3"> {{ 'Staff sign in with their username and password. Waiters and kitchen staff can also use a 4-digit PIN on shared devices.' | t }} </p>
+            <p class="tiny muted mt-3"> {{ 'Staff sign in with their username and password. Any staff member can also set a 4–6 digit PIN on shared devices.' | t }} </p>
             @if (error()) {
               <div class="auth-error mt-3">{{ error() }}</div>
             }

@@ -139,7 +139,7 @@ import { ThemeToggleComponent } from '../../shared/theme-toggle';
               @if (mode() === 'PIN') {
                 <span>{{ 'Use your password if you have not set a PIN.' | t }}</span>
               } @else {
-                <span>{{ 'Waiter, kitchen and bar staff can switch to Device PIN.' | t }}</span>
+                <span>{{ 'Staff with a PIN can switch to Device PIN.' | t }}</span>
               }
             </div>
 

@@ -75,7 +75,7 @@ public class AuthController : ApiControllerBase
     }
 
     /// <summary>
-    /// Fast 4-to-6 digit PIN authentication by username for waiters on mobile devices and kitchen KDS terminals.
+    /// Fast 4-to-6 digit PIN authentication by username for staff on shared devices and KDS terminals.
     /// </summary>
     [HttpPost("pin-login")]
     [AllowAnonymous]
