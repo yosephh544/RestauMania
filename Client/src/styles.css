@@ -5698,6 +5698,10 @@ body {
   gap: 10px;
 }
 
+[data-theme='light'] .sidebar-wordmark app-wordmark {
+  color: #000;
+}
+
 .sidebar-wordmark .sidebar-product-mark {
   width: 38px;
   height: 38px;

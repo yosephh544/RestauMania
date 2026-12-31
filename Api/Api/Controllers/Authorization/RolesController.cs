@@ -30,6 +30,15 @@ public class RolesController : ApiControllerBase
         => OkResponse(await _roleService.GetRolesAsync(ct));
 
     /// <summary>
+    /// Lists every permission a role can be granted, for building permission editors.
+    /// </summary>
+    [HttpGet("permissions")]
+    [ProducesResponseType(typeof(Infrustructure.Common.Responses.ApiResponse<List<string>>), 200)]
+    [Permission(Permissions.RolesManage)]
+    public async Task<IActionResult> GetPermissions(CancellationToken ct)
+        => OkResponse(await _roleService.GetPermissionsAsync(ct));
+
+    /// <summary>
     /// Replaces a role's permission set. The Owner role is immutable.
     /// </summary>
     [HttpPut("{roleId:guid}/permissions")]

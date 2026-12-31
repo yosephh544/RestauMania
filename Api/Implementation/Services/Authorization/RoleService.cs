@@ -61,6 +61,13 @@ public class RoleService : IRoleService
         return result;
     }
 
+    public async Task<List<string>> GetPermissionsAsync(CancellationToken ct = default) =>
+        await _dbContext.Permissions
+            .AsNoTracking()
+            .OrderBy(p => p.Name)
+            .Select(p => p.Name)
+            .ToListAsync(ct);
+
     public async Task<RoleResponse> UpdatePermissionsAsync(
         Guid roleId,
         UpdateRolePermissionsRequest request,

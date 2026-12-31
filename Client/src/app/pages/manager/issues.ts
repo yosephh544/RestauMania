@@ -86,7 +86,7 @@ import { Icon } from '../../shared/icon';
                   · {{ clock(issue.createdAt) }}
                 </div>
                 <div class="row" style="gap: 6px">
-                  @if (!issue.resolved) {
+                  @if (!issue.resolved && canResolve()) {
                     <button class="btn btn-sm btn-primary" type="button" (click)="resolve(issue.id)">{{ 'Resolve' | t }}</button>
                   }
                 </div>
@@ -113,6 +113,7 @@ export class ManagerIssuesPage {
   protected readonly clock = clock;
   protected readonly tab = signal<'OPEN' | 'RESOLVED' | 'ALL'>('OPEN');
   protected readonly query = signal('');
+  protected readonly canResolve = computed(() => this.store.can('issues.resolve'));
 
   protected readonly openCount = computed(() => this.store.openIssues().length);
 

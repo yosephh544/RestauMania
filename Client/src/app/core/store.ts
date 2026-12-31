@@ -52,6 +52,7 @@ import {
   PaymentStatusInfo,
   PayoutStatus,
   Reports,
+  RoleInfo,
   roleFrom,
   SalesSummary,
   Settings,
@@ -438,6 +439,8 @@ export class Store {
   readonly issues = signal<Issue[]>([]);
   readonly audit = signal<AuditEvent[]>([]);
   readonly users = signal<StaffUser[]>([]);
+  readonly roles = signal<RoleInfo[]>([]);
+  readonly rolePermissions = signal<string[]>([]);
   readonly shifts = signal<ShiftDefinition[]>([]);
   readonly shiftSchedule = signal<ShiftDay[]>([]);
   readonly myShift = signal<MyShift | null>(null);
@@ -521,7 +524,7 @@ export class Store {
     if (this.can('bar.view')) jobs.push(this.loadBar());
     if (this.can('payments.view')) jobs.push(this.loadBills(), this.loadPayments());
     if (this.can('tips.view_all')) jobs.push(this.loadTips());
-    if (this.can('reports.view')) jobs.push(this.loadAudit());
+    if (this.can('audit.view')) jobs.push(this.loadAudit());
     if (this.can('users.view')) jobs.push(this.loadUsers());
     if (this.can('shifts.view')) jobs.push(this.loadShifts());
     await Promise.allSettled(jobs);
@@ -1558,6 +1561,26 @@ export class Store {
     });
   }
 
+  async loadRoles(): Promise<void> {
+    await this.guard(async () => {
+      this.roles.set(await this.api.get<RoleInfo[]>('/roles'));
+    });
+  }
+
+  async loadRolePermissionsCatalog(): Promise<void> {
+    await this.guard(async () => {
+      this.rolePermissions.set(await this.api.get<string[]>('/roles/permissions'));
+    });
+  }
+
+  async saveRolePermissions(roleId: string, permissions: string[]): Promise<Result<RoleInfo>> {
+    return await this.guard(async () => {
+      const saved = await this.api.put<RoleInfo>(`/roles/${roleId}/permissions`, { permissions });
+      this.roles.update((list) => list.map((role) => (role.id === saved.id ? saved : role)));
+      return saved;
+    });
+  }
+
   async toggleUserActive(userId: string, active: boolean): Promise<Result> {
     return await this.guard(async () => {
       await this.api.patch(`/users/${userId}/status`, { isActive: active });
@@ -1652,6 +1675,8 @@ export class Store {
     this.issues.set([]);
     this.audit.set([]);
     this.users.set([]);
+    this.roles.set([]);
+    this.rolePermissions.set([]);
     this.shifts.set([]);
     this.shiftSchedule.set([]);
     this.myShift.set(null);

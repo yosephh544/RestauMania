@@ -1,12 +1,13 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { TranslatePipe, translate } from '../../core/i18n';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../core/auth.service';
 import { isOptionalPhone } from '../../core/input-guard';
-import { DefaultShiftSummary, initials, isAdminRole, Role, ROLE_LABEL, shiftRange, StaffUser } from '../../core/models';
+import { DefaultShiftSummary, initials, isAdminRole, Role, ROLE_LABEL, roleFrom, RoleInfo, shiftRange, StaffUser } from '../../core/models';
+import { PermissionGroup, permissionGroups, roleModuleLabels } from '../../core/permissions';
 import { Store } from '../../core/store';
 import { ToastService } from '../../core/toast.service';
-import { Icon } from '../../shared/icon';
+import { Icon, IconName } from '../../shared/icon';
 
 interface RoleCard {
   role: Role;
@@ -172,30 +173,130 @@ interface UserDraft {
 
       <div class="page-head" style="margin-top: 26px; margin-bottom: 12px">
         <div>
-          <h2 class="page-title" style="font-size: 18px">{{ 'What each role can do' | t }}</h2>
-          <p class="page-sub">{{ 'Screens and actions are shown based on the signed-in role.' | t }}</p>
+          @if (canManageRoles()) {
+            <h2 class="page-title" style="font-size: 18px">{{ 'Role permissions' | t }}</h2>
+            <p class="page-sub">{{ 'Choose what each role can see and do. Changes reach each person the next time their screen loads or refreshes.' | t }}</p>
+          } @else {
+            <h2 class="page-title" style="font-size: 18px">{{ 'What each role can do' | t }}</h2>
+            <p class="page-sub">{{ 'Screens and actions are shown based on the signed-in role.' | t }}</p>
+          }
         </div>
       </div>
 
-      <div class="grid grid-3">
-        @for (card of roleCards; track card.role) {
-          <div class="card card-pad">
-            <div class="row" style="gap: 9px; margin-bottom: 8px">
-              <span class="stat-icon" style="margin: 0"><app-icon [name]="card.icon" /></span>
-              <div>
-                <strong>{{ roleLabel(card.role) }}</strong>
-                <div class="tiny muted">{{ card.blurb | t }}</div>
+      @if (canManageRoles()) {
+        <div class="grid grid-3">
+          @for (role of managedRoles(); track role.id) {
+            <div class="card card-pad role-perm-card">
+              <div class="row" style="gap: 9px">
+                <span class="stat-icon" style="margin: 0"><app-icon [name]="roleIcon(role.name)" /></span>
+                <div>
+                  <strong>{{ roleTitle(role) }}</strong>
+                  <div class="tiny muted">{{ role.userCount }} {{ 'staff' | t }}</div>
+                </div>
+              </div>
+              @if (isImmutableRole(role.name)) {
+                <div class="tiny muted" style="margin-top: 12px">{{ 'Always has every permission' | t }}</div>
+              } @else if (role.permissions.length) {
+                <div class="chip-row" style="margin-top: 12px; gap: 6px">
+                  @for (module of modulesFor(role); track module) {
+                    <span class="pill pill-grey no-dot">{{ module | t }}</span>
+                  }
+                </div>
+              } @else {
+                <div class="tiny muted" style="margin-top: 12px">{{ 'No permissions' | t }}</div>
+              }
+              <div class="between" style="margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px">
+                <span class="tiny muted">{{ role.permissions.length }} {{ 'permissions' | t }}</span>
+                @if (canEditRole(role)) {
+                  <button class="btn btn-sm btn-secondary" type="button" (click)="openPermissions(role)">
+                    <app-icon name="edit" /> {{ 'Edit permissions' | t }}
+                  </button>
+                } @else if (!isImmutableRole(role.name)) {
+                  <span class="tiny muted">{{ 'Managed by the platform' | t }}</span>
+                }
               </div>
             </div>
-            <ul style="margin: 0; padding-left: 18px; font-size: 12px; color: var(--muted); line-height: 1.7">
-              @for (permission of card.can; track permission) {
-                <li>{{ permission | t }}</li>
-              }
-            </ul>
-          </div>
-        }
-      </div>
+          } @empty {
+            <div class="card empty" style="grid-column: 1 / -1; padding: 40px 20px">
+              <strong>{{ 'Loading roles…' | t }}</strong>
+            </div>
+          }
+        </div>
+      } @else {
+        <div class="grid grid-3">
+          @for (card of roleCards; track card.role) {
+            <div class="card card-pad">
+              <div class="row" style="gap: 9px; margin-bottom: 8px">
+                <span class="stat-icon" style="margin: 0"><app-icon [name]="card.icon" /></span>
+                <div>
+                  <strong>{{ roleLabel(card.role) }}</strong>
+                  <div class="tiny muted">{{ card.blurb | t }}</div>
+                </div>
+              </div>
+              <ul style="margin: 0; padding-left: 18px; font-size: 12px; color: var(--muted); line-height: 1.7">
+                @for (permission of card.can; track permission) {
+                  <li>{{ permission | t }}</li>
+                }
+              </ul>
+            </div>
+          }
+        </div>
+      }
     </div>
+
+    @if (permissionRole(); as role) {
+      <div class="modal-backdrop" (click)="closePermissions()">
+        <div class="modal wide" (click)="$event.stopPropagation()">
+          <div class="modal-head">
+            <div>
+              <h3>{{ 'Edit permissions' | t }} — {{ roleTitle(role) }}</h3>
+              <p>{{ role.userCount }} {{ 'staff' | t }} · {{ draftCount() }} {{ 'permissions' | t }}</p>
+            </div>
+            <button class="modal-close" type="button" (click)="closePermissions()"><app-icon name="x" /></button>
+          </div>
+          <div class="modal-body">
+            @if (restrictedPermissions()) {
+              <p class="tiny muted" style="margin: 0 0 12px">{{ 'You can only grant permissions you hold.' | t }}</p>
+            }
+            <div class="perm-groups">
+              @for (group of permissionGroupList(); track group.key) {
+                <section class="perm-group">
+                  <div class="perm-group-head">
+                    <strong>{{ group.label | t }}</strong>
+                    <button class="btn btn-sm btn-ghost" type="button" (click)="toggleGroup(group)">
+                      {{ groupAllSelected(group) ? ('Clear all' | t) : ('Select all' | t) }}
+                    </button>
+                  </div>
+                  @for (option of group.options; track option.name) {
+                    <label class="perm-check" [class.locked]="!canToggle(option.name)">
+                      <input
+                        type="checkbox"
+                        [checked]="draftHas(option.name)"
+                        [disabled]="!canToggle(option.name)"
+                        (change)="togglePermission(option.name, $any($event.target).checked)"
+                      />
+                      <span>
+                        <span class="perm-label">{{ option.label | t }}</span>
+                        <span class="tiny muted">{{ option.name }}</span>
+                      </span>
+                    </label>
+                  }
+                </section>
+              }
+            </div>
+            @if (permissionError()) {
+              <div class="auth-error mt-3">{{ permissionError() }}</div>
+            }
+          </div>
+          <div class="modal-foot">
+            <button class="btn btn-ghost" type="button" (click)="closePermissions()">{{ 'Cancel' | t }}</button>
+            <button class="btn btn-primary" type="button" [disabled]="permissionBusy()" (click)="savePermissions()">
+              {{ permissionBusy() ? ('Saving…' | t) : ('Save permissions' | t) }}
+            </button>
+          </div>
+        </div>
+      </div>
+    }
 
     @if (modalOpen()) {
       <div class="modal-backdrop" (click)="modalOpen.set(false)">
@@ -325,8 +426,60 @@ interface UserDraft {
       </div>
     }
   `,
+  styles: [
+    `
+      .role-perm-card {
+        display: flex;
+        flex-direction: column;
+      }
+      .role-perm-card .between {
+        margin-top: auto;
+      }
+      .perm-groups {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+      }
+      .perm-group {
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 12px 14px;
+      }
+      .perm-group-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 6px;
+      }
+      .perm-check {
+        display: flex;
+        align-items: flex-start;
+        gap: 9px;
+        padding: 6px 0;
+        cursor: pointer;
+        font-size: 13px;
+      }
+      .perm-check input {
+        margin-top: 2px;
+        accent-color: var(--brand);
+      }
+      .perm-check .perm-label {
+        display: block;
+      }
+      .perm-check.locked {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+      @media (max-width: 720px) {
+        .perm-groups {
+          grid-template-columns: 1fr;
+        }
+      }
+    `,
+  ],
 })
-export class UsersPage {
+export class UsersPage implements OnInit {
   protected readonly store = inject(Store);
   private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
@@ -586,6 +739,137 @@ export class UsersPage {
       return;
     }
     this.toast.show(member.active ? translate('{name} deactivated', { name: member.name }) : translate('{name} reactivated', { name: member.name }));
+  }
+
+  protected readonly canManageRoles = computed(() => this.store.can('roles.manage'));
+  protected readonly permissionRole = signal<RoleInfo | null>(null);
+  protected readonly permissionDraft = signal<Set<string>>(new Set());
+  protected readonly permissionBusy = signal(false);
+  protected readonly permissionError = signal('');
+
+  protected readonly managedRoles = computed(() =>
+    [...this.store.roles()]
+      .filter((role) => roleFrom(role.name) !== Role.SuperAdmin)
+      .sort((a, b) => this.roleRank[roleFrom(a.name)] - this.roleRank[roleFrom(b.name)]),
+  );
+
+  protected readonly permissionGroupList = computed(() => permissionGroups(this.store.rolePermissions()));
+  protected readonly draftCount = computed(() => this.permissionDraft().size);
+  protected readonly restrictedPermissions = computed(() => {
+    const catalog = this.store.rolePermissions();
+    return catalog.some((name) => !this.auth.can(name));
+  });
+
+  ngOnInit(): void {
+    if (this.canManageRoles()) {
+      void Promise.all([this.store.loadRoles(), this.store.loadRolePermissionsCatalog()]);
+    }
+  }
+
+  protected roleTitle(role: RoleInfo): string {
+    const key = roleFrom(role.name);
+    return translate(ROLE_LABEL[key] ?? role.name);
+  }
+
+  protected roleIcon(name: string): IconName {
+    switch (roleFrom(name)) {
+      case Role.Owner:
+      case Role.SuperAdmin:
+        return 'shield';
+      case Role.Manager:
+        return 'chart';
+      case Role.Cashier:
+        return 'bill';
+      case Role.Waiter:
+        return 'utensils';
+      case Role.Kitchen:
+        return 'table';
+      case Role.Bartender:
+        return 'glass';
+      case Role.Storekeeper:
+        return 'bag';
+      default:
+        return 'users';
+    }
+  }
+
+  protected isImmutableRole(name: string): boolean {
+    const role = roleFrom(name);
+    return role === Role.Owner || role === Role.SuperAdmin;
+  }
+
+  protected modulesFor(role: RoleInfo): string[] {
+    return roleModuleLabels(role.permissions);
+  }
+
+  protected canEditRole(role: RoleInfo): boolean {
+    const actor = this.auth.user()?.role;
+    if (!actor || this.isImmutableRole(role.name)) return false;
+    return this.roleRank[actor] < this.roleRank[roleFrom(role.name)];
+  }
+
+  protected openPermissions(role: RoleInfo): void {
+    if (!this.canEditRole(role)) return;
+    this.permissionRole.set(role);
+    this.permissionDraft.set(new Set(role.permissions));
+    this.permissionError.set('');
+  }
+
+  protected closePermissions(): void {
+    if (this.permissionBusy()) return;
+    this.permissionRole.set(null);
+  }
+
+  protected draftHas(name: string): boolean {
+    return this.permissionDraft().has(name);
+  }
+
+  protected canToggle(name: string): boolean {
+    if (this.auth.can(name)) return true;
+    const role = this.permissionRole();
+    return !!role && role.permissions.includes(name) && this.permissionDraft().has(name);
+  }
+
+  protected togglePermission(name: string, checked: boolean): void {
+    if (!this.canToggle(name)) return;
+    const draft = new Set(this.permissionDraft());
+    if (checked) draft.add(name);
+    else draft.delete(name);
+    this.permissionDraft.set(draft);
+  }
+
+  protected groupAllSelected(group: PermissionGroup): boolean {
+    const draft = this.permissionDraft();
+    return group.options.every((option) => draft.has(option.name));
+  }
+
+  protected toggleGroup(group: PermissionGroup): void {
+    const draft = new Set(this.permissionDraft());
+    const shouldAdd = !this.groupAllSelected(group);
+    for (const option of group.options) {
+      if (shouldAdd) {
+        if (this.canToggle(option.name)) draft.add(option.name);
+      } else {
+        draft.delete(option.name);
+      }
+    }
+    this.permissionDraft.set(draft);
+  }
+
+  protected async savePermissions(): Promise<void> {
+    const role = this.permissionRole();
+    if (!role || this.permissionBusy()) return;
+    this.permissionBusy.set(true);
+    this.permissionError.set('');
+    const result = await this.store.saveRolePermissions(role.id, [...this.permissionDraft()]);
+    this.permissionBusy.set(false);
+    if (!result.ok) {
+      this.permissionError.set(result.error);
+      return;
+    }
+    this.toast.show(translate('Permissions updated for {role}', { role: this.roleTitle(result.data) }));
+    this.permissionRole.set(null);
+    await this.auth.reloadProfile();
   }
 
   private blank(): UserDraft {

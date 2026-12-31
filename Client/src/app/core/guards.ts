@@ -27,16 +27,27 @@ export const roleGuard: CanActivateFn = (route) => {
   return router.createUrlTree([ROLE_HOME[user.role]]);
 };
 
-/** Allows entry when the user holds any of the route's permissions. */
+/** Allows entry when the user holds any of `permissions` and all of `allPermissions`. */
 export const permissionGuard: CanActivateFn = (route, state) => {
   const auth = inject(AuthService);
   const router = inject(Router);
   const user = auth.user();
   if (!user) return router.createUrlTree(['/login'], { queryParams: { redirect: state.url } });
   const permissions = (route.data['permissions'] as string[] | undefined) ?? [];
-  if (permissions.length === 0 || permissions.some((permission) => auth.can(permission))) return true;
-  return router.createUrlTree([auth.home()]);
+  const allPermissions = (route.data['allPermissions'] as string[] | undefined) ?? [];
+  const anyGranted = permissions.length === 0 || permissions.some((permission) => auth.can(permission));
+  const allGranted = allPermissions.every((permission) => auth.can(permission));
+  if (anyGranted && allGranted) return true;
+  return router.createUrlTree([fallbackAfterDenied(auth, state.url)]);
 };
+
+/** Never bounce back to the same guarded page when the role's home is no longer permitted. */
+export function fallbackAfterDenied(auth: AuthService, deniedUrl: string): string {
+  const home = auth.home();
+  const current = deniedUrl.split(/[?#]/)[0];
+  if (current === home) return '/profile';
+  return home;
+}
 
 export const homeGuard: CanActivateFn = () => {
   const auth = inject(AuthService);

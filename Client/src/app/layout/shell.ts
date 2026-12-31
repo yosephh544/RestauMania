@@ -400,10 +400,32 @@ export class Shell implements OnDestroy {
     // Platform operators are not bound to a tenant, so there is nothing to refresh.
     if (this.isPlatform()) return;
 
+    await this.auth.reloadProfile();
     await this.store.refreshAll();
     if (this.auth.isAuthed()) {
       this.notifications.start();
       if (this.auth.can('users.update')) void this.resets.load();
+    }
+  }
+
+  private permissionSyncBusy = false;
+
+  /** Picks up role permission changes made by an owner or manager without a manual reload. */
+  @HostListener('window:focus')
+  protected async onWindowFocus(): Promise<void> {
+    if (this.permissionSyncBusy || this.isPlatform() || !this.auth.isAuthed()) return;
+    this.permissionSyncBusy = true;
+    try {
+      const before = [...this.auth.permissions()].sort().join('|');
+      await this.auth.reloadProfile();
+      const after = [...this.auth.permissions()].sort().join('|');
+      if (before === after) return;
+      this.store.reset();
+      await this.store.refreshAll();
+      const url = this.router.url.split(/[?#]/)[0];
+      if (url !== '/' && url !== '/profile') await this.router.navigateByUrl(this.auth.home());
+    } finally {
+      this.permissionSyncBusy = false;
     }
   }
 
@@ -490,52 +512,56 @@ export class Shell implements OnDestroy {
     const bills = this.store.openBills().length;
 
     if (role === Role.Waiter) {
-      const waiterItems: NavItem[] = [
-        { label: t('New Order'), path: '/waiter/new', icon: 'plus' },
-        { label: t('My Orders'), path: '/waiter/orders', icon: 'receipt' },
-        { label: t('Kitchen & Bar Issues'), path: '/waiter/issues', icon: 'alert', count: issues },
-        { label: t('My Performance'), path: '/waiter/reports', icon: 'chart' },
-      ];
-      if (this.onlineServicesActive()) waiterItems.splice(2, 0, { label: t('QR Orders'), path: '/qr-orders', icon: 'qr' });
-      return [{ label: t('Workspace'), items: this.withGranted(waiterItems) }];
+      const waiterItems: NavItem[] = [];
+      if (this.store.can('orders.create')) waiterItems.push({ label: t('New Order'), path: '/waiter/new', icon: 'plus' });
+      if (this.store.can('orders.view')) {
+        waiterItems.push({ label: t('My Orders'), path: '/waiter/orders', icon: 'receipt' });
+        if (this.onlineServicesActive()) waiterItems.push({ label: t('QR Orders'), path: '/qr-orders', icon: 'qr' });
+        waiterItems.push({ label: t('Kitchen & Bar Issues'), path: '/waiter/issues', icon: 'alert', count: issues });
+        waiterItems.push({ label: t('My Performance'), path: '/waiter/reports', icon: 'chart' });
+      }
+      const items = this.withGranted(waiterItems);
+      return items.length ? [{ label: t('Workspace'), items }] : [];
     }
 
     if (role === Role.Kitchen) {
-      return [
-        {
-          label: t('Workspace'),
-          items: this.withGranted([
-            { label: t('Kitchen Board'), path: '/kitchen', icon: 'table', count: queue },
-            { label: t('Kitchen Performance'), path: '/kitchen/reports', icon: 'chart' },
-          ]),
-        },
-      ];
+      const kitchenItems: NavItem[] = [];
+      if (this.store.can('kitchen.view')) {
+        kitchenItems.push(
+          { label: t('Kitchen Board'), path: '/kitchen', icon: 'table', count: queue },
+          { label: t('Kitchen Performance'), path: '/kitchen/reports', icon: 'chart' },
+        );
+      }
+      const items = this.withGranted(kitchenItems);
+      return items.length ? [{ label: t('Workspace'), items }] : [];
     }
 
     if (role === Role.Bartender) {
-      return [
-        {
-          label: t('Workspace'),
-          items: this.withGranted([
-            { label: t('Bar Board'), path: '/bar', icon: 'glass', count: this.store.barQueue().length },
-            { label: t('Bar Performance'), path: '/bar/reports', icon: 'chart' },
-          ]),
-        },
-      ];
+      const barItems: NavItem[] = [];
+      if (this.store.can('bar.view')) {
+        barItems.push(
+          { label: t('Bar Board'), path: '/bar', icon: 'glass', count: this.store.barQueue().length },
+          { label: t('Bar Performance'), path: '/bar/reports', icon: 'chart' },
+        );
+      }
+      const items = this.withGranted(barItems);
+      return items.length ? [{ label: t('Workspace'), items }] : [];
     }
 
     if (role === Role.Cashier) {
-      return [
-        {
-          label: t('Workspace'),
-          items: this.withGranted([
-            { label: t('Open Bills'), path: '/cashier/bills', icon: 'bill', count: bills },
-            { label: t('Payments'), path: '/cashier/payments', icon: 'card' },
-            { label: t('Reports'), path: '/cashier/reports', icon: 'chart' },
-            ...(this.onlineServicesActive() ? [{ label: t('Bookings'), path: '/bookings', icon: 'clock' as IconName }] : []),
-          ]),
-        },
-      ];
+      const cashierItems: NavItem[] = [];
+      if (this.store.can('payments.view')) {
+        cashierItems.push(
+          { label: t('Open Bills'), path: '/cashier/bills', icon: 'bill', count: bills },
+          { label: t('Payments'), path: '/cashier/payments', icon: 'card' },
+        );
+      }
+      if (this.store.can('reports.view')) cashierItems.push({ label: t('Reports'), path: '/cashier/reports', icon: 'chart' });
+      if (this.onlineServicesActive() && this.store.can('tables.view')) {
+        cashierItems.push({ label: t('Bookings'), path: '/bookings', icon: 'clock' });
+      }
+      const items = this.withGranted(cashierItems);
+      return items.length ? [{ label: t('Workspace'), items }] : [];
     }
 
     if (role === Role.Storekeeper) {
@@ -569,25 +595,22 @@ export class Shell implements OnDestroy {
       ];
     }
 
-    const items: NavItem[] = [
-      { label: t('Overview'), path: '/manager', icon: 'home' },
-      { label: t('Payments'), path: '/cashier/payments', icon: 'card' },
-      { label: t('Reports'), path: '/manager/reports', icon: 'chart' },
-      { label: t('Staff'), path: '/manager/staff', icon: 'users' },
-      { label: t('Password resets'), path: '/manager/password-resets', icon: 'lock', count: this.resets.pendingCount() },
-      { label: t('Shifts'), path: '/manager/shifts', icon: 'clock' },
-      { label: t('Kitchen & Bar Issues'), path: '/manager/issues', icon: 'alert', count: issues },
-      { label: t('Audit Log'), path: '/manager/audit', icon: 'clock' },
-      { label: t('Menu'), path: '/manager/menu', icon: 'utensils' },
-    ];
+    const items: NavItem[] = [{ label: t('Overview'), path: '/manager', icon: 'home' }];
+    if (this.store.can('payments.view')) items.push({ label: t('Payments'), path: '/cashier/payments', icon: 'card' });
+    if (this.store.can('reports.view')) items.push({ label: t('Reports'), path: '/manager/reports', icon: 'chart' });
+    if (this.store.can('users.view')) items.push({ label: t('Staff'), path: '/manager/staff', icon: 'users' });
+    if (this.store.can('users.update'))
+      items.push({ label: t('Password resets'), path: '/manager/password-resets', icon: 'lock', count: this.resets.pendingCount() });
+    if (this.store.can('shifts.view')) items.push({ label: t('Shifts'), path: '/manager/shifts', icon: 'clock' });
+    if (this.store.can('orders.view'))
+      items.push({ label: t('Kitchen & Bar Issues'), path: '/manager/issues', icon: 'alert', count: issues });
+    if (this.store.can('audit.view')) items.push({ label: t('Audit Log'), path: '/manager/audit', icon: 'clock' });
+    if (this.store.can('menu.view') && (this.store.can('menu.categories.manage') || this.store.can('menu.items.manage')))
+      items.push({ label: t('Menu'), path: '/manager/menu', icon: 'utensils' });
     if (this.onlineServicesActive()) {
-      items.push({ label: t('QR Orders'), path: '/qr-orders', icon: 'qr' });
-      items.push({ label: t('Bookings'), path: '/bookings', icon: 'clock' });
+      if (this.store.can('orders.view')) items.push({ label: t('QR Orders'), path: '/qr-orders', icon: 'qr' });
+      if (this.store.can('tables.view')) items.push({ label: t('Bookings'), path: '/bookings', icon: 'clock' });
     }
-    if (this.inventoryActive() && this.store.can(InventoryPermissions.view))
-      items.push({ label: t('Inventory'), path: '/inventory/items', icon: 'bag', count: this.lowStockCount() || undefined });
-    const finance = this.financeSection();
-    if (finance) items.push({ label: finance.label, path: finance.path, icon: finance.icon });
     return [{ label: t('Workspace'), items: this.withGranted(items) }];
   });
 
@@ -603,7 +626,31 @@ export class Shell implements OnDestroy {
     if (inventory) add({ label: inventory.label, path: inventory.path, icon: inventory.icon, count: this.lowStockCount() || undefined }, (path) => path.startsWith('/inventory/'));
     const finance = this.financeSection();
     if (finance) add({ label: finance.label, path: finance.path, icon: finance.icon }, (path) => path.startsWith('/finance/'));
-    if (this.store.can('users.view')) add({ label: t('Users & Roles'), path: '/admin/users', icon: 'shield' });
+    if (this.store.can('users.view') || this.store.can('roles.manage'))
+      add({ label: t('Users & Roles'), path: '/admin/users', icon: 'shield' });
+    if (this.store.can('reports.view')) {
+      add(
+        { label: t('Reports'), path: '/manager/reports', icon: 'chart' },
+        (path) => path === '/manager/reports' || path === '/cashier/reports',
+      );
+    }
+    if (this.store.can('shifts.view')) add({ label: t('Shifts'), path: '/manager/shifts', icon: 'clock' });
+    if (this.store.can('audit.view')) add({ label: t('Audit Log'), path: '/manager/audit', icon: 'clock' });
+    if (this.store.can('orders.view') && this.store.can('issues.resolve')) {
+      add(
+        { label: t('Kitchen & Bar Issues'), path: '/manager/issues', icon: 'alert', count: this.store.openIssues().length },
+        (path) => path === '/manager/issues' || path === '/waiter/issues',
+      );
+    }
+    if (this.store.can('menu.view') && (this.store.can('menu.categories.manage') || this.store.can('menu.items.manage'))) {
+      add(
+        { label: t('Menu'), path: '/manager/menu', icon: 'utensils' },
+        (path) => path === '/manager/menu',
+      );
+    }
+    if (this.onlineServicesActive() && this.store.can('tables.view') && this.store.can('tables.manage')) {
+      add({ label: t('Bookings'), path: '/bookings', icon: 'clock' }, (path) => path === '/bookings');
+    }
     if (this.canOpenSettings()) add({ label: t('Settings'), path: '/admin/settings', icon: 'settings' });
     return result;
   }

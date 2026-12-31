@@ -44,6 +44,15 @@ export function roleFrom(value: string | null | undefined): Role {
   return normalized in ROLE_LABEL ? (normalized as Role) : Role.Waiter;
 }
 
+export interface RoleInfo {
+  id: string;
+  name: string;
+  description?: string | null;
+  isActive: boolean;
+  permissions: string[];
+  userCount: number;
+}
+
 export interface StaffUser {
   id: string;
   name: string;
