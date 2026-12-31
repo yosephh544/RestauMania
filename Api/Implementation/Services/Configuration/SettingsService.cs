@@ -258,6 +258,7 @@ public class SettingsService : ISettingsService
         PaymentQr = settings.PaymentQrUrl,
         InventoryAllowed = branding.Restaurant?.InventoryAllowed ?? true,
         OnlineServicesAllowed = branding.Restaurant?.OnlineServicesAllowed ?? false,
+        FinanceAllowed = branding.Restaurant?.FinanceAllowed ?? false,
         InventoryBlockNegativeStock = settings.InventoryBlockNegativeStock,
         InventoryAdjustmentApprovalThreshold = settings.InventoryAdjustmentApprovalThreshold
     };

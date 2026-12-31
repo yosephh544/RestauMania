@@ -359,18 +359,50 @@ namespace RestaurantManagement.Api.Migrations
                         onDelete: ReferentialAction.Cascade);
                 });
 
-            // Existing rows predate tenancy, so seed the original single restaurant
-            // as the default tenant and attach every legacy row to it before the
-            // foreign keys and unique indexes below are enforced.
+            // Existing rows predate tenancy, so backfill them into a default tenant.
+            // A brand-new database has no legacy business data and stays tenant-free.
             migrationBuilder.Sql(
                 """
-                IF NOT EXISTS (SELECT 1 FROM [restaurants] WHERE [Id] = '6A3E9F70-2F4C-4C6E-9A4B-0C1D2E3F4A01')
-                    INSERT INTO [restaurants] ([Id], [Name], [Slug], [IsActive], [CreatedAt])
-                    VALUES ('6A3E9F70-2F4C-4C6E-9A4B-0C1D2E3F4A01', N'Majete Corner', N'majete-corner', 1, GETUTCDATE());
+                IF EXISTS (SELECT 1 FROM [waiter_tips])
+                    OR EXISTS (SELECT 1 FROM [user_shifts])
+                    OR EXISTS (SELECT 1 FROM [stock_transfers])
+                    OR EXISTS (SELECT 1 FROM [stock_transfer_lines])
+                    OR EXISTS (SELECT 1 FROM [stock_transactions])
+                    OR EXISTS (SELECT 1 FROM [shifts])
+                    OR EXISTS (SELECT 1 FROM [shift_exceptions])
+                    OR EXISTS (SELECT 1 FROM [restaurant_tables])
+                    OR EXISTS (SELECT 1 FROM [restaurant_settings])
+                    OR EXISTS (SELECT 1 FROM [purchase_receipts])
+                    OR EXISTS (SELECT 1 FROM [purchase_receipt_lines])
+                    OR EXISTS (SELECT 1 FROM [payments])
+                    OR EXISTS (SELECT 1 FROM [orders])
+                    OR EXISTS (SELECT 1 FROM [order_items])
+                    OR EXISTS (SELECT 1 FROM [order_cancellations])
+                    OR EXISTS (SELECT 1 FROM [inventory_setting_audits])
+                    OR EXISTS (SELECT 1 FROM [inventory_locations])
+                    OR EXISTS (SELECT 1 FROM [inventory_balances])
+                    OR EXISTS (SELECT 1 FROM [dining_sessions])
+                    OR EXISTS (SELECT 1 FROM [daily_number_sequences])
+                    OR EXISTS (SELECT 1 FROM [bills])
+                    OR EXISTS (SELECT 1 FROM [bill_items])
+                    OR EXISTS (SELECT 1 FROM [bill_audits])
+                    OR EXISTS (SELECT 1 FROM [menu_items])
+                    OR EXISTS (SELECT 1 FROM [menu_item_recipe_lines])
+                    OR EXISTS (SELECT 1 FROM [menu_categories])
+                    OR EXISTS (SELECT 1 FROM [inventory_items])
+                    OR EXISTS (SELECT 1 FROM [inventory_item_units])
+                    OR EXISTS (SELECT 1 FROM [inventory_categories])
+                    OR EXISTS (SELECT 1 FROM [users])
+                    OR EXISTS (SELECT 1 FROM [refresh_tokens])
+                BEGIN
+                    IF NOT EXISTS (SELECT 1 FROM [restaurants] WHERE [Id] = '6A3E9F70-2F4C-4C6E-9A4B-0C1D2E3F4A01')
+                        INSERT INTO [restaurants] ([Id], [Name], [Slug], [IsActive], [CreatedAt])
+                        VALUES ('6A3E9F70-2F4C-4C6E-9A4B-0C1D2E3F4A01', N'Majete Corner', N'majete-corner', 1, GETUTCDATE());
 
-                IF NOT EXISTS (SELECT 1 FROM [branches] WHERE [Id] = '6A3E9F70-2F4C-4C6E-9A4B-0C1D2E3F4A02')
-                    INSERT INTO [branches] ([Id], [RestaurantId], [Name], [Code], [IsActive], [CreatedAt])
-                    VALUES ('6A3E9F70-2F4C-4C6E-9A4B-0C1D2E3F4A02', '6A3E9F70-2F4C-4C6E-9A4B-0C1D2E3F4A01', N'Main Branch', N'MAIN', 1, GETUTCDATE());
+                    IF NOT EXISTS (SELECT 1 FROM [branches] WHERE [Id] = '6A3E9F70-2F4C-4C6E-9A4B-0C1D2E3F4A02')
+                        INSERT INTO [branches] ([Id], [RestaurantId], [Name], [Code], [IsActive], [CreatedAt])
+                        VALUES ('6A3E9F70-2F4C-4C6E-9A4B-0C1D2E3F4A02', '6A3E9F70-2F4C-4C6E-9A4B-0C1D2E3F4A01', N'Main Branch', N'MAIN', 1, GETUTCDATE());
+                END;
 
                 UPDATE [waiter_tips] SET [BranchId] = '6A3E9F70-2F4C-4C6E-9A4B-0C1D2E3F4A02' WHERE [BranchId] = '00000000-0000-0000-0000-000000000000';
                 UPDATE [user_shifts] SET [BranchId] = '6A3E9F70-2F4C-4C6E-9A4B-0C1D2E3F4A02' WHERE [BranchId] = '00000000-0000-0000-0000-000000000000';
@@ -407,8 +439,6 @@ namespace RestaurantManagement.Api.Migrations
                 UPDATE [users] SET [BranchId] = '6A3E9F70-2F4C-4C6E-9A4B-0C1D2E3F4A02' WHERE [BranchId] IS NULL;
                 UPDATE [refresh_tokens] SET [ActiveBranchId] = '6A3E9F70-2F4C-4C6E-9A4B-0C1D2E3F4A02' WHERE [ActiveBranchId] IS NULL;
 
-                UPDATE [restaurant_settings]
-                SET [RestaurantName] = N'Majete Corner', [BranchName] = N'Main Branch';
                 """);
 
             migrationBuilder.CreateIndex(

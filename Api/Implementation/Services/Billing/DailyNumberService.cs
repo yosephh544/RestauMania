@@ -14,17 +14,26 @@ public interface IDailyNumberService
     Task<string> NextTransferNumberAsync(CancellationToken ct = default);
 }
 
+/// <summary>References for finance entries, e.g. E-261231-003 (expense) and I-261231-001 (income).</summary>
+public interface IFinanceNumberService
+{
+    Task<string> NextExpenseNumberAsync(CancellationToken ct = default);
+    Task<string> NextIncomeNumberAsync(CancellationToken ct = default);
+}
+
 /// <summary>
 /// Allocates readable, per-day ticket numbers such as O-261122-017 and B-261122-004.
 /// The counter row is incremented with a single atomic MERGE so concurrent
 /// requests can never receive the same value.
 /// </summary>
-public class DailyNumberService : IDailyNumberService
+public class DailyNumberService : IDailyNumberService, IFinanceNumberService
 {
     private const string OrderKind = "ORDER";
     private const string BillKind = "BILL";
     private const string PurchaseKind = "PURCHASE";
     private const string TransferKind = "TRANSFER";
+    private const string ExpenseKind = "EXPENSE";
+    private const string IncomeKind = "INCOME";
 
     private readonly RestaurantDbContext _db;
     private readonly ITenantContext _tenant;
@@ -46,6 +55,12 @@ public class DailyNumberService : IDailyNumberService
 
     public Task<string> NextTransferNumberAsync(CancellationToken ct = default)
         => NextAsync(TransferKind, "T", ct);
+
+    public Task<string> NextExpenseNumberAsync(CancellationToken ct = default)
+        => NextAsync(ExpenseKind, "E", ct);
+
+    public Task<string> NextIncomeNumberAsync(CancellationToken ct = default)
+        => NextAsync(IncomeKind, "I", ct);
 
     private async Task<string> NextAsync(string kind, string prefix, CancellationToken ct)
     {

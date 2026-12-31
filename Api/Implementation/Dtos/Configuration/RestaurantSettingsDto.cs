@@ -34,6 +34,8 @@ public class RestaurantSettingsDto
     public bool InventoryAllowed { get; init; }
     /// <summary>Platform switch for online ordering and booking from the public menu.</summary>
     public bool OnlineServicesAllowed { get; init; }
+    /// <summary>Platform switch for the finance module.</summary>
+    public bool FinanceAllowed { get; init; }
     public bool InventoryBlockNegativeStock { get; init; }
     public decimal InventoryAdjustmentApprovalThreshold { get; init; }
 }

@@ -205,6 +205,8 @@ public class PlatformService : IPlatformService
         restaurant.InventoryAllowed = request.InventoryAllowed;
         if (request.OnlineServicesAllowed is { } onlineServicesAllowed)
             restaurant.OnlineServicesAllowed = onlineServicesAllowed;
+        if (request.FinanceAllowed is { } financeAllowed)
+            restaurant.FinanceAllowed = financeAllowed;
         restaurant.UpdatedAt = DateTime.UtcNow;
 
         await _dbContext.SaveChangesAsync(ct);
@@ -424,6 +426,8 @@ public class PlatformService : IPlatformService
             target.PaymentQrUrl = source.PaymentQrUrl;
             target.InventoryBlockNegativeStock = source.InventoryBlockNegativeStock;
             target.InventoryAdjustmentApprovalThreshold = source.InventoryAdjustmentApprovalThreshold;
+            target.FinanceStockCostMethod = source.FinanceStockCostMethod;
+            target.FinanceDeductSalesTax = source.FinanceDeductSalesTax;
             target.UpdatedAt = now;
         }
 
@@ -602,6 +606,7 @@ public class PlatformService : IPlatformService
         IsActive = restaurant.IsActive,
         InventoryAllowed = restaurant.InventoryAllowed,
         OnlineServicesAllowed = restaurant.OnlineServicesAllowed,
+        FinanceAllowed = restaurant.FinanceAllowed,
         BranchCount = branchCount,
         StaffCount = staffCount,
         HasOwner = hasOwner,
@@ -634,6 +639,7 @@ public class PlatformService : IPlatformService
         IsActive = restaurant.IsActive,
         InventoryAllowed = restaurant.InventoryAllowed,
         OnlineServicesAllowed = restaurant.OnlineServicesAllowed,
+        FinanceAllowed = restaurant.FinanceAllowed,
         CreatedAt = restaurant.CreatedAt,
         UpdatedAt = restaurant.UpdatedAt,
         BranchCount = restaurant.Branches.Count,

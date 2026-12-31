@@ -1,12 +1,13 @@
 import { Component, computed, effect, HostListener, inject, OnDestroy, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { AuthService, ROLE_HOME } from '../core/auth.service';
 import { assetUrl } from '../core/api.config';
 import { ApiService } from '../core/api.service';
 import { applyTenantBranding, resetTenantBranding } from '../core/branding';
 import { I18nService, locale, TranslatePipe } from '../core/i18n';
+import { financeTabs } from '../core/finance';
 import { InventoryPermissions } from '../core/inventory';
 import { initials, MyShift, Role, ROLE_LABEL } from '../core/models';
 import { NotificationService } from '../core/notification.service';
@@ -54,7 +55,7 @@ interface SidebarPromo {
 
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, BrandMark, Icon, TranslatePipe, Wordmark, ThemeToggleComponent],
+  imports: [RouterOutlet, RouterLink, BrandMark, Icon, TranslatePipe, Wordmark, ThemeToggleComponent],
   template: `
     <div class="app-shell">
       @if (mobileOpen()) {
@@ -77,9 +78,7 @@ interface SidebarPromo {
               <a
                 class="nav-item"
                 [routerLink]="item.path"
-                routerLinkActive="active"
                 [class.active]="isSectionActive(item)"
-                [routerLinkActiveOptions]="item.path === '/manager' ? { exact: true } : { exact: false }"
                 (click)="mobileOpen.set(false)"
               >
                 <app-icon [name]="item.icon" />
@@ -574,6 +573,8 @@ export class Shell implements OnDestroy {
     }
     if (this.inventoryActive() && this.store.can(InventoryPermissions.view))
       items.push({ label: t('Inventory'), path: '/inventory/items', icon: 'bag' });
+    const finance = this.financeSection();
+    if (finance) items.push({ label: finance.label, path: finance.path, icon: finance.icon });
     return [{ label: t('Workspace'), items }];
   });
 
@@ -628,6 +629,9 @@ export class Shell implements OnDestroy {
       });
     }
 
+    const finance = this.financeSection();
+    if (finance) sections.push(finance);
+
     sections.push({
       label: t('Settings'),
       path: '/admin/settings',
@@ -660,6 +664,19 @@ export class Shell implements OnDestroy {
     };
   });
 
+  /** Finance is switched on by the SuperAdmin; its tabs depend on each person's permissions. */
+  protected readonly financeSection = computed<NavSection | undefined>(() => {
+    if (!this.settings().financeAllowed) return undefined;
+    const tabs = financeTabs((permission) => this.store.can(permission));
+    if (!tabs.length) return undefined;
+    return {
+      label: this.i18n.t('Finance'),
+      path: tabs[0].path,
+      icon: 'wallet',
+      tabs: tabs.map((tab) => ({ ...tab, label: this.i18n.t(tab.label) })),
+    };
+  });
+
   private readonly currentUrl = toSignal(
     this.router.events.pipe(
       filter((event) => event instanceof NavigationEnd),
@@ -672,6 +689,8 @@ export class Shell implements OnDestroy {
     const role = this.user()?.role;
     const inventory = this.inventorySection();
     if (inventory && this.currentUrl().startsWith('/inventory')) return inventory;
+    const finance = this.financeSection();
+    if (finance && this.currentUrl().startsWith('/finance')) return finance;
     if (role !== Role.Owner) return undefined;
     return this.ownerSections().find((section) => section.tabs?.some((tab) => this.matches(tab.path)));
   });
@@ -684,6 +703,7 @@ export class Shell implements OnDestroy {
 
   protected isSectionActive(item: NavItem): boolean {
     const role = this.user()?.role;
+    if (item.path.startsWith('/finance/')) return this.currentUrl().startsWith('/finance');
     if (role !== Role.Owner) return this.matches(item.path);
     const section = this.ownerSections().find((entry) => (entry.tabs?.[0]?.path ?? entry.path) === item.path);
     if (!section) return this.matches(item.path);

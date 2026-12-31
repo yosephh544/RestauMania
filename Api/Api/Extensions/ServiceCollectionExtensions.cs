@@ -13,6 +13,7 @@ using RestaurantManagement.Implementation.Interfaces.Common;
 using RestaurantManagement.Implementation.Services.Common.Auditing;
 using RestaurantManagement.Implementation.Interfaces.Issues;
 using RestaurantManagement.Implementation.Interfaces.Configuration;
+using RestaurantManagement.Implementation.Interfaces.Finance;
 using RestaurantManagement.Implementation.Interfaces.Inventory;
 using RestaurantManagement.Implementation.Interfaces.Stations;
 using RestaurantManagement.Implementation.Interfaces.Tenancy;
@@ -27,6 +28,7 @@ using RestaurantManagement.Implementation.Services.Billing;
 using RestaurantManagement.Implementation.Services.Issues;
 using RestaurantManagement.Implementation.Services.Common;
 using RestaurantManagement.Implementation.Services.Configuration;
+using RestaurantManagement.Implementation.Services.Finance;
 using RestaurantManagement.Implementation.Services.Inventory;
 using RestaurantManagement.Implementation.Services.Stations;
 using RestaurantManagement.Implementation.Services.Tenancy;
@@ -53,7 +55,7 @@ public static class ServiceCollectionExtensions
         var connectionString = configuration.GetConnectionString("DefaultConnection");
         if (string.IsNullOrWhiteSpace(connectionString))
             throw new InvalidOperationException(
-                "ConnectionStrings:DefaultConnection is not configured. Set it with user-secrets, environment variables, or appsettings.Development.json.");
+                "ConnectionStrings:DefaultConnection is not configured. Set it in appsettings.{Environment}.json or the ConnectionStrings__DefaultConnection environment variable.");
 
         // Every create, update and delete is written to the audit log file on save.
         services.AddHttpContextAccessor();
@@ -229,6 +231,10 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IInventoryStockService, InventoryStockService>();
         services.AddScoped<IInventoryRecipeService, InventoryRecipeService>();
         services.AddScoped<IOrderInventoryService, InventoryConsumptionService>();
+        services.AddScoped<IFinanceNumberService, DailyNumberService>();
+        services.AddScoped<IFinanceService, FinanceService>();
+        services.AddScoped<IFinancePayrollService, FinancePayrollService>();
+        services.AddScoped<IFinanceReportService, FinanceReportService>();
         services.AddScoped<IIssueService, IssueService>();
         services.AddScoped<IAuditService, AuditService>();
         services.AddScoped<IShiftService, ShiftService>();

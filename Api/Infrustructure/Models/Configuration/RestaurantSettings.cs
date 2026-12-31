@@ -1,3 +1,4 @@
+using RestaurantManagement.Infrustructure.Enums.Finance;
 using RestaurantManagement.Infrustructure.Models.Common;
 
 namespace RestaurantManagement.Infrustructure.Models.Configuration;
@@ -46,6 +47,15 @@ public class RestaurantSettings : BranchScopedEntity
     /// Zero means every manual adjustment needs approval. Waste is always posted immediately.
     /// </summary>
     public decimal InventoryAdjustmentApprovalThreshold { get; set; }
+
+    /// <summary>Inventory figure the profit report uses as the cost of stock.</summary>
+    public StockCostMethod FinanceStockCostMethod { get; set; } = StockCostMethod.Purchases;
+
+    /// <summary>
+    /// When true (default), tax charged on orders is money held for the tax office and is
+    /// left out of sales in the profit report. Turn off to count sales with tax included.
+    /// </summary>
+    public bool FinanceDeductSalesTax { get; set; } = true;
 
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }

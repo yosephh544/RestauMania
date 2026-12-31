@@ -9,7 +9,7 @@ public class DailyNumberSequence
     /// <summary>Branch the counter belongs to; ticket numbering is per branch.</summary>
     public Guid BranchId { get; set; }
 
-    /// <summary>"ORDER", "BILL", "PURCHASE" or "TRANSFER".</summary>
+    /// <summary>"ORDER", "BILL", "PURCHASE", "TRANSFER", "EXPENSE" or "INCOME".</summary>
     public string Kind { get; set; } = default!;
 
     /// <summary>Local date key in yyMMdd form, e.g. "261122".</summary>

@@ -11,15 +11,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $taskRepoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $taskApiRoot = Join-Path $taskRepoRoot 'Api/Api'
-$taskConfiguration = Get-Content -LiteralPath (Join-Path $taskApiRoot 'appsettings.json') -Raw | ConvertFrom-Json
-$taskConnectionText = $taskConfiguration.ConnectionStrings.DefaultConnection
-$taskDevelopmentPath = Join-Path $taskApiRoot 'appsettings.Development.json'
-if (Test-Path -LiteralPath $taskDevelopmentPath) {
-    $taskDevelopment = Get-Content -LiteralPath $taskDevelopmentPath -Raw | ConvertFrom-Json
-    if ($taskDevelopment.ConnectionStrings.DefaultConnection) {
-        $taskConnectionText = $taskDevelopment.ConnectionStrings.DefaultConnection
-    }
-}
+$taskDevelopment = Get-Content -LiteralPath (Join-Path $taskApiRoot 'appsettings.Development.json') -Raw | ConvertFrom-Json
+$taskConnectionText = $taskDevelopment.ConnectionStrings.DefaultConnection
 if ($env:ConnectionStrings__DefaultConnection) {
     $taskConnectionText = $env:ConnectionStrings__DefaultConnection
 }

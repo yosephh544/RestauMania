@@ -19,12 +19,17 @@ The HTTP launch profile listens at `http://localhost:5012`.
 ## Database migrations
 
 Run EF Core commands from `Api/Api`. They use `ConnectionStrings:DefaultConnection`
-from the appsettings files or environment variables and do not require API startup
-settings such as `Jwt:Key`.
+from `appsettings.Development.json` (or the file named by `ASPNETCORE_ENVIRONMENT`) and do
+not require API startup settings such as `Jwt:Key`.
 
 ```powershell
 dotnet ef database update
 ```
+
+On a fresh database, API startup creates the role/permission records and the
+SuperAdmin whose first username and password are set in `Program.cs`. It does not create a restaurant, branch, shifts, sample
+menu categories, settings, inventory catalog, payment providers, or finance categories. The migrations
+create compatibility data only when legacy business rows need to be backfilled.
 
 ## Starter endpoints
 

@@ -133,18 +133,19 @@ verify rather than reinstall):
 ## Step 5 — Server-side application settings (not in GitHub)
 
 **Where:** on the server, in the deployed API folder (typically
-`C:\inetpub\wwwroot\RestaurantManagementApi\`), edit `appsettings.Production.json`
-(or create `appsettings.Local.json`, which overrides it). Location shown in IIS as the
+`C:\inetpub\wwwroot\RestaurantManagementApi\`), edit `appsettings.Production.json`.
+Location shown in IIS as the
 API application's **Physical path**.
 
-**What to set** — the repo ships these empty on purpose, and the pipeline never
-overwrites them:
+**What to set** — the API reads `appsettings.Production.json` on the server and
+`appsettings.Development.json` on a developer machine; there is no shared
+`appsettings.json`. The pipeline never overwrites the server's copy:
 
 | JSON key | Value |
 | --- | --- |
 | `ConnectionStrings.DefaultConnection` | Your SQL Server connection string, e.g. `Server=localhost;Database=RestaurantManagement;User Id=sa;Password=<password>;TrustServerCertificate=True` |
 | `Jwt.Key` | A long random string, at least 32 characters. Generate with `openssl rand -base64 48` |
-| `ResponseEncryption.Key` | A random string of exactly 32 characters (AES-256) |
+| `ResponseEncryption.Key` | Only when `LegacyEncryptedProfile` is `true`: a random string of exactly 32 characters (AES-256) |
 | `Arifpay.WebhookSecret` | Value from the Arifpay dashboard, if payments are enabled |
 | `Cors.AllowedOrigins` | Add each server's client URL, e.g. `http://41.184.10.22:4309`. Keep the existing `http://196.190.251.194:4309` entry |
 | `Urls` | Leave `http://0.0.0.0:6066`, or change the port here **and** in the IIS site binding |
@@ -196,5 +197,5 @@ one unreachable server fails only its own job.
 - [ ] Web Deploy 3.6 + WMSVC on port 8172 reachable on each server
 - [ ] .NET 9 Hosting Bundle installed on each server
 - [ ] IIS sites/app pools exist, app pools set to *No Managed Code*
-- [ ] Server `appsettings.Production.json` filled in (DB, JWT key, encryption key, CORS)
+- [ ] Server `appsettings.Production.json` filled in (DB, JWT key, CORS)
 - [ ] First workflow run is green in the Actions tab

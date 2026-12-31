@@ -23,6 +23,7 @@ interface RestaurantSummary {
   hasOwner: boolean;
   inventoryAllowed: boolean;
   onlineServicesAllowed: boolean;
+  financeAllowed: boolean;
   onboardingCompleted: number;
   onboardingTotal: number;
   createdAt: string;
@@ -475,6 +476,26 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
                   Customers can view the menu but cannot order or book online.
                 </p>
               }
+
+              <div class="divider"></div>
+
+              <div class="between">
+                <span>
+                  <strong class="small">Finance module</strong>
+                  <span class="hint" style="display: block">Expenses, other income, payroll and the profit report for every branch.</span>
+                </span>
+                <button
+                  class="switch"
+                  type="button"
+                  [class.on]="moduleFinanceAllowed()"
+                  (click)="moduleFinanceAllowed.set(!moduleFinanceAllowed())"
+                ><span></span></button>
+              </div>
+              @if (!moduleFinanceAllowed()) {
+                <p class="hint" style="margin-top: 10px">
+                  Finance is hidden for this restaurant. Anything already recorded is kept.
+                </p>
+              }
             </div>
           </div>
 
@@ -753,6 +774,9 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
                     }
                     @if (restaurant.onlineServicesAllowed) {
                       <span class="pill no-dot pill-green">Online orders</span>
+                    }
+                    @if (restaurant.financeAllowed) {
+                      <span class="pill no-dot pill-green">Finance</span>
                     }
                   </span>
                   <span class="restaurant-stats">
@@ -1250,6 +1274,7 @@ export class PlatformRestaurantsPage implements OnInit {
   protected readonly statusFilter = signal<'all' | 'active' | 'suspended'>('all');
   protected readonly moduleInventoryAllowed = signal(true);
   protected readonly moduleOnlineServicesAllowed = signal(false);
+  protected readonly moduleFinanceAllowed = signal(false);
   protected readonly applyConfirm = signal(false);
   protected readonly filteredRestaurants = computed(() => {
     const term = this.query().trim().toLowerCase();
@@ -1379,6 +1404,7 @@ export class PlatformRestaurantsPage implements OnInit {
     this.selected.set(detail);
     this.moduleInventoryAllowed.set(detail.inventoryAllowed);
     this.moduleOnlineServicesAllowed.set(detail.onlineServicesAllowed);
+    this.moduleFinanceAllowed.set(detail.financeAllowed);
     this.applyConfirm.set(false);
     this.profile = {
       name: detail.name,
@@ -1529,11 +1555,13 @@ export class PlatformRestaurantsPage implements OnInit {
       const updated = await this.api.patch<RestaurantDetail>(`/platform/restaurants/${restaurant.id}/modules`, {
         inventoryAllowed: this.moduleInventoryAllowed(),
         onlineServicesAllowed: this.moduleOnlineServicesAllowed(),
+        financeAllowed: this.moduleFinanceAllowed(),
       });
       // Keep the brand profile form untouched; only the tenant snapshot changes.
       this.selected.set(updated);
       this.moduleInventoryAllowed.set(updated.inventoryAllowed);
       this.moduleOnlineServicesAllowed.set(updated.onlineServicesAllowed);
+      this.moduleFinanceAllowed.set(updated.financeAllowed);
       this.applyConfirm.set(false);
       await this.loadRestaurants();
       if (this.settingsBranchId) await this.onSettingsBranchChange(this.settingsBranchId);

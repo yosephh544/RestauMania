@@ -76,18 +76,20 @@ locally to trigger a deployment.
 
 ## What a deployment keeps on the server
 
-The repository's `appsettings.Production.json` deliberately has empty `Jwt:Key`,
-`ResponseEncryption:Key` and connection string, and `wwwroot/uploads` holds photos
-uploaded in production. The API sync therefore **skips**:
+The server's `appsettings.Production.json` holds its own connection string and keys,
+and `wwwroot/uploads` holds photos uploaded in production. The API sync therefore **skips**:
 
 - `web.config` (hosting + any `environmentVariables` set on the server),
-- `appsettings*.json` (connection string, JWT and profile keys),
+- `appsettings.{Environment}.json` (connection string, JWT and profile keys),
 - `wwwroot/uploads/**` (menu photos).
 
 Everything else in the API folder and the whole client folder is replaced, so stale
 DLLs and old client bundles are removed. Keep server secrets in
-`Api/Api`'s `appsettings.Production.json` or `appsettings.Local.json` on the server,
-or in `web.config` `<environmentVariables>` — the pipeline will not overwrite them.
+`appsettings.Production.json` on the server, or in `web.config` `<environmentVariables>` — the pipeline will not overwrite them.
+
+There is no shared `appsettings.json` any more, and a deployment deletes an old one left on
+the server. Before the first deployment of this version, check that the server's own
+`appsettings.Production.json` has the connection string and `Jwt:Key`.
 
 ### Deploying to a brand-new server
 

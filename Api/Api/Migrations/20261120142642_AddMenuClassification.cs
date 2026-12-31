@@ -109,10 +109,11 @@ namespace RestaurantManagement.Api.Migrations
                 principalColumn: "Id",
                 onDelete: ReferentialAction.Restrict);
 
-            // ── Seed the fixed menu classification hierarchy ─────────────────
-            // Existing categories are preserved; only names that already exist are
-            // attached to the new hierarchy instead of being duplicated.
+            // Existing menu data is classified during upgrades; a fresh database
+            // should not get a sample menu hierarchy.
             migrationBuilder.Sql(@"
+IF EXISTS (SELECT 1 FROM [menu_categories]) OR EXISTS (SELECT 1 FROM [menu_items])
+BEGIN
 DECLARE @FoodsId uniqueidentifier = (SELECT TOP 1 [Id] FROM [menu_categories] WHERE [Name] = N'Foods' ORDER BY [CreatedAt]);
 IF @FoodsId IS NULL
 BEGIN
@@ -181,6 +182,7 @@ BEGIN
     VALUES (@FreshJuicesId, @BeveragesId, N'Fresh Juices', NULL, 2, 30, 1, GETUTCDATE());
 END;
 UPDATE [menu_categories] SET [ParentCategoryId] = @BeveragesId, [Type] = 2 WHERE [Id] = @FreshJuicesId;
+END;
 ");
         }
 

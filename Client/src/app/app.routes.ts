@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { authGuard, roleGuard } from './core/guards';
+import { financeGuard, financeHome, FinancePermissions } from './core/finance';
 import { InventoryLocationCode } from './core/inventory';
 import { Role, Station } from './core/models';
 import { Shell } from './layout/shell';
@@ -257,6 +258,49 @@ export const routes: Routes = [
             loadComponent: () => import('./pages/inventory/recipes').then((m) => m.InventoryRecipesPage),
           },
           { path: '', pathMatch: 'full', redirectTo: 'items' },
+        ],
+      },
+      {
+        path: 'finance',
+        canActivate: [roleGuard],
+        data: { roles: [Role.Manager, Role.Owner] },
+        children: [
+          {
+            path: 'report',
+            title: 'Profit report',
+            canActivate: [financeGuard],
+            data: { permission: FinancePermissions.reports },
+            loadComponent: () => import('./pages/finance/report').then((m) => m.FinanceReportPage),
+          },
+          {
+            path: 'entries',
+            title: 'Expenses & income',
+            canActivate: [financeGuard],
+            data: { permission: FinancePermissions.view },
+            loadComponent: () => import('./pages/finance/entries').then((m) => m.FinanceEntriesPage),
+          },
+          {
+            path: 'recurring',
+            title: 'Recurring bills',
+            canActivate: [financeGuard],
+            data: { permission: FinancePermissions.view },
+            loadComponent: () => import('./pages/finance/recurring').then((m) => m.FinanceRecurringPage),
+          },
+          {
+            path: 'payroll',
+            title: 'Payroll',
+            canActivate: [financeGuard],
+            data: { permission: FinancePermissions.payroll },
+            loadComponent: () => import('./pages/finance/payroll').then((m) => m.FinancePayrollPage),
+          },
+          {
+            path: 'setup',
+            title: 'Finance setup',
+            canActivate: [financeGuard],
+            data: { permission: FinancePermissions.configure },
+            loadComponent: () => import('./pages/finance/setup').then((m) => m.FinanceSetupPage),
+          },
+          { path: '', pathMatch: 'full', redirectTo: financeHome },
         ],
       },
       {

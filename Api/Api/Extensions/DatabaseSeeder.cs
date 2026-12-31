@@ -1,6 +1,4 @@
-using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using RestaurantManagement.Infrustructure.Common.Constants;
 using RestaurantManagement.Infrustructure.Common.Tenancy;
@@ -31,11 +29,17 @@ public static class DatabaseSeeder
         Permissions.InventoryReports
     ];
 
-    public static async Task SeedAsync(IServiceProvider services, CancellationToken ct = default)
+    public static async Task SeedAsync(
+        IServiceProvider services,
+        string superAdminUsername,
+        string superAdminPassword,
+        CancellationToken ct = default)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(superAdminUsername);
+        ArgumentException.ThrowIfNullOrWhiteSpace(superAdminPassword);
+
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<RestaurantDbContext>();
-        var configuration = scope.ServiceProvider.GetRequiredService<IConfiguration>();
         var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("DatabaseSeeder");
         await db.Database.MigrateAsync(ct);
 
@@ -95,7 +99,8 @@ public static class DatabaseSeeder
             Permissions.AuditView, Permissions.IssuesResolve,
             Permissions.InventoryView, Permissions.InventoryItemsManage, Permissions.InventoryPurchase,
             Permissions.InventoryTransfer, Permissions.InventoryRecipesManage, Permissions.InventoryWaste,
-            Permissions.InventoryAdjust, Permissions.InventoryApprove, Permissions.InventoryReports
+            Permissions.InventoryAdjust, Permissions.InventoryApprove, Permissions.InventoryReports,
+            Permissions.FinanceView, Permissions.FinanceRecord
         }, permissions, db, ct);
 
         await EnsureRolePermissionsAsync(roles[Roles.Cashier], new[]
@@ -147,13 +152,8 @@ public static class DatabaseSeeder
 
         if (!superAdminExists)
         {
-            var configuredPassword = configuration["SuperAdmin:BootstrapPassword"]?.Trim();
-            var configuredUsername = configuration["SuperAdmin:Username"];
-            var username = (string.IsNullOrWhiteSpace(configuredUsername) ? "superadmin" : configuredUsername).Trim().ToLowerInvariant();
+            var username = superAdminUsername.Trim().ToLowerInvariant();
             var account = await db.Users.FirstOrDefaultAsync(u => u.Username == username, ct);
-            var generatedPassword = string.IsNullOrWhiteSpace(configuredPassword)
-                ? Convert.ToBase64String(RandomNumberGenerator.GetBytes(18))
-                : null;
 
             if (account is null)
             {
@@ -182,25 +182,12 @@ public static class DatabaseSeeder
                 // create a user with this name would otherwise become platform admin.
                 throw new InvalidOperationException(
                     $"Cannot create the bootstrap SuperAdmin: the username '{username}' is already taken. " +
-                    "Set SuperAdmin:Username to an unused name and restart.");
+                    "Set superAdminUsername in Program.cs to an unused name and restart.");
             }
 
-            account.PasswordHash = CredentialHasher.Hash(configuredPassword ?? generatedPassword!);
+            account.PasswordHash = CredentialHasher.Hash(superAdminPassword);
             await db.SaveChangesAsync(ct);
-
-            if (generatedPassword is not null)
-            {
-                // Never write the password to the log (logs are shipped and kept). Put it in a
-                // file only the service account can read, and tell the operator where it is.
-                var environment = scope.ServiceProvider.GetRequiredService<IHostEnvironment>();
-                var path = WriteBootstrapSecret(environment.ContentRootPath, username, generatedPassword);
-                logger.LogWarning(
-                    "Created bootstrap SuperAdmin {Username}. The temporary password is in {Path}. " +
-                    "Sign in, change it, then delete that file.",
-                    username, path);
-            }
-            else
-                logger.LogInformation("Bootstrapped SuperAdmin {Username} from configuration.", username);
+            logger.LogInformation("Created the first SuperAdmin {Username}.", username);
         }
 
         // The platform SuperAdmin is deliberately tenant-free. Older deployments
@@ -252,121 +239,6 @@ public static class DatabaseSeeder
         }
 
         await db.SaveChangesAsync(ct);
-    }
-
-    private static string WriteBootstrapSecret(string contentRoot, string username, string password)
-    {
-        var directory = Path.Combine(contentRoot, "App_Data");
-        Directory.CreateDirectory(directory);
-        var path = Path.Combine(directory, "bootstrap-superadmin.txt");
-        File.WriteAllText(path, $"username: {username}{Environment.NewLine}password: {password}{Environment.NewLine}");
-        if (!OperatingSystem.IsWindows())
-            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-        return path;
-    }
-
-    private static async Task EnsureInventoryCatalogueAsync(RestaurantDbContext db, CancellationToken ct)    {
-        if (!await db.UnitsOfMeasure.AnyAsync(ct))
-        {
-            db.UnitsOfMeasure.AddRange(
-                new UnitOfMeasure { Id = Guid.NewGuid(), Code = "KG", Name = "Kilogram", NameAm = "ኪሎግራም", Kind = UnitKind.Weight, DisplayOrder = 10, IsActive = true },
-                new UnitOfMeasure { Id = Guid.NewGuid(), Code = "G", Name = "Gram", NameAm = "ግራም", Kind = UnitKind.Weight, DisplayOrder = 20, IsActive = true },
-                new UnitOfMeasure { Id = Guid.NewGuid(), Code = "L", Name = "Litre", NameAm = "ሊትር", Kind = UnitKind.Volume, DisplayOrder = 30, IsActive = true },
-                new UnitOfMeasure { Id = Guid.NewGuid(), Code = "ML", Name = "Millilitre", NameAm = "ሚሊሊትር", Kind = UnitKind.Volume, DisplayOrder = 40, IsActive = true },
-                new UnitOfMeasure { Id = Guid.NewGuid(), Code = "PIECE", Name = "Piece", NameAm = "ቁራጭ", Kind = UnitKind.Count, DisplayOrder = 50, IsActive = true },
-                new UnitOfMeasure { Id = Guid.NewGuid(), Code = "BOTTLE", Name = "Bottle", NameAm = "ጠርሙስ", Kind = UnitKind.Count, DisplayOrder = 60, IsActive = true },
-                new UnitOfMeasure { Id = Guid.NewGuid(), Code = "PACKET", Name = "Packet", NameAm = "ፓኬት", Kind = UnitKind.Count, DisplayOrder = 70, IsActive = true });
-        }
-
-        if (!await db.InventoryLocations.AnyAsync(ct))
-        {
-            db.InventoryLocations.AddRange(
-                new InventoryLocation { Id = Guid.NewGuid(), Code = InventoryLocationCode.Main.ToCode(), Name = "Main Store", SortOrder = 10, IsActive = true },
-                new InventoryLocation { Id = Guid.NewGuid(), Code = InventoryLocationCode.Kitchen.ToCode(), Name = "Kitchen", SortOrder = 20, IsActive = true });
-        }
-
-        if (!await db.InventoryCategories.AnyAsync(ct))
-        {
-            db.InventoryCategories.AddRange(
-                new InventoryCategory { Id = Guid.NewGuid(), Name = "Dry Goods", NameAm = "ደረቅ ምግቦች", SortOrder = 10, IsActive = true, CreatedAt = DateTime.UtcNow },
-                new InventoryCategory { Id = Guid.NewGuid(), Name = "Fresh Produce", NameAm = "አትክልትና ፍራፍሬ", SortOrder = 20, IsActive = true, CreatedAt = DateTime.UtcNow },
-                new InventoryCategory { Id = Guid.NewGuid(), Name = "Meat & Poultry", NameAm = "ስጋና ዶሮ", SortOrder = 30, IsActive = true, CreatedAt = DateTime.UtcNow },
-                new InventoryCategory { Id = Guid.NewGuid(), Name = "Beverages", NameAm = "መጠጦች", SortOrder = 40, IsActive = true, CreatedAt = DateTime.UtcNow },
-                new InventoryCategory { Id = Guid.NewGuid(), Name = "Cleaning & Supplies", NameAm = "የጽዳት ቁሳቁሶች", SortOrder = 50, IsActive = true, CreatedAt = DateTime.UtcNow });
-        }
-
-        await db.SaveChangesAsync(ct);
-    }
-
-    private static async Task EnsurePaymentProvidersAsync(RestaurantDbContext db, CancellationToken ct)
-    {
-        var providers = new[]
-        {
-            new PaymentProviderSetting
-            {
-                Code = WireFormat.BankTelebirr,
-                Name = "Telebirr",
-                Kind = PaymentProviderKind.Wallet,
-                ProbeUrl = "https://transactioninfo.ethiotelecom.et/receipt/{reference}",
-                SortOrder = 10
-            },
-            new PaymentProviderSetting
-            {
-                Code = WireFormat.BankCbe,
-                Name = "Commercial Bank of Ethiopia",
-                Kind = PaymentProviderKind.Bank,
-                ProbeUrl = "https://mbreciept.cbe.com.et/{reference}",
-                SortOrder = 20
-            },
-            new PaymentProviderSetting
-            {
-                Code = WireFormat.BankArifPay,
-                Name = "Arif Pay",
-                Kind = PaymentProviderKind.Gateway,
-                ProbeUrl = "https://arifpay.net/",
-                SortOrder = 30
-            }
-        };
-
-        var existing = await db.PaymentProviderSettings.ToDictionaryAsync(p => p.Code, ct);
-
-        foreach (var provider in providers)
-        {
-            if (existing.ContainsKey(provider.Code))
-                continue;
-
-            provider.Id = Guid.NewGuid();
-            provider.IsAvailable = true;
-            provider.UpdatedAt = DateTime.UtcNow;
-            db.PaymentProviderSettings.Add(provider);
-        }
-
-        await db.SaveChangesAsync(ct);
-    }
-
-    private static async Task<Shift> EnsureShiftAsync(
-        RestaurantDbContext db,
-        string name,
-        int startMinutes,
-        int endMinutes,
-        CancellationToken ct)
-    {
-        var shift = await db.Shifts.FirstOrDefaultAsync(s => s.Name == name, ct);
-        if (shift is not null)
-            return shift;
-
-        shift = new Shift
-        {
-            Id = Guid.NewGuid(),
-            Name = name,
-            StartMinutes = startMinutes,
-            EndMinutes = endMinutes,
-            IsActive = true,
-            CreatedAt = DateTime.UtcNow
-        };
-        db.Shifts.Add(shift);
-        await db.SaveChangesAsync(ct);
-        return shift;
     }
 
     private static async Task EnsureRolePermissionsAsync(

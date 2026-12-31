@@ -8,6 +8,8 @@ using RestaurantManagement.Infrustructure.Models.Menu;
 using RestaurantManagement.Infrustructure.Models.Orders;
 using RestaurantManagement.Infrustructure.Models.Billing;
 using RestaurantManagement.Infrustructure.Models.Configuration;
+using RestaurantManagement.Infrustructure.Enums.Finance;
+using RestaurantManagement.Infrustructure.Models.Finance;
 using RestaurantManagement.Infrustructure.Models.Inventory;
 using RestaurantManagement.Infrustructure.Enums.Identity;
 using RestaurantManagement.Infrustructure.Enums.Orders;
@@ -95,6 +97,12 @@ public class RestaurantDbContext : DbContext
     public DbSet<StockTransferLine> StockTransferLines { get; set; }
     public DbSet<MenuItemRecipeLine> MenuItemRecipeLines { get; set; }
 
+    // Finance
+    public DbSet<FinanceCategory> FinanceCategories { get; set; }
+    public DbSet<FinanceEntry> FinanceEntries { get; set; }
+    public DbSet<RecurringExpense> RecurringExpenses { get; set; }
+    public DbSet<FinanceEmployee> FinanceEmployees { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -144,6 +152,10 @@ public class RestaurantDbContext : DbContext
         modelBuilder.Entity<StockTransfer>().ToTable("stock_transfers");
         modelBuilder.Entity<StockTransferLine>().ToTable("stock_transfer_lines");
         modelBuilder.Entity<MenuItemRecipeLine>().ToTable("menu_item_recipe_lines");
+        modelBuilder.Entity<FinanceCategory>().ToTable("finance_categories");
+        modelBuilder.Entity<FinanceEntry>().ToTable("finance_entries");
+        modelBuilder.Entity<RecurringExpense>().ToTable("finance_recurring_expenses");
+        modelBuilder.Entity<FinanceEmployee>().ToTable("finance_employees");
 
         modelBuilder.Entity<Restaurant>(entity =>
         {
@@ -164,6 +176,7 @@ public class RestaurantDbContext : DbContext
             entity.Property(r => r.IsActive).HasDefaultValue(true);
             entity.Property(r => r.InventoryAllowed).HasDefaultValue(true);
             entity.Property(r => r.OnlineServicesAllowed).HasDefaultValue(false);
+            entity.Property(r => r.FinanceAllowed).HasDefaultValue(false);
             entity.Property(r => r.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
             entity.HasMany(r => r.Branches).WithOne(b => b.Restaurant!)
                 .HasForeignKey(b => b.RestaurantId).OnDelete(DeleteBehavior.Restrict);
@@ -223,6 +236,9 @@ public class RestaurantDbContext : DbContext
             entity.Property(s => s.AccountHolderName).HasMaxLength(120);
             entity.Property(s => s.PaymentQrUrl).HasMaxLength(400);
             entity.Property(s => s.InventoryAdjustmentApprovalThreshold).HasPrecision(18, 2);
+            entity.Property(s => s.FinanceStockCostMethod).HasConversion<string>().HasMaxLength(20)
+                .HasDefaultValue(StockCostMethod.Purchases).HasSentinel(StockCostMethod.Purchases);
+            entity.Property(s => s.FinanceDeductSalesTax).HasDefaultValue(true).HasSentinel(true);
         });
 
         modelBuilder.Entity<InventorySettingAudit>(entity =>
@@ -410,6 +426,76 @@ public class RestaurantDbContext : DbContext
                 .HasForeignKey(l => l.MenuItemId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(l => l.InventoryItem).WithMany()
                 .HasForeignKey(l => l.InventoryItemId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<FinanceCategory>(entity =>
+        {
+            entity.HasKey(c => c.Id);
+            entity.Property(c => c.Name).IsRequired().HasMaxLength(80);
+            entity.Property(c => c.NameAm).HasMaxLength(80);
+            entity.Property(c => c.Type).HasConversion<string>().HasMaxLength(20);
+            entity.Property(c => c.Group).HasConversion<string>().HasMaxLength(20);
+            entity.HasIndex(c => new { c.RestaurantId, c.Type, c.Name }).IsUnique();
+        });
+
+        modelBuilder.Entity<FinanceEmployee>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.FullName).IsRequired().HasMaxLength(120);
+            entity.Property(e => e.JobTitle).HasMaxLength(80);
+            entity.Property(e => e.Phone).HasMaxLength(30);
+            entity.Property(e => e.BankAccount).HasMaxLength(60);
+            entity.Property(e => e.MonthlySalary).HasPrecision(18, 2);
+            entity.HasIndex(e => new { e.BranchId, e.UserId }).IsUnique().HasFilter("[UserId] IS NOT NULL");
+            entity.HasOne<User>().WithMany()
+                .HasForeignKey(e => e.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<RecurringExpense>(entity =>
+        {
+            entity.HasKey(r => r.Id);
+            entity.Property(r => r.Name).IsRequired().HasMaxLength(120);
+            entity.Property(r => r.Party).HasMaxLength(120);
+            entity.Property(r => r.Note).HasMaxLength(500);
+            entity.Property(r => r.Amount).HasPrecision(18, 2);
+            entity.Property(r => r.Frequency).HasConversion<string>().HasMaxLength(20);
+            entity.HasIndex(r => new { r.BranchId, r.NextDueDate });
+            entity.HasOne(r => r.Category).WithMany()
+                .HasForeignKey(r => r.CategoryId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<FinanceEntry>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Reference).IsRequired().HasMaxLength(40);
+            entity.Property(e => e.Type).HasConversion<string>().HasMaxLength(20);
+            entity.Property(e => e.Description).IsRequired().HasMaxLength(200);
+            entity.Property(e => e.Party).HasMaxLength(120);
+            entity.Property(e => e.DocumentNumber).HasMaxLength(60);
+            entity.Property(e => e.Note).HasMaxLength(500);
+            entity.Property(e => e.VoidReason).HasMaxLength(300);
+            entity.Property(e => e.PaymentMethod).HasConversion<string>().HasMaxLength(20);
+            entity.Property(e => e.Amount).HasPrecision(18, 2);
+            entity.Property(e => e.BaseSalary).HasPrecision(18, 2);
+            entity.Property(e => e.Bonus).HasPrecision(18, 2);
+            entity.Property(e => e.Deduction).HasPrecision(18, 2);
+            entity.HasIndex(e => new { e.BranchId, e.Reference }).IsUnique();
+            entity.HasIndex(e => new { e.BranchId, e.EntryDate });
+            entity.HasIndex(e => new { e.BranchId, e.PaidOn });
+            // A double click or two managers at once can never pay the same salary month,
+            // or record the same recurring bill, twice. Voiding frees the slot again.
+            entity.HasIndex(e => new { e.EmployeeId, e.PayPeriod }).IsUnique()
+                .HasFilter("[EmployeeId] IS NOT NULL AND [VoidedAt] IS NULL")
+                .HasDatabaseName("IX_finance_entries_salary_once");
+            entity.HasIndex(e => new { e.RecurringExpenseId, e.RecurringDueDate }).IsUnique()
+                .HasFilter("[RecurringExpenseId] IS NOT NULL AND [VoidedAt] IS NULL")
+                .HasDatabaseName("IX_finance_entries_recurring_once");
+            entity.HasOne(e => e.Category).WithMany()
+                .HasForeignKey(e => e.CategoryId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.Employee).WithMany()
+                .HasForeignKey(e => e.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.RecurringExpense).WithMany()
+                .HasForeignKey(e => e.RecurringExpenseId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<RestaurantTable>(entity =>

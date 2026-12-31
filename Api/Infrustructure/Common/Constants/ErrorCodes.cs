@@ -23,5 +23,6 @@ public static class ErrorCodes
     public const string EncryptedLoginRequired = "ENCRYPTED_LOGIN_REQUIRED";
 
     public const string InventoryDisabled = "INVENTORY_DISABLED";
+    public const string FinanceDisabled = "FINANCE_DISABLED";
     public const string OnlineServicesDisabled = "ONLINE_SERVICES_DISABLED";
 }

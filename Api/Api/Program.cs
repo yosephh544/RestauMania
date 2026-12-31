@@ -13,19 +13,19 @@ using Serilog.Formatting.Compact;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Machine-local secrets (connection string, bootstrap password) live in
-// appsettings.Local.json, which git ignores. Environment variables and the command line
-// are re-added afterwards so they still win over the file, as they do for appsettings.json.
-builder.Configuration
-    .AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true)
-    .AddEnvironmentVariables()
-    .AddCommandLine(args);
+// Settings come from appsettings.{Environment}.json: Development on a developer's machine
+// (see launchSettings.json), Production on the server. Environment variables override them.
+
+// The first SuperAdmin. Used only when the database has no SuperAdmin yet: changing these
+// later does not change an existing account.
+const string superAdminUsername = "superadmin";
+const string superAdminPassword = "P@ssw0rd";
 
 if (!builder.Environment.IsDevelopment()
     && (builder.Configuration["Jwt:Key"]?.StartsWith("dev_only", StringComparison.OrdinalIgnoreCase) ?? false))
 {
     throw new InvalidOperationException(
-        "Jwt:Key is the development key from launchSettings.json. Set a private random key for this environment.");
+        "Jwt:Key is the development key from appsettings.Development.json. Set a private random key for this environment.");
 }
 
 // ── Logging ───────────────────────────────────────────────────────────────────
@@ -210,7 +210,7 @@ var app = builder.Build();
 
 try
 {
-    await DatabaseSeeder.SeedAsync(app.Services);
+    await DatabaseSeeder.SeedAsync(app.Services, superAdminUsername, superAdminPassword);
 }
 catch (Exception ex)
 {

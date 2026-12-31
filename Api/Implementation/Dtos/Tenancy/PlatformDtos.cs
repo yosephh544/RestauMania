@@ -19,6 +19,7 @@ public class RestaurantSummaryDto
     public bool HasOwner { get; init; }
     public bool InventoryAllowed { get; init; }
     public bool OnlineServicesAllowed { get; init; }
+    public bool FinanceAllowed { get; init; }
     public int OnboardingCompleted { get; init; }
     public int OnboardingTotal { get; init; }
     public DateTime CreatedAt { get; init; }
@@ -55,6 +56,9 @@ public class UpdateRestaurantModulesRequest
 
     /// <summary>Online services (ordering and booking) switch. Omit to leave it unchanged.</summary>
     public bool? OnlineServicesAllowed { get; set; }
+
+    /// <summary>Finance module switch. Omit to leave it unchanged.</summary>
+    public bool? FinanceAllowed { get; set; }
 }
 
 public class RestaurantPhotoDto

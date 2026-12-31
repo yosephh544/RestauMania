@@ -155,8 +155,7 @@ Changing the app's server address or PIN does not resolve this server failure.
 
 Check the API application log for `Unhandled exception for GET /api/v1/auth/me`.
 A missing profile key produces `ResponseEncryption:Key must be configured.`
-Both checked-in appsettings files leave this key empty; `dotnet run` supplies it
-through the development launch profile, which IIS does not use.
+Both checked-in appsettings files leave this key empty.
 
 Set `ResponseEncryption:Key` in the deployed server configuration, or set its
 `ResponseEncryption__Key` environment variable for the IIS application. Use the

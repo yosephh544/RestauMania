@@ -35,6 +35,12 @@ public class Restaurant
     /// </summary>
     public bool OnlineServicesAllowed { get; set; }
 
+    /// <summary>
+    /// Platform switch for the finance module (expenses, payroll, other income and the
+    /// profit report). Off by default; the SuperAdmin enables it per restaurant.
+    /// </summary>
+    public bool FinanceAllowed { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? UpdatedAt { get; set; }
 

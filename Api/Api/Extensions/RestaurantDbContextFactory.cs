@@ -11,11 +11,13 @@ public sealed class RestaurantDbContextFactory : IDesignTimeDbContextFactory<Res
     {
         var environment = Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")
             ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT");
+        // EF commands touch the production database only when Production is set explicitly.
+        if (string.IsNullOrWhiteSpace(environment))
+            environment = "Development";
 
         var configuration = new ConfigurationBuilder()
             .SetBasePath(Directory.GetCurrentDirectory())
-            .AddJsonFile("appsettings.json", optional: false)
-            .AddJsonFile($"appsettings.{environment}.json", optional: true)
+            .AddJsonFile($"appsettings.{environment}.json", optional: false)
             .AddEnvironmentVariables()
             .Build();
 

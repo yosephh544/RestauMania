@@ -494,6 +494,8 @@ export interface Settings {
   inventoryAllowed: boolean;
   /** SuperAdmin switch for the customer QR menu (public menu link, QR code and ordering). */
   onlineServicesAllowed: boolean;
+  /** SuperAdmin switch for the finance module (expenses, payroll and profit report). */
+  financeAllowed: boolean;
   inventoryBlockNegativeStock: boolean;
   inventoryAdjustmentApprovalThreshold: number;
 }
@@ -551,6 +553,7 @@ export const DEFAULT_SETTINGS: Settings = {
   paymentQr: '',
   inventoryAllowed: true,
   onlineServicesAllowed: false,
+  financeAllowed: false,
   inventoryBlockNegativeStock: false,
   inventoryAdjustmentApprovalThreshold: 0,
 };

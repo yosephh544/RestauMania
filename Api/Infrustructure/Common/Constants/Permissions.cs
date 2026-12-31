@@ -73,6 +73,21 @@ public static class Permissions
     /// <summary>View menu item profit and margin. Owner by default; grant explicitly to other roles.</summary>
     public const string InventoryMarginView = "inventory.margin.view";
 
+    /// <summary>See expenses and other income (salaries stay hidden without finance.payroll).</summary>
+    public const string FinanceView = "finance.view";
+
+    /// <summary>Record, correct, settle and void expenses and other income.</summary>
+    public const string FinanceRecord = "finance.record";
+
+    /// <summary>Set up categories, recurring expenses and report rules. Owner by default.</summary>
+    public const string FinanceConfigure = "finance.configure";
+
+    /// <summary>See and pay salaries. Owner by default.</summary>
+    public const string FinancePayroll = "finance.payroll";
+
+    /// <summary>See the profit report. Owner by default; grant explicitly to other roles.</summary>
+    public const string FinanceReports = "finance.reports";
+
     public const string TablesView = "tables.view";
     public const string TablesManage = "tables.manage";
     public const string BillsGenerate = "bills.generate";
