@@ -147,6 +147,6 @@ public class FinanceController : ApiControllerBase
 
     [HttpPut("settings")]
     [Permission(Permissions.FinanceConfigure)]
-    public async Task<IActionResult> UpdateSettings([FromBody] FinanceSettingsDto request, CancellationToken ct)
+    public async Task<IActionResult> UpdateSettings([FromBody] UpdateFinanceSettingsRequest request, CancellationToken ct)
         => OkResponse(await _finance.UpdateSettingsAsync(request, ct), "Finance settings updated successfully.");
 }

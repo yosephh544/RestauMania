@@ -30,7 +30,7 @@ Each amount is read from the table that owns it, so nothing is counted twice.
 | Figure | Source |
 |---|---|
 | Sales, refunds, sales tax | Settled payments, by settlement day |
-| Stock cost | Inventory purchases, or inventory usage (branch setting) |
+| Stock cost | Inventory purchases, or inventory usage (branch setting, can be applied to several branches at once) |
 | Tips | Tip ledger. In cash flow only, never income |
 | Everything else | Finance entries |
 

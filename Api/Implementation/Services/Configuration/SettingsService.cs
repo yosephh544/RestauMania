@@ -1,5 +1,7 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using RestaurantManagement.Implementation.Dtos.Common;
+using RestaurantManagement.Implementation.Services.Common;
 using RestaurantManagement.Implementation.Dtos.Configuration;
 using RestaurantManagement.Implementation.Interfaces.Common;
 using RestaurantManagement.Implementation.Interfaces.Configuration;
@@ -81,27 +83,59 @@ public class SettingsService : ISettingsService
         settings.BranchName = branding.Branch?.Name ?? request.Branch.Trim();
         settings.Phone = request.Phone.TrimToNull();
         settings.Address = request.Address.TrimToNull();
+        settings.UpdatedAt = DateTime.UtcNow;
+
+        // Branch name, phone and address describe one place, so they are never copied.
+        var others = await BranchTargets.LoadSettingsAsync(
+            _dbContext,
+            await BranchTargets.ResolveOthersAsync(_dbContext, _currentUserService, request, ct),
+            ct);
+
+        ApplyBilling(settings, request);
+        foreach (var other in others.Where(_ => request.ApplyBilling))
+            ApplyBilling(other, request);
+
+        await ApplyPaymentsAsync(
+            request.ApplyPayments ? others.Prepend(settings).ToList() : [settings],
+            request, webhookSecret, ct);
+
+        await _dbContext.SaveChangesAsync(ct);
+        return Map(settings, branding, includeSensitive: true);
+    }
+
+    private static void ApplyBilling(RestaurantSettings settings, UpdateRestaurantSettingsRequest request)
+    {
         settings.TaxRate = request.TaxRate;
         settings.PricesIncludeTax = request.PricesIncludeTax;
         settings.ServiceCharge = request.ServiceCharge;
         settings.TakeawayFee = request.TakeawayFee;
         settings.TipPresetsCsv = string.Join(',', request.TipPresets.Select(p => p.ToString("0.##")));
-        settings.CashEnabled = request.Cash;
-        settings.QrEnabled = request.Qr;
-        settings.PhonePayEnabled = request.PhonePay;
-        // Payout accounts decide where customers' money goes and what receipt verification
-        // accepts, so only the Owner (settings.payments.manage) may change them, and every
-        // change is recorded.
-        var payout = new (string Key, string? Old, string? New, bool Secret)[]
-        {
-            ("payments.telebirr", settings.TelebirrNumber, request.Telebirr.TrimToNull(), false),
-            ("payments.cbe", settings.CbeAccountNumber, request.Cbe.TrimToNull(), false),
-            ("payments.account_name", settings.AccountHolderName, request.AccountName.TrimToNull(), false),
-            ("payments.qr_url", settings.PaymentQrUrl, request.PaymentQr.TrimToNull(), false),
-            ("payments.webhook_secret", settings.WebhookSecret, webhookSecret, true)
-        };
-        var payoutChanges = payout.Where(c => !string.Equals(c.Old, c.New, StringComparison.Ordinal)).ToList();
-        if (payoutChanges.Count > 0)
+        settings.UpdatedAt = DateTime.UtcNow;
+    }
+
+    /// <summary>
+    /// Payout accounts decide where customers' money goes and what receipt verification
+    /// accepts, so only the Owner (settings.payments.manage) may change them, and every
+    /// change is recorded in the branch it affects.
+    /// </summary>
+    private async Task ApplyPaymentsAsync(
+        List<RestaurantSettings> targets,
+        UpdateRestaurantSettingsRequest request,
+        string? webhookSecret,
+        CancellationToken ct)
+    {
+        var changes = targets.SelectMany(settings => new (RestaurantSettings Settings, string Key, string? Old, string? New, bool Secret)[]
+            {
+                (settings, "payments.telebirr", settings.TelebirrNumber, request.Telebirr.TrimToNull(), false),
+                (settings, "payments.cbe", settings.CbeAccountNumber, request.Cbe.TrimToNull(), false),
+                (settings, "payments.account_name", settings.AccountHolderName, request.AccountName.TrimToNull(), false),
+                (settings, "payments.qr_url", settings.PaymentQrUrl, request.PaymentQr.TrimToNull(), false),
+                (settings, "payments.webhook_secret", settings.WebhookSecret, webhookSecret, true)
+            })
+            .Where(c => !string.Equals(c.Old, c.New, StringComparison.Ordinal))
+            .ToList();
+
+        if (changes.Count > 0)
         {
             var actorIsSuperAdmin = string.Equals(_currentUserService.Role, Roles.SuperAdmin, StringComparison.Ordinal);
             if (!actorIsSuperAdmin && !_currentUserService.HasPermission(Permissions.SettingsPaymentsManage))
@@ -115,11 +149,13 @@ public class SettingsService : ISettingsService
                 .Select(u => u.Username)
                 .FirstOrDefaultAsync(ct) ?? actorId.ToString();
 
-            foreach (var change in payoutChanges)
+            foreach (var change in changes)
             {
                 _dbContext.InventorySettingAudits.Add(new InventorySettingAudit
                 {
                     Id = Guid.NewGuid(),
+                    // Empty for a brand-new row of the current branch, which is stamped on save.
+                    BranchId = change.Settings.BranchId,
                     SettingKey = change.Key,
                     OldValue = change.Secret ? (change.Old is null ? null : "(set)") : change.Old,
                     NewValue = change.Secret ? (change.New is null ? null : "(changed)") : change.New,
@@ -130,15 +166,18 @@ public class SettingsService : ISettingsService
             }
         }
 
-        settings.WebhookSecret = webhookSecret;
-        settings.TelebirrNumber = request.Telebirr.TrimToNull();
-        settings.CbeAccountNumber = request.Cbe.TrimToNull();
-        settings.AccountHolderName = request.AccountName.TrimToNull();
-        settings.PaymentQrUrl = request.PaymentQr.TrimToNull();
-        settings.UpdatedAt = DateTime.UtcNow;
-
-        await _dbContext.SaveChangesAsync(ct);
-        return Map(settings, branding, includeSensitive: true);
+        foreach (var settings in targets)
+        {
+            settings.CashEnabled = request.Cash;
+            settings.QrEnabled = request.Qr;
+            settings.PhonePayEnabled = request.PhonePay;
+            settings.WebhookSecret = webhookSecret;
+            settings.TelebirrNumber = request.Telebirr.TrimToNull();
+            settings.CbeAccountNumber = request.Cbe.TrimToNull();
+            settings.AccountHolderName = request.AccountName.TrimToNull();
+            settings.PaymentQrUrl = request.PaymentQr.TrimToNull();
+            settings.UpdatedAt = DateTime.UtcNow;
+        }
     }
 
     public async Task<RestaurantSettingsDto> UpdateInventorySettingsAsync(UpdateInventorySettingsRequest request, CancellationToken ct = default)
@@ -164,13 +203,14 @@ public class SettingsService : ISettingsService
 
         var now = DateTime.UtcNow;
 
-        void Track(string key, string oldValue, string newValue)
+        void Track(Guid branchId, string key, string oldValue, string newValue)
         {
             if (oldValue == newValue) return;
 
             _dbContext.InventorySettingAudits.Add(new InventorySettingAudit
             {
                 Id = Guid.NewGuid(),
+                BranchId = branchId,
                 SettingKey = key,
                 OldValue = oldValue,
                 NewValue = newValue,
@@ -180,16 +220,20 @@ public class SettingsService : ISettingsService
             });
         }
 
-        Track("inventory.blockNegativeStock",
-            settings.InventoryBlockNegativeStock.ToString(),
-            request.BlockNegativeStock.ToString());
-        Track("inventory.adjustmentApprovalThreshold",
-            settings.InventoryAdjustmentApprovalThreshold.ToString(CultureInfo.InvariantCulture),
-            request.ApprovalThreshold.ToString(CultureInfo.InvariantCulture));
+        var others = await BranchTargets.ResolveOthersAsync(_dbContext, _currentUserService, request, ct);
+        foreach (var target in (await BranchTargets.LoadSettingsAsync(_dbContext, others, ct)).Prepend(settings))
+        {
+            Track(target.BranchId, "inventory.blockNegativeStock",
+                target.InventoryBlockNegativeStock.ToString(),
+                request.BlockNegativeStock.ToString());
+            Track(target.BranchId, "inventory.adjustmentApprovalThreshold",
+                target.InventoryAdjustmentApprovalThreshold.ToString(CultureInfo.InvariantCulture),
+                request.ApprovalThreshold.ToString(CultureInfo.InvariantCulture));
 
-        settings.InventoryBlockNegativeStock = request.BlockNegativeStock;
-        settings.InventoryAdjustmentApprovalThreshold = request.ApprovalThreshold;
-        settings.UpdatedAt = now;
+            target.InventoryBlockNegativeStock = request.BlockNegativeStock;
+            target.InventoryAdjustmentApprovalThreshold = request.ApprovalThreshold;
+            target.UpdatedAt = now;
+        }
 
         await _dbContext.SaveChangesAsync(ct);
         return Map(settings, branding, includeSensitive: true);

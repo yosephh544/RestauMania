@@ -1,5 +1,7 @@
 using System.Data;
 using Microsoft.EntityFrameworkCore;
+using RestaurantManagement.Implementation.Dtos.Common;
+using RestaurantManagement.Implementation.Services.Common;
 using RestaurantManagement.Implementation.Dtos.Billing;
 using RestaurantManagement.Implementation.Interfaces.Billing;
 using RestaurantManagement.Implementation.Interfaces.Common;
@@ -45,8 +47,54 @@ public class BillingService : IBillingService
         };
 
         _db.RestaurantTables.Add(table);
+        await ApplyTableToOthersAsync(table, number, request, ct);
         await _db.SaveChangesAsync(ct);
         return MapTable(table);
+    }
+
+    /// <summary>Adds the table to the other chosen branches, or updates the one with the same number.</summary>
+    private async Task ApplyTableToOthersAsync(
+        RestaurantTable source,
+        string matchNumber,
+        BranchTargetRequest request,
+        CancellationToken ct)
+    {
+        var others = await BranchTargets.ResolveOthersAsync(_db, _currentUser, request, ct);
+        if (others.Count == 0)
+            return;
+
+        var ids = others.Select(b => b.Id).ToList();
+        var existing = await _db.RestaurantTables
+            .IgnoreQueryFilters()
+            .Where(t => ids.Contains(t.BranchId) && t.IsActive && (t.Number == matchNumber || t.Number == source.Number))
+            .ToListAsync(ct);
+
+        foreach (var branch in others)
+        {
+            var renamed = existing.FirstOrDefault(t => t.BranchId == branch.Id && Same(t.Number, matchNumber));
+            var sameNumber = existing.FirstOrDefault(t => t.BranchId == branch.Id && Same(t.Number, source.Number));
+            if (renamed is not null && sameNumber is not null && renamed != sameNumber)
+                throw new ConflictException($"{branch.Name} already has a table {source.Number}. Nothing was changed.");
+
+            var target = renamed ?? sameNumber;
+            if (target is null)
+            {
+                target = new RestaurantTable
+                {
+                    Id = Guid.NewGuid(),
+                    BranchId = branch.Id,
+                    Status = TableStatus.Available,
+                    IsActive = true
+                };
+                _db.RestaurantTables.Add(target);
+            }
+
+            target.Number = source.Number;
+            target.Name = source.Name;
+            target.Capacity = source.Capacity;
+        }
+
+        static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
     }
 
     public async Task<TableResponse> UpdateTableAsync(Guid tableId, UpdateTableRequest request, CancellationToken ct = default)
@@ -58,9 +106,11 @@ public class BillingService : IBillingService
         if (await _db.RestaurantTables.AnyAsync(t => t.Id != tableId && t.IsActive && t.Number == number, ct))
             throw new ConflictException("Table", "Number", number);
 
+        var previousNumber = table.Number;
         table.Number = number;
         table.Name = request.Name.TrimToNull();
         table.Capacity = request.Capacity;
+        await ApplyTableToOthersAsync(table, previousNumber, request, ct);
         await _db.SaveChangesAsync(ct);
         return MapTable(table);
     }

@@ -5,6 +5,7 @@ import { assetUrl } from '../../core/api.config';
 import { isDigits, isOptionalPhone } from '../../core/input-guard';
 import { Role, ROLE_LABEL, roleFrom } from '../../core/models';
 import { ToastService } from '../../core/toast.service';
+import { BranchPicker, BranchTarget, CURRENT_BRANCH_ONLY } from '../../shared/branch-picker';
 import { Icon } from '../../shared/icon';
 import { QrMenuCard } from '../../shared/qr-menu-card';
 
@@ -122,7 +123,7 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
 
 @Component({
   selector: 'app-platform-restaurants',
-  imports: [FormsModule, Icon, QrMenuCard],
+  imports: [BranchPicker, FormsModule, Icon, QrMenuCard],
   template: `
     <div class="page">
       @if (selected(); as restaurant) {
@@ -537,37 +538,24 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
                     <option [value]="branch.id">{{ branch.name }} ({{ branch.code }})</option>
                   }
                 </select>
-                @if (applyConfirm()) {
-                  <button class="btn btn-secondary" type="button" (click)="applyConfirm.set(false)">Cancel</button>
-                  <button class="btn btn-primary" type="button" [disabled]="busy()" (click)="applyToAllBranches()">
-                    {{ busy() ? 'Applying…' : 'Confirm copy' }}
-                  </button>
-                } @else {
-                  <button
-                    class="btn btn-secondary"
-                    type="button"
-                    [disabled]="busy() || !settingsDraft || restaurant.branches.length < 2"
-                    (click)="applyConfirm.set(true)"
-                  >
-                    <app-icon name="transfer" /> Apply to all
-                  </button>
-                }
                 <button class="btn btn-primary" type="button" [disabled]="busy() || !settingsDraft" (click)="saveSettings()">
                   <app-icon name="check" /> Save settings
                 </button>
               </div>
             </div>
 
-            @if (applyConfirm()) {
-              <div class="card-pad" style="padding-bottom: 0">
-                <div class="pill pill-grey">
-                  Copy tax, payment, tip and inventory settings from this branch to every other branch? Their current values will be overwritten.
-                </div>
-              </div>
-            }
-
             @if (settingsDraft; as form) {
               <div class="card-pad">
+                <div style="max-width: 560px; margin-bottom: 14px">
+                  <app-branch-picker
+                    [branches]="restaurant.branches"
+                    [currentId]="settingsBranchId"
+                    [(value)]="settingsTarget"
+                  />
+                  @if (settingsTarget().allBranches || settingsTarget().branchIds.length) {
+                    <p class="hint">Branch name, phone and address always stay with their own branch.</p>
+                  }
+                </div>
                 <div class="grid grid-2" style="gap: 12px">
                   <div class="field">
                     <label class="label">Restaurant name</label>
@@ -1357,7 +1345,7 @@ export class PlatformRestaurantsPage implements OnInit {
   protected readonly moduleInventoryAllowed = signal(true);
   protected readonly moduleOnlineServicesAllowed = signal(false);
   protected readonly moduleFinanceAllowed = signal(false);
-  protected readonly applyConfirm = signal(false);
+  protected readonly settingsTarget = signal<BranchTarget>(CURRENT_BRANCH_ONLY);
   protected readonly filteredRestaurants = computed(() => {
     const term = this.query().trim().toLowerCase();
     const status = this.statusFilter();
@@ -1490,7 +1478,6 @@ export class PlatformRestaurantsPage implements OnInit {
     this.moduleInventoryAllowed.set(detail.inventoryAllowed);
     this.moduleOnlineServicesAllowed.set(detail.onlineServicesAllowed);
     this.moduleFinanceAllowed.set(detail.financeAllowed);
-    this.applyConfirm.set(false);
     this.profile = {
       name: detail.name,
       slug: detail.slug,
@@ -1655,7 +1642,6 @@ export class PlatformRestaurantsPage implements OnInit {
       this.moduleInventoryAllowed.set(updated.inventoryAllowed);
       this.moduleOnlineServicesAllowed.set(updated.onlineServicesAllowed);
       this.moduleFinanceAllowed.set(updated.financeAllowed);
-      this.applyConfirm.set(false);
       await this.loadRestaurants();
       if (this.settingsBranchId) await this.onSettingsBranchChange(this.settingsBranchId);
       this.toast.notify({
@@ -2097,7 +2083,6 @@ export class PlatformRestaurantsPage implements OnInit {
 
     this.settingsBranchId = branchId;
     this.settingsDraft = null;
-    this.applyConfirm.set(false);
     this.busy.set(true);
     try {
       const form = await this.api.get<PlatformSettings>(
@@ -2105,29 +2090,6 @@ export class PlatformRestaurantsPage implements OnInit {
       );
       this.settingsDraft = form;
       this.tipPresetsText = (form.tipPresets ?? []).join(', ');
-    } catch (error) {
-      this.toast.notify({ message: this.api.message(error), tone: 'error' });
-    } finally {
-      this.busy.set(false);
-    }
-  }
-
-  protected async applyToAllBranches(): Promise<void> {
-    const restaurant = this.selected();
-    if (!restaurant || !this.settingsBranchId) return;
-    this.busy.set(true);
-    try {
-      const result = await this.api.post<{ branchesUpdated: number }>(
-        `/platform/restaurants/${restaurant.id}/branches/${this.settingsBranchId}/settings/apply-to-all`,
-      );
-      this.applyConfirm.set(false);
-      await this.refreshDetail();
-      this.toast.notify({
-        message: result.branchesUpdated
-          ? `Settings applied to ${result.branchesUpdated} other branch(es).`
-          : 'This is the only branch; nothing to copy.',
-        tone: result.branchesUpdated ? 'success' : 'warning',
-      });
     } catch (error) {
       this.toast.notify({ message: this.api.message(error), tone: 'error' });
     } finally {
@@ -2162,6 +2124,7 @@ export class PlatformRestaurantsPage implements OnInit {
           cbe: form.cbe || null,
           accountName: form.accountName || null,
           paymentQr: form.paymentQr || null,
+          ...this.settingsTarget(),
         },
       );
       if (this.moduleInventoryAllowed()) {
@@ -2171,11 +2134,12 @@ export class PlatformRestaurantsPage implements OnInit {
             enabled: true,
             blockNegativeStock: form.inventoryBlockNegativeStock,
             approvalThreshold: Number(form.inventoryAdjustmentApprovalThreshold) || 0,
+            ...this.settingsTarget(),
           },
         );
       }
       await this.onSettingsBranchChange(this.settingsBranchId);
-      this.toast.notify({ message: 'Branch settings saved.', tone: 'success' });
+      this.toast.notify({ message: 'Settings saved.', tone: 'success' });
     } catch (error) {
       this.toast.notify({ message: this.api.message(error), tone: 'error' });
     } finally {

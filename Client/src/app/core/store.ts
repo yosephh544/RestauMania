@@ -64,6 +64,7 @@ import {
   WaiterReport,
 } from './models';
 import { SessionService } from './session.service';
+import type { BranchTarget } from '../shared/branch-picker';
 
 export type Result<T = void> = { ok: true; data: T } | { ok: false, error: string };
 
@@ -924,13 +925,14 @@ export class Store {
     });
   }
 
-  async saveShift(input: ShiftInput): Promise<Result> {
+  async saveShift(input: ShiftInput, target?: BranchTarget): Promise<Result> {
     return await this.guard(async () => {
       const body = {
         name: input.name,
         startMinutes: input.startMinutes,
         endMinutes: input.endMinutes,
         isActive: input.isActive,
+        ...target,
       };
       if (input.id) await this.api.put(`/shifts/${input.id}`, body);
       else await this.api.post('/shifts', body);
@@ -1441,16 +1443,22 @@ export class Store {
   /* Tables, users, settings                                             */
   /* ------------------------------------------------------------------ */
 
-  async createTable(number: string, name: string, capacity: number): Promise<Result> {
+  async createTable(number: string, name: string, capacity: number, target?: BranchTarget): Promise<Result> {
     return await this.guard(async () => {
-      await this.api.post('/tables', { number, name: name || null, capacity });
+      await this.api.post('/tables', { number, name: name || null, capacity, ...target });
       await this.loadTables();
     });
   }
 
-  async updateTable(tableId: string, number: string, name: string, capacity: number): Promise<Result> {
+  async updateTable(
+    tableId: string,
+    number: string,
+    name: string,
+    capacity: number,
+    target?: BranchTarget,
+  ): Promise<Result> {
     return await this.guard(async () => {
-      await this.api.patch(`/tables/${tableId}`, { number, name: name || null, capacity });
+      await this.api.patch(`/tables/${tableId}`, { number, name: name || null, capacity, ...target });
       await this.loadTables();
     });
   }
@@ -1496,7 +1504,10 @@ export class Store {
     });
   }
 
-  async saveSettings(settings: Settings): Promise<Result> {
+  async saveSettings(
+    settings: Settings,
+    target?: BranchTarget & { applyBilling: boolean; applyPayments: boolean },
+  ): Promise<Result> {
     return await this.guard(async () => {
       const saved = await this.api.put<SettingsDto>('/settings', {
         restaurant: settings.restaurant,
@@ -1516,6 +1527,7 @@ export class Store {
         cbe: settings.cbe || null,
         accountName: settings.accountName || null,
         paymentQr: settings.paymentQr || null,
+        ...target,
       });
       this.settings.set({
         restaurantId: saved.restaurantId,
@@ -1552,7 +1564,7 @@ export class Store {
   async saveInventorySettings(values: {
     blockNegativeStock: boolean;
     approvalThreshold: number;
-  }): Promise<Result> {
+  } & BranchTarget): Promise<Result> {
     return await this.guard(async () => {
       const saved = await this.api.patch<SettingsDto>('/settings/inventory', values);
       this.settings.update((current) => ({

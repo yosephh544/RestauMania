@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using RestaurantManagement.Implementation.Dtos.Common;
 
 namespace RestaurantManagement.Implementation.Dtos.Configuration;
 
@@ -40,8 +41,14 @@ public class RestaurantSettingsDto
     public decimal InventoryAdjustmentApprovalThreshold { get; init; }
 }
 
-public class UpdateRestaurantSettingsRequest
+public class UpdateRestaurantSettingsRequest : BranchTargetRequest
 {
+    /// <summary>Copy tax, fees and tip presets to the other chosen branches.</summary>
+    public bool ApplyBilling { get; set; } = true;
+
+    /// <summary>Copy payment methods and payout accounts to the other chosen branches.</summary>
+    public bool ApplyPayments { get; set; } = true;
+
     [Required, MaxLength(120)]
     public string Restaurant { get; set; } = default!;
 
@@ -89,7 +96,7 @@ public class UpdateRestaurantSettingsRequest
 }
 
 /// <summary>SuperAdmin-controlled inventory configuration. Changes are audited with old/new values.</summary>
-public class UpdateInventorySettingsRequest
+public class UpdateInventorySettingsRequest : BranchTargetRequest
 {
     public bool BlockNegativeStock { get; set; }
 

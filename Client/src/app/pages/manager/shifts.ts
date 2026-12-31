@@ -17,6 +17,7 @@ import {
 import { Store } from '../../core/store';
 import { ToastService } from '../../core/toast.service';
 import { ConfirmDialog } from '../../shared/confirm-dialog';
+import { BranchPicker, BranchTarget, CURRENT_BRANCH_ONLY } from '../../shared/branch-picker';
 import { Icon } from '../../shared/icon';
 
 interface SwapOption {
@@ -44,7 +45,7 @@ interface ShiftDraft {
 
 @Component({
   selector: 'app-shifts',
-  imports: [FormsModule, Icon, ConfirmDialog, TranslatePipe],
+  imports: [BranchPicker, FormsModule, Icon, ConfirmDialog, TranslatePipe],
   template: `
     <div class="page">
       <div class="page-head">
@@ -473,6 +474,7 @@ interface ShiftDraft {
               <input type="checkbox" [(ngModel)]="shiftDraft.isActive" />
               <span>{{ 'Active — staff can be assigned to this shift' | t }}</span>
             </label>
+            <div class="mt-3"><app-branch-picker [(value)]="shiftTarget" /></div>
             @if (shiftError()) {
               <div class="auth-error mt-3">{{ shiftError() }}</div>
             }
@@ -547,6 +549,7 @@ export class ShiftsPage implements OnInit {
   protected readonly swapBId = signal('');
   protected readonly swapNote = signal('');
 
+  protected readonly shiftTarget = signal<BranchTarget>(CURRENT_BRANCH_ONLY);
   protected readonly shiftOpen = signal(false);
   protected readonly shiftError = signal('');
   protected shiftDraft: ShiftDraft = { name: '', start: '07:00', end: '15:00', isActive: true };
@@ -920,7 +923,7 @@ export class ShiftsPage implements OnInit {
       startMinutes,
       endMinutes,
       isActive: this.shiftDraft.isActive,
-    });
+    }, this.shiftTarget());
     this.busy.set(false);
 
     if (!result.ok) {

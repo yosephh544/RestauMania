@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using RestaurantManagement.Implementation.Dtos.Common;
 using RestaurantManagement.Implementation.Dtos.Finance;
 using RestaurantManagement.Implementation.Interfaces.Common;
 using RestaurantManagement.Implementation.Interfaces.Finance;
@@ -293,6 +294,7 @@ public class FinanceService : IFinanceService
         var recurring = new RecurringExpense { Id = Guid.NewGuid(), CreatedAt = DateTime.UtcNow };
         await ApplyRecurringAsync(recurring, request, ct);
         _db.RecurringExpenses.Add(recurring);
+        await ApplyRecurringToOthersAsync(recurring, recurring.Name, request, ct);
         await _db.SaveChangesAsync(ct);
         return MapRecurring(recurring);
     }
@@ -300,8 +302,10 @@ public class FinanceService : IFinanceService
     public async Task<RecurringExpenseDto> UpdateRecurringAsync(Guid id, SaveRecurringExpenseRequest request, CancellationToken ct = default)
     {
         var recurring = await LoadRecurringAsync(id, ct);
+        var previousName = recurring.Name;
         await ApplyRecurringAsync(recurring, request, ct);
         recurring.UpdatedAt = DateTime.UtcNow;
+        await ApplyRecurringToOthersAsync(recurring, previousName, request, ct);
         await _db.SaveChangesAsync(ct);
         return MapRecurring(recurring);
     }
@@ -327,6 +331,60 @@ public class FinanceService : IFinanceService
         }
         recurring.Note = request.Note.TrimToNull();
         recurring.IsActive = request.IsActive;
+    }
+
+    /// <summary>
+    /// Copies the bill to the other chosen branches. A branch that already has a bill of the same
+    /// name gets the new details but keeps its own next due date, because it may have recorded
+    /// or skipped a different number of bills.
+    /// </summary>
+    private async Task ApplyRecurringToOthersAsync(
+        RecurringExpense source,
+        string matchName,
+        SaveRecurringExpenseRequest request,
+        CancellationToken ct)
+    {
+        var others = await BranchTargets.ResolveOthersAsync(_db, _currentUser, request, ct);
+        if (others.Count == 0)
+            return;
+
+        var ids = others.Select(b => b.Id).ToList();
+        var existing = await _db.RecurringExpenses
+            .IgnoreQueryFilters()
+            .Where(r => ids.Contains(r.BranchId) && (r.Name == matchName || r.Name == source.Name))
+            .ToListAsync(ct);
+
+        foreach (var branch in others)
+        {
+            var target = existing
+                .Where(r => r.BranchId == branch.Id)
+                .OrderByDescending(r => string.Equals(r.Name, matchName, StringComparison.OrdinalIgnoreCase))
+                .ThenByDescending(r => r.IsActive)
+                .ThenBy(r => r.CreatedAt)
+                .FirstOrDefault();
+            if (target is null)
+            {
+                target = new RecurringExpense
+                {
+                    Id = Guid.NewGuid(),
+                    BranchId = branch.Id,
+                    AnchorDate = source.AnchorDate,
+                    NextDueDate = source.NextDueDate,
+                    CreatedAt = DateTime.UtcNow
+                };
+                _db.RecurringExpenses.Add(target);
+            }
+            else
+                target.UpdatedAt = DateTime.UtcNow;
+
+            target.Name = source.Name;
+            target.CategoryId = source.CategoryId;
+            target.Party = source.Party;
+            target.Amount = source.Amount;
+            target.Frequency = source.Frequency;
+            target.Note = source.Note;
+            target.IsActive = source.IsActive;
+        }
     }
 
     public async Task<FinanceEntryDto> RecordRecurringAsync(Guid id, RecordRecurringExpenseRequest request, CancellationToken ct = default)
@@ -391,7 +449,7 @@ public class FinanceService : IFinanceService
     public async Task<FinanceSettingsDto> GetSettingsAsync(CancellationToken ct = default)
         => MapSettings(await _db.RestaurantSettings.AsNoTracking().FirstOrDefaultAsync(ct) ?? new RestaurantSettings());
 
-    public async Task<FinanceSettingsDto> UpdateSettingsAsync(FinanceSettingsDto request, CancellationToken ct = default)
+    public async Task<FinanceSettingsDto> UpdateSettingsAsync(UpdateFinanceSettingsRequest request, CancellationToken ct = default)
     {
         var method = FinanceRules.Parse<StockCostMethod>(request.StockCostMethod, "StockCostMethod");
         var settings = await _db.RestaurantSettings.FirstOrDefaultAsync(ct);
@@ -401,9 +459,14 @@ public class FinanceService : IFinanceService
             _db.RestaurantSettings.Add(settings);
         }
 
-        settings.FinanceStockCostMethod = method;
-        settings.FinanceDeductSalesTax = request.DeductSalesTax;
-        settings.UpdatedAt = DateTime.UtcNow;
+        var others = await BranchTargets.ResolveOthersAsync(_db, _currentUser, request, ct);
+        foreach (var target in (await BranchTargets.LoadSettingsAsync(_db, others, ct)).Prepend(settings))
+        {
+            target.FinanceStockCostMethod = method;
+            target.FinanceDeductSalesTax = request.DeductSalesTax;
+            target.UpdatedAt = DateTime.UtcNow;
+        }
+
         await _db.SaveChangesAsync(ct);
         return MapSettings(settings);
     }

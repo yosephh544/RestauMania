@@ -5,6 +5,7 @@ import { AuthService } from './auth.service';
 import { I18nService, locale, translate } from './i18n';
 import { dateFromKey } from './models';
 import { IconName } from '../shared/icon';
+import type { BranchTarget } from '../shared/branch-picker';
 
 /** Permission strings issued by the API (RestaurantManagement.Infrustructure.Common.Constants.Permissions). */
 export const FinancePermissions = {
@@ -394,7 +395,7 @@ export class FinanceApi {
     return this.api.get('/finance/recurring');
   }
 
-  saveRecurring(input: RecurringBillInput, id?: string): Promise<RecurringBill> {
+  saveRecurring(input: RecurringBillInput & BranchTarget, id?: string): Promise<RecurringBill> {
     return id ? this.api.patch(`/finance/recurring/${id}`, input) : this.api.post('/finance/recurring', input);
   }
 
@@ -444,7 +445,7 @@ export class FinanceApi {
     return this.api.get('/finance/settings');
   }
 
-  saveSettings(input: FinanceSettings): Promise<FinanceSettings> {
+  saveSettings(input: FinanceSettings & BranchTarget): Promise<FinanceSettings> {
     return this.api.put('/finance/settings', input);
   }
 }

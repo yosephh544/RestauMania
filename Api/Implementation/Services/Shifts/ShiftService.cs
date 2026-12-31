@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using RestaurantManagement.Implementation.Dtos.Common;
+using RestaurantManagement.Implementation.Services.Common;
 using RestaurantManagement.Implementation.Dtos.Shifts;
 using RestaurantManagement.Implementation.Interfaces.Common;
 using RestaurantManagement.Implementation.Interfaces.Shifts;
@@ -68,6 +70,7 @@ public class ShiftService : IShiftService
         };
 
         _dbContext.Shifts.Add(shift);
+        await ApplyShiftToOthersAsync(shift, name, request, ct);
         await _dbContext.SaveChangesAsync(ct);
         return MapShift(shift);
     }
@@ -91,14 +94,69 @@ public class ShiftService : IShiftService
                     $"Reassign {assigned} active staff member(s) before deactivating this shift. They have it as a default shift.");
         }
 
+        var previousName = shift.Name;
         shift.Name = name;
         shift.StartMinutes = request.StartMinutes;
         shift.EndMinutes = request.EndMinutes;
         shift.IsActive = request.IsActive;
         shift.UpdatedAt = DateTime.UtcNow;
 
+        await ApplyShiftToOthersAsync(shift, previousName, request, ct);
         await _dbContext.SaveChangesAsync(ct);
         return MapShift(shift);
+    }
+
+    /// <summary>Adds the shift to the other chosen branches, or updates the one with the same name.</summary>
+    private async Task ApplyShiftToOthersAsync(
+        Shift source,
+        string matchName,
+        BranchTargetRequest request,
+        CancellationToken ct)
+    {
+        var others = await BranchTargets.ResolveOthersAsync(_dbContext, _currentUserService, request, ct);
+        if (others.Count == 0)
+            return;
+
+        var ids = others.Select(b => b.Id).ToList();
+        var existing = await _dbContext.Shifts
+            .IgnoreQueryFilters()
+            .Where(s => ids.Contains(s.BranchId))
+            .ToListAsync(ct);
+
+        foreach (var branch in others)
+        {
+            var renamed = existing.FirstOrDefault(s => s.BranchId == branch.Id && Same(s.Name, matchName));
+            var sameName = existing.FirstOrDefault(s => s.BranchId == branch.Id && Same(s.Name, source.Name));
+            if (renamed is not null && sameName is not null && renamed != sameName)
+                throw new ConflictException($"{branch.Name} already has a shift named {source.Name}. Nothing was changed.");
+
+            var target = renamed ?? sameName;
+            if (target is null)
+            {
+                target = new Shift { Id = Guid.NewGuid(), BranchId = branch.Id, CreatedAt = DateTime.UtcNow };
+                _dbContext.Shifts.Add(target);
+            }
+            else
+            {
+                if (target.IsActive && !source.IsActive)
+                {
+                    var assigned = await _dbContext.UserShifts
+                        .IgnoreQueryFilters()
+                        .CountAsync(us => us.ShiftId == target.Id && us.User.IsActive, ct);
+                    if (assigned > 0)
+                        throw new ValidationException("Shift",
+                            $"Reassign {assigned} active staff member(s) in {branch.Name} before deactivating this shift. Nothing was changed.");
+                }
+                target.UpdatedAt = DateTime.UtcNow;
+            }
+
+            target.Name = source.Name;
+            target.StartMinutes = source.StartMinutes;
+            target.EndMinutes = source.EndMinutes;
+            target.IsActive = source.IsActive;
+        }
+
+        static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
     }
 
     public async Task DeleteShiftAsync(Guid shiftId, CancellationToken ct = default)

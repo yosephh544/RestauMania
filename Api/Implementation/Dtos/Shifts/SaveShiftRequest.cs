@@ -1,8 +1,9 @@
 using System.ComponentModel.DataAnnotations;
+using RestaurantManagement.Implementation.Dtos.Common;
 
 namespace RestaurantManagement.Implementation.Dtos.Shifts;
 
-public class CreateShiftRequest
+public class CreateShiftRequest : BranchTargetRequest
 {
     [Required(ErrorMessage = "Shift name is required.")]
     [MinLength(2, ErrorMessage = "Shift name must be at least 2 characters.")]
@@ -18,7 +19,7 @@ public class CreateShiftRequest
     public bool IsActive { get; set; } = true;
 }
 
-public class UpdateShiftRequest
+public class UpdateShiftRequest : BranchTargetRequest
 {
     [Required(ErrorMessage = "Shift name is required.")]
     [MinLength(2, ErrorMessage = "Shift name must be at least 2 characters.")]

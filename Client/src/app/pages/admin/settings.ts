@@ -16,11 +16,12 @@ import { InventoryPermissions } from '../../core/inventory';
 import { Store } from '../../core/store';
 import { ToastService } from '../../core/toast.service';
 import { ConfirmDialog } from '../../shared/confirm-dialog';
+import { BranchPicker, BranchTarget, CURRENT_BRANCH_ONLY } from '../../shared/branch-picker';
 import { Icon } from '../../shared/icon';
 
 @Component({
   selector: 'app-settings',
-  imports: [FormsModule, Icon, TranslatePipe, ConfirmDialog],
+  imports: [BranchPicker, FormsModule, Icon, TranslatePipe, ConfirmDialog],
   template: `
     <div class="page">
       <div class="page-head">
@@ -34,6 +35,17 @@ import { Icon } from '../../shared/icon';
             <app-icon name="check" /> {{ busy() ? ('Saving…' | t) : ('Save changes' | t) }}
           </button>
         </div>
+      </div>
+
+      <div class="apply">
+        <app-branch-picker [(value)]="target" />
+        @if (target().allBranches || target().branchIds.length) {
+          <div class="row small apply-parts">
+            <label class="row"><input type="checkbox" [(ngModel)]="applyBilling" /> {{ 'Billing rules' | t }}</label>
+            <label class="row"><input type="checkbox" [(ngModel)]="applyPayments" /> {{ 'Payment methods and accounts' | t }}</label>
+          </div>
+          <p class="hint">{{ 'Branch name, phone and address always stay with their own branch. Tables and inventory are saved separately below.' | t }}</p>
+        }
       </div>
 
       <div class="split">
@@ -143,6 +155,8 @@ import { Icon } from '../../shared/icon';
                   <span class="hint">{{ 'Adjustments and count variances above this value wait for manager approval. Zero requires approval for every adjustment. Waste is always recorded immediately.' | t }}</span>
                 </div>
 
+                <app-branch-picker [(value)]="inventoryTarget" />
+
                 <button class="btn btn-secondary" type="button" [disabled]="inventoryBusy()" (click)="saveInventory()">
                   <app-icon name="check" /> {{ inventoryBusy() ? ('Saving…' | t) : ('Save inventory settings' | t) }}
                 </button>
@@ -231,6 +245,7 @@ import { Icon } from '../../shared/icon';
                   </div>
                 </div>
               </div>
+              <div class="mt-3"><app-branch-picker [(value)]="tableTarget" /></div>
             </div>
           </div>
         </div>
@@ -333,6 +348,13 @@ import { Icon } from '../../shared/icon';
       }
     </div>
   `,
+  styles: [
+    `
+      .apply { max-width: 560px; margin-bottom: 18px; display: grid; gap: 8px; }
+      .apply-parts { flex-wrap: wrap; gap: 8px 18px; }
+      .apply-parts label { gap: 8px; cursor: pointer; }
+    `,
+  ],
 })
 export class SettingsPage {
   protected readonly TableStatus = TableStatus;
@@ -352,6 +374,11 @@ export class SettingsPage {
   protected readonly canManageInventory = computed(
     () => this.isSuperAdmin() && this.store.can(InventoryPermissions.settingsManage),
   );
+  protected readonly target = signal<BranchTarget>(CURRENT_BRANCH_ONLY);
+  protected readonly inventoryTarget = signal<BranchTarget>(CURRENT_BRANCH_ONLY);
+  protected readonly tableTarget = signal<BranchTarget>(CURRENT_BRANCH_ONLY);
+  protected applyBilling = true;
+  protected applyPayments = true;
   protected readonly editingTableId = signal<string | null>(null);
   protected readonly editingTableNumber = signal('');
   protected readonly confirmOpen = signal(false);
@@ -362,14 +389,16 @@ export class SettingsPage {
   protected tableCapacity: number | null = 4;
 
   private confirmAction: (() => Promise<void>) | null = null;
-  private synced = false;
+  private syncedBranch = '';
 
   constructor() {
     // The shell loads settings asynchronously; copy them once they arrive
-    // instead of leaving the form on defaults.
+    // instead of leaving the form on defaults, and again after switching branch so one
+    // branch's values are never saved over another's.
     effect(() => {
-      if (this.synced || !this.store.loaded()) return;
-      this.synced = true;
+      const branchId = this.store.settings().branchId;
+      if (!this.store.loaded() || !branchId || this.syncedBranch === branchId) return;
+      this.syncedBranch = branchId;
       this.syncForm();
     });
   }
@@ -402,7 +431,7 @@ export class SettingsPage {
       cbe: this.form.cbe.trim(),
       accountName: this.form.accountName.trim(),
       paymentQr: this.form.paymentQr.trim(),
-    });
+    }, { ...this.target(), applyBilling: this.applyBilling, applyPayments: this.applyPayments });
     this.busy.set(false);
     if (!result.ok) {
       this.toast.show(result.error, 'error');
@@ -421,6 +450,7 @@ export class SettingsPage {
         0,
         Math.round((Number(this.form.inventoryAdjustmentApprovalThreshold) || 0) * 100) / 100,
       ),
+      ...this.inventoryTarget(),
     });
     this.inventoryBusy.set(false);
     if (!result.ok) {
@@ -501,8 +531,8 @@ export class SettingsPage {
 
     this.tableBusy.set(true);
     const result = editingId
-      ? await this.store.updateTable(editingId, number, this.tableName.trim(), Number(this.tableCapacity) || 1)
-      : await this.store.createTable(number, this.tableName.trim(), Number(this.tableCapacity) || 1);
+      ? await this.store.updateTable(editingId, number, this.tableName.trim(), Number(this.tableCapacity) || 1, this.tableTarget())
+      : await this.store.createTable(number, this.tableName.trim(), Number(this.tableCapacity) || 1, this.tableTarget());
     this.tableBusy.set(false);
     if (!result.ok) {
       this.toast.show(result.error, 'error');

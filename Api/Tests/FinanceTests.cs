@@ -235,7 +235,7 @@ public sealed class FinanceTests
 
         Assert.Equal(900m, (await f.Reports.GetReportAsync(November)).Statement.StockCost);
 
-        await f.Finance.UpdateSettingsAsync(new FinanceSettingsDto { StockCostMethod = "USAGE", DeductSalesTax = false });
+        await f.Finance.UpdateSettingsAsync(new UpdateFinanceSettingsRequest { StockCostMethod = "USAGE", DeductSalesTax = false });
         var report = await f.Reports.GetReportAsync(November);
 
         Assert.Equal(240m, report.Statement.StockCost);

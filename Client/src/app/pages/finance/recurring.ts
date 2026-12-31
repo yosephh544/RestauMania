@@ -21,6 +21,7 @@ import { I18nService, TranslatePipe, translate } from '../../core/i18n';
 import { localDateKey, money } from '../../core/models';
 import { ToastService } from '../../core/toast.service';
 import { ConfirmDialog } from '../../shared/confirm-dialog';
+import { BranchPicker, BranchTarget, CURRENT_BRANCH_ONLY } from '../../shared/branch-picker';
 import { Icon } from '../../shared/icon';
 
 interface BillDraft {
@@ -46,7 +47,7 @@ interface RecordDraft {
 
 @Component({
   selector: 'app-finance-recurring',
-  imports: [ConfirmDialog, FormsModule, Icon, RouterLink, TranslatePipe],
+  imports: [BranchPicker, ConfirmDialog, FormsModule, Icon, RouterLink, TranslatePipe],
   template: `
     <div class="page">
       <div class="page-head">
@@ -195,6 +196,10 @@ interface RecordDraft {
                   <input type="checkbox" name="active" [(ngModel)]="d.isActive" /> {{ 'Active' | t }}
                 </label>
               }
+              <app-branch-picker [(value)]="target" />
+              @if (d.id && (target().allBranches || target().branchIds.length)) {
+                <p class="hint">{{ 'Branches that already have this bill keep their own next due date.' | t }}</p>
+              }
             </div>
           </div>
           <div class="modal-foot">
@@ -289,6 +294,7 @@ export class FinanceRecurringPage {
   protected readonly saving = signal(false);
   protected readonly error = signal('');
   protected readonly formError = signal('');
+  protected readonly target = signal<BranchTarget>(CURRENT_BRANCH_ONLY);
   protected readonly draft = signal<BillDraft | null>(null);
   protected readonly recording = signal<RecordDraft | null>(null);
   protected readonly skipping = signal<RecurringBill | null>(null);
@@ -388,6 +394,7 @@ export class FinanceRecurringPage {
             nextDueDate: draft.nextDueDate,
             note: textOrNull(draft.note),
             isActive: draft.isActive,
+            ...this.target(),
           },
           draft.id ?? undefined,
         ),

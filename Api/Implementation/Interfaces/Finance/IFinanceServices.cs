@@ -24,7 +24,7 @@ public interface IFinanceService
     Task<RecurringExpenseDto> SkipRecurringAsync(Guid id, SkipRecurringExpenseRequest request, CancellationToken ct = default);
 
     Task<FinanceSettingsDto> GetSettingsAsync(CancellationToken ct = default);
-    Task<FinanceSettingsDto> UpdateSettingsAsync(FinanceSettingsDto request, CancellationToken ct = default);
+    Task<FinanceSettingsDto> UpdateSettingsAsync(UpdateFinanceSettingsRequest request, CancellationToken ct = default);
 }
 
 /// <summary>Employees and monthly salary payments.</summary>

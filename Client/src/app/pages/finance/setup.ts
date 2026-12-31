@@ -12,6 +12,7 @@ import {
 import { TranslatePipe, translate } from '../../core/i18n';
 import { Store } from '../../core/store';
 import { ToastService } from '../../core/toast.service';
+import { BranchPicker, BranchTarget, CURRENT_BRANCH_ONLY } from '../../shared/branch-picker';
 import { Icon } from '../../shared/icon';
 
 interface CategoryDraft {
@@ -31,7 +32,7 @@ const GROUPS: Record<FinanceEntryType, FinanceGroup[]> = {
 
 @Component({
   selector: 'app-finance-setup',
-  imports: [FormsModule, Icon, TranslatePipe],
+  imports: [BranchPicker, FormsModule, Icon, TranslatePipe],
   template: `
     <div class="page">
       <div class="page-head">
@@ -51,11 +52,12 @@ const GROUPS: Record<FinanceEntryType, FinanceGroup[]> = {
           <div class="card-head">
             <div>
               <div class="card-title">{{ 'Profit rules' | t }}</div>
-              <div class="card-sub">{{ 'These apply to this branch and change past reports too.' | t }}</div>
+              <div class="card-sub">{{ 'These change past reports too.' | t }}</div>
             </div>
             <button class="btn btn-primary" type="button" [disabled]="saving()" (click)="saveSettings(s)"><app-icon name="check" /> {{ 'Save' | t }}</button>
           </div>
           <div class="card-pad stack">
+            <app-branch-picker [(value)]="target" />
             @if (store.settings().inventoryAllowed) {
               <fieldset class="rule">
                 <legend class="label">{{ 'Cost of stock from inventory' | t }}</legend>
@@ -203,6 +205,7 @@ export class FinanceSetupPage {
   protected readonly groupLabel = FINANCE_GROUP_LABEL;
   protected readonly categories = signal<FinanceCategory[]>([]);
   protected readonly settings = signal<FinanceSettings | null>(null);
+  protected readonly target = signal<BranchTarget>(CURRENT_BRANCH_ONLY);
   protected readonly draft = signal<CategoryDraft | null>(null);
   protected readonly saving = signal(false);
   protected readonly error = signal('');
@@ -230,7 +233,7 @@ export class FinanceSetupPage {
     if (this.saving()) return;
     this.saving.set(true);
     try {
-      this.settings.set(await this.api.saveSettings(settings));
+      this.settings.set(await this.api.saveSettings({ ...settings, ...this.target() }));
       this.error.set('');
       this.toast.show(translate('Finance settings saved'));
     } catch (error) {

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using RestaurantManagement.Implementation.Dtos.Common;
 using RestaurantManagement.Infrustructure.Common.Requests;
 
 namespace RestaurantManagement.Implementation.Dtos.Finance;
@@ -145,7 +146,7 @@ public class RecurringExpenseDto
     public bool IsDue { get; init; }
 }
 
-public class SaveRecurringExpenseRequest
+public class SaveRecurringExpenseRequest : BranchTargetRequest
 {
     [Required, MaxLength(120)]
     public string Name { get; set; } = default!;
@@ -186,6 +187,16 @@ public class RecordRecurringExpenseRequest
 public class SkipRecurringExpenseRequest
 {
     public DateOnly DueDate { get; set; }
+}
+
+public class UpdateFinanceSettingsRequest : BranchTargetRequest
+{
+    /// <summary>PURCHASES or USAGE.</summary>
+    [Required]
+    public string StockCostMethod { get; set; } = default!;
+
+    /// <summary>Leave tax charged on orders out of sales.</summary>
+    public bool DeductSalesTax { get; set; }
 }
 
 public class FinanceSettingsDto
