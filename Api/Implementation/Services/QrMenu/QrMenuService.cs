@@ -5,6 +5,7 @@ using RestaurantManagement.Implementation.Dtos.QrMenu;
 using RestaurantManagement.Implementation.Interfaces.Common;
 using RestaurantManagement.Implementation.Interfaces.Orders;
 using RestaurantManagement.Implementation.Interfaces.QrMenu;
+using RestaurantManagement.Infrustructure.Common.Constants;
 using RestaurantManagement.Infrustructure.Common.Exceptions;
 using RestaurantManagement.Infrustructure.Data;
 using RestaurantManagement.Infrustructure.Enums;
@@ -44,7 +45,8 @@ public class QrMenuService : IQrMenuService
             .IgnoreQueryFilters()
             .AsNoTracking()
             .Where(b => b.RestaurantId == restaurant.Id && b.IsActive)
-            .OrderBy(b => b.Name)
+            .OrderByDescending(b => b.Code == MainBranch.Code)
+            .ThenBy(b => b.Name)
             .Select(b => new { b.Id, b.Name, b.Code, b.Address })
             .ToListAsync(ct);
 

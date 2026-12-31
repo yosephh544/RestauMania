@@ -132,6 +132,7 @@ public class PlatformService : IPlatformService
         var name = RequireText(request.Name, "Name");
         var slug = await EnsureUniqueSlugAsync(request.Slug, name, null, ct);
 
+        var now = DateTime.UtcNow;
         var restaurant = new Restaurant
         {
             Id = Guid.NewGuid(),
@@ -147,10 +148,38 @@ public class PlatformService : IPlatformService
             LogoUrl = CleanUrl(request.LogoUrl, "LogoUrl"),
             CoverImageUrl = CleanUrl(request.CoverImageUrl, "CoverImageUrl"),
             IsActive = request.IsActive,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = now
         };
 
         _dbContext.Restaurants.Add(restaurant);
+
+        // The registered address becomes the first, main branch so the tenant has a trading
+        // location (and per-branch settings row) before an owner is even created.
+        var mainBranch = new Branch
+        {
+            Id = Guid.NewGuid(),
+            RestaurantId = restaurant.Id,
+            Name = MainBranch.Name,
+            Code = MainBranch.Code,
+            Phone = restaurant.Phone,
+            Address = restaurant.Address,
+            City = restaurant.City,
+            IsActive = true,
+            CreatedAt = now
+        };
+        _dbContext.Branches.Add(mainBranch);
+
+        _dbContext.RestaurantSettings.Add(new RestaurantSettings
+        {
+            Id = Guid.NewGuid(),
+            BranchId = mainBranch.Id,
+            RestaurantName = restaurant.Name,
+            BranchName = mainBranch.Name,
+            Phone = mainBranch.Phone,
+            Address = mainBranch.Address,
+            UpdatedAt = now
+        });
+
         await _dbContext.SaveChangesAsync(ct);
         return await GetRestaurantAsync(restaurant.Id, ct);
     }
@@ -276,7 +305,8 @@ public class PlatformService : IPlatformService
             .IgnoreQueryFilters()
             .AsNoTracking()
             .Where(b => b.RestaurantId == restaurantId)
-            .OrderBy(b => b.Name)
+            .OrderByDescending(b => b.Code == MainBranch.Code)
+            .ThenBy(b => b.Name)
             .ToListAsync(ct);
 
         return branches.Select(Map).ToList();
@@ -660,7 +690,8 @@ public class PlatformService : IPlatformService
             Total = 5
         },
         Branches = restaurant.Branches
-            .OrderBy(b => b.Name)
+            .OrderByDescending(b => b.Code == MainBranch.Code)
+            .ThenBy(b => b.Name)
             .Select(Map)
             .ToList(),
         Photos = restaurant.Photos

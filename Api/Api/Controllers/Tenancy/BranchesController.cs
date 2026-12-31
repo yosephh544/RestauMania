@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using RestaurantManagement.Api.Controllers.Common;
 using RestaurantManagement.Implementation.Dtos.Tenancy;
+using RestaurantManagement.Infrustructure.Common.Constants;
 using RestaurantManagement.Infrustructure.Common.Tenancy;
 using RestaurantManagement.Infrustructure.Data;
 
@@ -32,7 +33,8 @@ public class BranchesController : ApiControllerBase
         var branches = await _dbContext.Branches
             .AsNoTracking()
             .Where(b => b.IsActive)
-            .OrderBy(b => b.Name)
+            .OrderByDescending(b => b.Code == MainBranch.Code)
+            .ThenBy(b => b.Name)
             .Select(b => new BranchDto
             {
                 Id = b.Id,

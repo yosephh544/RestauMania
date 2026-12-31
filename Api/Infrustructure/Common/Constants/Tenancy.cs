@@ -20,3 +20,10 @@ public static class TenantHeaders
     public const string RestaurantId = "X-Restaurant-Id";
     public const string BranchId = "X-Branch-Id";
 }
+
+/// <summary>The branch every restaurant is registered with, built from its address and contacts.</summary>
+public static class MainBranch
+{
+    public const string Code = "MAIN";
+    public const string Name = "Main Branch";
+}

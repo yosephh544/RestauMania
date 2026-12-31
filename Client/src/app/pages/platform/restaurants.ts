@@ -328,7 +328,12 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
                 <tbody>
                   @for (branch of restaurant.branches; track branch.id) {
                     <tr>
-                      <td><strong>{{ branch.name }}</strong></td>
+                      <td>
+                        <strong>{{ branch.name }}</strong>
+                        @if (branch.code === 'MAIN') {
+                          <span class="pill no-dot pill-grey" style="margin-left: 6px">Main</span>
+                        }
+                      </td>
                       <td>{{ branch.code }}</td>
                       <td>{{ branch.phone || '—' }}</td>
                       <td>{{ branch.city || '—' }}</td>
@@ -861,6 +866,9 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
             <div class="field" style="margin-top: 12px">
               <label class="label">Address</label>
               <input class="input" [(ngModel)]="restaurantForm.address" maxlength="160" />
+              @if (!restaurantEditingId) {
+                <span class="hint">Saved as the address of the restaurant's first, main branch.</span>
+              }
             </div>
             <div class="field" style="margin-top: 12px">
               <label class="label">Description</label>
@@ -1486,7 +1494,7 @@ export class PlatformRestaurantsPage implements OnInit {
         await this.loadRestaurants();
         await this.openDetail(created);
         this.openTab('branches');
-        this.toast.notify({ message: 'Restaurant created. Add its first branch.', tone: 'success' });
+        this.toast.notify({ message: 'Restaurant created with its main branch.', tone: 'success' });
         return;
       }
 

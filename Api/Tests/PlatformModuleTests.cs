@@ -15,6 +15,30 @@ public sealed class PlatformModuleTests
             .Options);
 
     [Fact]
+    public async Task CreatingARestaurantRegistersItsAddressAsTheMainBranch()
+    {
+        await using var db = Database("PlatformCreate_" + Guid.NewGuid().ToString("N"));
+        var service = new PlatformService(db);
+
+        var detail = await service.CreateRestaurantAsync(new CreateRestaurantRequest
+        {
+            Name = "Harbour Grill",
+            Phone = "0912345678",
+            Address = "Bole Road, Addis Ababa",
+            City = "Addis Ababa"
+        });
+
+        var branch = Assert.Single(detail.Branches);
+        Assert.Equal("Main Branch", branch.Name);
+        Assert.Equal("MAIN", branch.Code);
+        Assert.Equal("Bole Road, Addis Ababa", branch.Address);
+        Assert.Equal("0912345678", branch.Phone);
+        Assert.Equal("Addis Ababa", branch.City);
+        Assert.True(detail.Onboarding.HasBranch);
+        Assert.Equal(1, detail.BranchCount);
+    }
+
+    [Fact]
     public async Task EnablingRestaurantModuleUpdatesTheRestaurantFlag()
     {
         var restaurantId = Guid.NewGuid();
