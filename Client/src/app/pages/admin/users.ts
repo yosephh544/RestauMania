@@ -38,209 +38,222 @@ interface UserDraft {
           <h1 class="page-title">{{ 'Users & roles' | t }}</h1>
           <p class="page-sub">{{ 'Create staff accounts, assign roles and control who can sign in.' | t }}</p>
         </div>
-        <div class="head-actions">
-          <div class="search">
-            <app-icon name="search" />
-            <input type="search" [ngModel]="query()" (ngModelChange)="query.set($event)" maxlength="60" autocomplete="off" />
-          </div>
-          @if (canCreate()) {
-            <button class="btn btn-primary" type="button" (click)="openNew()"><app-icon name="plus" /> {{ 'New user' | t }}</button>
-          }
-        </div>
-      </div>
-
-      <div class="grid grid-4" style="margin-bottom: 18px">
-        <div class="stat-card">
-          <div class="stat-icon"><app-icon name="users" /></div>
-          <div class="stat-label">{{ 'Accounts' | t }}</div>
-          <div class="stat-value">{{ staffUsers().length }}</div>
-          <div class="stat-foot">{{ 'All staff accounts' | t }}</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-icon" style="background: var(--green-soft); color: var(--green)"><app-icon name="check-circle" /></div>
-          <div class="stat-label">{{ 'Active' | t }}</div>
-          <div class="stat-value">{{ activeCount() }}</div>
-          <div class="stat-foot">{{ 'Can sign in' | t }}</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-icon" style="background: var(--brand-soft); color: var(--brand-dark)"><app-icon name="utensils" /></div>
-          <div class="stat-label">{{ 'Waiters' | t }}</div>
-          <div class="stat-value">{{ waiterCount() }}</div>
-          <div class="stat-foot">{{ 'Floor accounts' | t }}</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-icon" style="background: var(--blue-soft); color: var(--blue)"><app-icon name="shield" /></div>
-          <div class="stat-label">{{ 'Roles in use' | t }}</div>
-          <div class="stat-value">{{ rolesInUse() }}</div>
-          <div class="stat-foot">{{ 'Restaurant roles' | t }}</div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-head" style="flex-wrap: wrap">
-          <div class="chip-row">
-            <button class="chip" type="button" [class.active]="roleFilter() === 'ALL'" (click)="roleFilter.set('ALL')">{{ 'All roles' | t }}</button>
-            @for (role of roleOptions; track role) {
-              <button class="chip" type="button" [class.active]="roleFilter() === role" (click)="roleFilter.set(role)">
-                {{ roleLabel(role) }}
-              </button>
+        @if (tab() === 'staff') {
+          <div class="head-actions">
+            <div class="search">
+              <app-icon name="search" />
+              <input type="search" [ngModel]="query()" (ngModelChange)="query.set($event)" maxlength="60" autocomplete="off" />
+            </div>
+            @if (canCreate()) {
+              <button class="btn btn-primary" type="button" (click)="openNew()"><app-icon name="plus" /> {{ 'New user' | t }}</button>
             }
-          </div>
-          <span class="tiny muted">{{ 'Deactivated accounts keep their history and tips' | t }}</span>
-        </div>
-
-        <div class="table-wrap">
-          <table class="table">
-            <thead>
-              <tr>
-                <th>{{ 'Staff' | t }}</th>
-                <th>{{ 'Role' | t }}</th>
-                <th>{{ 'Shifts' | t }}</th>
-                <th>{{ 'Username' | t }}</th>
-                <th>{{ 'Status' | t }}</th>
-                <th>{{ 'Created' | t }}</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (member of rows(); track member.id) {
-                <tr>
-                  <td>
-                    <span class="row">
-                      <span class="avatar">{{ initials(member.name) }}</span>
-                      <span>
-                        <strong>{{ member.name }}</strong><br />
-                        <span class="tiny muted">{{ member.phone || ('No phone' | t) }}</span>
-                      </span>
-                    </span>
-                  </td>
-                  <td><span class="pill pill-grey no-dot">{{ roleLabel(member.role) }}</span></td>
-                  <td>
-                    @if (isAdminRole(member.role)) {
-                      <span class="muted">—</span>
-                    } @else if (member.defaultShifts.length) {
-                      <div class="shift-pills">
-                        @for (shift of member.defaultShifts; track shift.id) {
-                          <span class="pill pill-blue no-dot">{{ shift.name }}</span>
-                        }
-                      </div>
-                      <span class="tiny muted">{{ shiftSummary(member.defaultShifts) }}</span>
-                    } @else if (member.role === Role.Manager) {
-                      <span class="pill pill-blue no-dot">{{ 'Any time' | t }}</span>
-                    } @else {
-                      <span class="pill pill-amber">{{ 'Not assigned' | t }}</span>
-                    }
-                  </td>
-                  <td class="muted num">&#64;{{ member.username }}</td>
-                  <td>
-                    <span [class]="'pill ' + (member.active ? 'pill-green' : 'pill-grey')">
-                      {{ member.active ? ('Active' | t) : ('Inactive' | t) }}
-                    </span>
-                    @if (!member.hasPassword && needsPassword(member.role)) {
-                      <span class="pill pill-amber" style="margin-left: 4px">{{ 'No password' | t }}</span>
-                    }
-                  </td>
-                  <td class="muted num">{{ member.createdAt.slice(0, 10) }}</td>
-                  <td>
-                    <div class="row" style="gap: 4px; justify-content: flex-end">
-                      <button class="btn btn-sm btn-ghost" type="button" [disabled]="!canUpdate() || !canManage(member)" (click)="openEdit(member)"><app-icon name="edit" /> {{ 'Edit' | t }}</button>
-                      <button
-                        class="btn btn-sm"
-                        [class.btn-danger]="member.active"
-                        [class.btn-secondary]="!member.active"
-                        type="button"
-                        [disabled]="!canManageStatus() || !canManage(member)"
-                        (click)="toggle(member)"
-                      >
-                        {{ member.active ? ('Deactivate' | t) : ('Activate' | t) }}
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-
-        @if (!rows().length) {
-          <div class="empty">
-            <app-icon name="users" />
-            <strong>{{ 'No accounts match' | t }}</strong>
-            <p>{{ 'Try another role or search.' | t }}</p>
           </div>
         }
       </div>
 
-      <div class="page-head" style="margin-top: 26px; margin-bottom: 12px">
-        <div>
-          @if (canManageRoles()) {
-            <h2 class="page-title" style="font-size: 18px">{{ 'Role permissions' | t }}</h2>
-            <p class="page-sub">{{ 'Choose what each role can see and do. Changes reach each person the next time their screen loads or refreshes.' | t }}</p>
-          } @else {
-            <h2 class="page-title" style="font-size: 18px">{{ 'What each role can do' | t }}</h2>
-            <p class="page-sub">{{ 'Screens and actions are shown based on the signed-in role.' | t }}</p>
-          }
-        </div>
+      <div class="seg users-tabs" role="tablist" [attr.aria-label]="'Users & roles' | t">
+        <button type="button" role="tab" [class.active]="tab() === 'staff'" [attr.aria-selected]="tab() === 'staff'" (click)="tab.set('staff')">
+          <app-icon name="users" /> {{ 'Staff accounts' | t }}
+        </button>
+        <button type="button" role="tab" [class.active]="tab() === 'roles'" [attr.aria-selected]="tab() === 'roles'" (click)="tab.set('roles')">
+          <app-icon name="shield" /> {{ roleTabLabel() | t }}
+        </button>
       </div>
 
-      @if (canManageRoles()) {
-        <div class="grid grid-3">
-          @for (role of managedRoles(); track role.id) {
-            <div class="card card-pad role-perm-card">
-              <div class="row" style="gap: 9px">
-                <span class="stat-icon" style="margin: 0"><app-icon [name]="roleIcon(role.name)" /></span>
-                <div>
-                  <strong>{{ roleTitle(role) }}</strong>
-                  <div class="tiny muted">{{ role.userCount }} {{ 'staff' | t }}</div>
-                </div>
-              </div>
-              @if (isImmutableRole(role.name)) {
-                <div class="tiny muted" style="margin-top: 12px">{{ 'Always has every permission' | t }}</div>
-              } @else if (role.permissions.length) {
-                <div class="chip-row" style="margin-top: 12px; gap: 6px">
-                  @for (module of modulesFor(role); track module) {
-                    <span class="pill pill-grey no-dot">{{ module | t }}</span>
-                  }
-                </div>
-              } @else {
-                <div class="tiny muted" style="margin-top: 12px">{{ 'No permissions' | t }}</div>
-              }
-              <div class="between" style="margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px">
-                <span class="tiny muted">{{ role.permissions.length }} {{ 'permissions' | t }}</span>
-                @if (canEditRole(role)) {
-                  <button class="btn btn-sm btn-secondary" type="button" (click)="openPermissions(role)">
-                    <app-icon name="edit" /> {{ 'Edit permissions' | t }}
+      @switch (tab()) {
+        @case ('staff') {
+          <div class="grid grid-4" style="margin-bottom: 18px">
+            <div class="stat-card">
+              <div class="stat-icon"><app-icon name="users" /></div>
+              <div class="stat-label">{{ 'Accounts' | t }}</div>
+              <div class="stat-value">{{ staffUsers().length }}</div>
+              <div class="stat-foot">{{ 'All staff accounts' | t }}</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon" style="background: var(--green-soft); color: var(--green)"><app-icon name="check-circle" /></div>
+              <div class="stat-label">{{ 'Active' | t }}</div>
+              <div class="stat-value">{{ activeCount() }}</div>
+              <div class="stat-foot">{{ 'Can sign in' | t }}</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon" style="background: var(--brand-soft); color: var(--brand-dark)"><app-icon name="utensils" /></div>
+              <div class="stat-label">{{ 'Waiters' | t }}</div>
+              <div class="stat-value">{{ waiterCount() }}</div>
+              <div class="stat-foot">{{ 'Floor accounts' | t }}</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon" style="background: var(--blue-soft); color: var(--blue)"><app-icon name="shield" /></div>
+              <div class="stat-label">{{ 'Roles in use' | t }}</div>
+              <div class="stat-value">{{ rolesInUse() }}</div>
+              <div class="stat-foot">{{ 'Restaurant roles' | t }}</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head" style="flex-wrap: wrap">
+              <div class="chip-row">
+                <button class="chip" type="button" [class.active]="roleFilter() === 'ALL'" (click)="roleFilter.set('ALL')">{{ 'All roles' | t }}</button>
+                @for (role of roleOptions; track role) {
+                  <button class="chip" type="button" [class.active]="roleFilter() === role" (click)="roleFilter.set(role)">
+                    {{ roleLabel(role) }}
                   </button>
-                } @else if (!isImmutableRole(role.name)) {
-                  <span class="tiny muted">{{ 'Managed by the platform' | t }}</span>
                 }
               </div>
+              <span class="tiny muted">{{ 'Deactivated accounts keep their history and tips' | t }}</span>
             </div>
-          } @empty {
-            <div class="card empty" style="grid-column: 1 / -1; padding: 40px 20px">
-              <strong>{{ 'Loading roles…' | t }}</strong>
+
+            <div class="table-wrap">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>{{ 'Staff' | t }}</th>
+                    <th>{{ 'Role' | t }}</th>
+                    <th>{{ 'Shifts' | t }}</th>
+                    <th>{{ 'Username' | t }}</th>
+                    <th>{{ 'Status' | t }}</th>
+                    <th>{{ 'Created' | t }}</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (member of rows(); track member.id) {
+                    <tr>
+                      <td>
+                        <span class="row">
+                          <span class="avatar">{{ initials(member.name) }}</span>
+                          <span>
+                            <strong>{{ member.name }}</strong><br />
+                            <span class="tiny muted">{{ member.phone || ('No phone' | t) }}</span>
+                          </span>
+                        </span>
+                      </td>
+                      <td><span class="pill pill-grey no-dot">{{ roleLabel(member.role) }}</span></td>
+                      <td>
+                        @if (isAdminRole(member.role)) {
+                          <span class="muted">—</span>
+                        } @else if (member.defaultShifts.length) {
+                          <div class="shift-pills">
+                            @for (shift of member.defaultShifts; track shift.id) {
+                              <span class="pill pill-blue no-dot">{{ shift.name }}</span>
+                            }
+                          </div>
+                          <span class="tiny muted">{{ shiftSummary(member.defaultShifts) }}</span>
+                        } @else if (member.role === Role.Manager) {
+                          <span class="pill pill-blue no-dot">{{ 'Any time' | t }}</span>
+                        } @else {
+                          <span class="pill pill-amber">{{ 'Not assigned' | t }}</span>
+                        }
+                      </td>
+                      <td class="muted num">&#64;{{ member.username }}</td>
+                      <td>
+                        <span [class]="'pill ' + (member.active ? 'pill-green' : 'pill-grey')">
+                          {{ member.active ? ('Active' | t) : ('Inactive' | t) }}
+                        </span>
+                        @if (!member.hasPassword && needsPassword(member.role)) {
+                          <span class="pill pill-amber" style="margin-left: 4px">{{ 'No password' | t }}</span>
+                        }
+                      </td>
+                      <td class="muted num">{{ member.createdAt.slice(0, 10) }}</td>
+                      <td>
+                        <div class="row" style="gap: 4px; justify-content: flex-end">
+                          <button class="btn btn-sm btn-ghost" type="button" [disabled]="!canUpdate() || !canManage(member)" (click)="openEdit(member)"><app-icon name="edit" /> {{ 'Edit' | t }}</button>
+                          <button
+                            class="btn btn-sm"
+                            [class.btn-danger]="member.active"
+                            [class.btn-secondary]="!member.active"
+                            type="button"
+                            [disabled]="!canManageStatus() || !canManage(member)"
+                            (click)="toggle(member)"
+                          >
+                            {{ member.active ? ('Deactivate' | t) : ('Activate' | t) }}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
             </div>
-          }
-        </div>
-      } @else {
-        <div class="grid grid-3">
-          @for (card of roleCards; track card.role) {
-            <div class="card card-pad">
-              <div class="row" style="gap: 9px; margin-bottom: 8px">
-                <span class="stat-icon" style="margin: 0"><app-icon [name]="card.icon" /></span>
-                <div>
-                  <strong>{{ roleLabel(card.role) }}</strong>
-                  <div class="tiny muted">{{ card.blurb | t }}</div>
+
+            @if (!rows().length) {
+              <div class="empty">
+                <app-icon name="users" />
+                <strong>{{ 'No accounts match' | t }}</strong>
+                <p>{{ 'Try another role or search.' | t }}</p>
+              </div>
+            }
+          </div>
+        }
+
+        @case ('roles') {
+          <p class="page-sub" style="margin: 0 0 14px">
+            @if (canManageRoles()) {
+              {{ 'Choose what each role can see and do. Changes reach each person the next time their screen loads or refreshes.' | t }}
+            } @else {
+              {{ 'Screens and actions are shown based on the signed-in role.' | t }}
+            }
+          </p>
+
+          @if (canManageRoles()) {
+            <div class="grid grid-3">
+              @for (role of managedRoles(); track role.id) {
+                <div class="card card-pad role-perm-card">
+                  <div class="row" style="gap: 9px">
+                    <span class="stat-icon" style="margin: 0"><app-icon [name]="roleIcon(role.name)" /></span>
+                    <div>
+                      <strong>{{ roleTitle(role) }}</strong>
+                      <div class="tiny muted">{{ role.userCount }} {{ 'staff' | t }}</div>
+                    </div>
+                  </div>
+                  @if (isImmutableRole(role.name)) {
+                    <div class="tiny muted" style="margin-top: 12px">{{ 'Always has every permission' | t }}</div>
+                  } @else if (role.permissions.length) {
+                    <div class="chip-row" style="margin-top: 12px; gap: 6px">
+                      @for (module of modulesFor(role); track module) {
+                        <span class="pill pill-grey no-dot">{{ module | t }}</span>
+                      }
+                    </div>
+                  } @else {
+                    <div class="tiny muted" style="margin-top: 12px">{{ 'No permissions' | t }}</div>
+                  }
+                  <div class="between" style="margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px">
+                    <span class="tiny muted">{{ role.permissions.length }} {{ 'permissions' | t }}</span>
+                    @if (canEditRole(role)) {
+                      <button class="btn btn-sm btn-secondary" type="button" (click)="openPermissions(role)">
+                        <app-icon name="edit" /> {{ 'Edit permissions' | t }}
+                      </button>
+                    } @else if (!isImmutableRole(role.name)) {
+                      <span class="tiny muted">{{ 'Managed by the platform' | t }}</span>
+                    }
+                  </div>
                 </div>
-              </div>
-              <ul style="margin: 0; padding-left: 18px; font-size: 12px; color: var(--muted); line-height: 1.7">
-                @for (permission of card.can; track permission) {
-                  <li>{{ permission | t }}</li>
-                }
-              </ul>
+              } @empty {
+                <div class="card empty" style="grid-column: 1 / -1; padding: 40px 20px">
+                  <strong>{{ 'Loading roles…' | t }}</strong>
+                </div>
+              }
+            </div>
+          } @else {
+            <div class="grid grid-3">
+              @for (card of roleCards; track card.role) {
+                <div class="card card-pad">
+                  <div class="row" style="gap: 9px; margin-bottom: 8px">
+                    <span class="stat-icon" style="margin: 0"><app-icon [name]="card.icon" /></span>
+                    <div>
+                      <strong>{{ roleLabel(card.role) }}</strong>
+                      <div class="tiny muted">{{ card.blurb | t }}</div>
+                    </div>
+                  </div>
+                  <ul style="margin: 0; padding-left: 18px; font-size: 12px; color: var(--muted); line-height: 1.7">
+                    @for (permission of card.can; track permission) {
+                      <li>{{ permission | t }}</li>
+                    }
+                  </ul>
+                </div>
+              }
             </div>
           }
-        </div>
+        }
       }
     </div>
 
@@ -428,6 +441,21 @@ interface UserDraft {
   `,
   styles: [
     `
+      .users-tabs {
+        max-width: 100%;
+        overflow-x: auto;
+        scrollbar-width: none;
+        margin-bottom: 16px;
+      }
+      .users-tabs::-webkit-scrollbar {
+        display: none;
+      }
+      .users-tabs button {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+      }
       .role-perm-card {
         display: flex;
         flex-direction: column;
@@ -488,6 +516,7 @@ export class UsersPage implements OnInit {
   protected readonly shiftRange = shiftRange;
   protected readonly query = signal('');
   protected readonly roleFilter = signal<Role | 'ALL'>('ALL');
+  protected readonly tab = signal<'staff' | 'roles'>('staff');
   protected readonly modalOpen = signal(false);
   protected readonly editingId = signal<string | null>(null);
   protected readonly passwordUnlocked = signal(false);
@@ -742,6 +771,7 @@ export class UsersPage implements OnInit {
   }
 
   protected readonly canManageRoles = computed(() => this.store.can('roles.manage'));
+  protected readonly roleTabLabel = computed(() => (this.canManageRoles() ? 'Role permissions' : 'What each role can do'));
   protected readonly permissionRole = signal<RoleInfo | null>(null);
   protected readonly permissionDraft = signal<Set<string>>(new Set());
   protected readonly permissionBusy = signal(false);
