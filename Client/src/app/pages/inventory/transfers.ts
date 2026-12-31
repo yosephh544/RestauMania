@@ -208,7 +208,7 @@ interface TransferDraft {
               </div>
               <div class="field">
                 <label class="label" for="move-note">{{ 'Note (optional)' | t }}</label>
-                <input id="move-note" class="input" [(ngModel)]="draft.note" />
+                <input id="move-note" class="input" [(ngModel)]="draft.note" maxlength="300" />
               </div>
 
               <div class="table-wrap">

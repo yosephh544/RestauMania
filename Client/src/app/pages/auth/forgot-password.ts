@@ -54,8 +54,7 @@ import { ThemeToggleComponent } from '../../shared/theme-toggle';
                     [(ngModel)]="username"
                     autocomplete="username"
                     autocapitalize="none"
-                    spellcheck="false"
-                  />
+                    spellcheck="false" maxlength="30" required data-format="username" pattern="[a-z0-9._-]{3,30}" />
                 </div>
               </div>
               @if (error()) {

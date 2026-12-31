@@ -155,7 +155,7 @@ interface RecordDraft {
               <div class="grid grid-2" style="gap: 12px">
                 <div class="field">
                   <label class="label" for="bill-name">{{ 'Name' | t }}</label>
-                  <input id="bill-name" name="name" class="input" maxlength="120" [(ngModel)]="d.name" />
+                  <input id="bill-name" name="name" class="input" maxlength="120" [(ngModel)]="d.name" required />
                 </div>
                 <div class="field">
                   <label class="label" for="bill-category">{{ 'Category' | t }}</label>
@@ -167,7 +167,7 @@ interface RecordDraft {
                 </div>
                 <div class="field">
                   <label class="label" for="bill-amount">{{ 'Usual amount (ETB)' | t }}</label>
-                  <input id="bill-amount" name="amount" class="input" type="number" min="0" step="0.01" [(ngModel)]="d.amount" />
+                  <input id="bill-amount" name="amount" class="input" type="number" min="0" step="0.01" [(ngModel)]="d.amount" required max="99999999" />
                 </div>
                 <div class="field">
                   <label class="label" for="bill-party">{{ 'Paid to (optional)' | t }}</label>
@@ -183,7 +183,7 @@ interface RecordDraft {
                 </div>
                 <div class="field">
                   <label class="label" for="bill-due">{{ 'Next due' | t }}</label>
-                  <input id="bill-due" name="due" class="input" type="date" [(ngModel)]="d.nextDueDate" />
+                  <input id="bill-due" name="due" class="input" type="date" [(ngModel)]="d.nextDueDate" required />
                 </div>
               </div>
               <div class="field">
@@ -222,7 +222,7 @@ interface RecordDraft {
               }
               <div class="field">
                 <label class="label" for="record-amount">{{ 'Amount on this bill (ETB)' | t }}</label>
-                <input id="record-amount" name="amount" class="input" type="number" min="0" step="0.01" [(ngModel)]="r.amount" />
+                <input id="record-amount" name="amount" class="input" type="number" min="0" step="0.01" [(ngModel)]="r.amount" required max="99999999" />
               </div>
               <div class="seg">
                 <button type="button" [class.active]="r.isPaid" (click)="r.isPaid = true">{{ 'Already paid' | t }}</button>
@@ -240,7 +240,7 @@ interface RecordDraft {
                   </div>
                   <div class="field">
                     <label class="label" for="record-date">{{ 'Payment date' | t }}</label>
-                    <input id="record-date" name="paidOn" class="input" type="date" [max]="today" [(ngModel)]="r.paidOn" />
+                    <input id="record-date" name="paidOn" class="input" type="date" [max]="today" [(ngModel)]="r.paidOn" required />
                   </div>
                 </div>
               }

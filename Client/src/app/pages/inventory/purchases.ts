@@ -214,7 +214,7 @@ interface PurchaseDraft {
               </div>
               <div class="field">
                 <label class="label" for="buy-note">{{ 'Note (optional)' | t }}</label>
-                <input id="buy-note" class="input" [(ngModel)]="draft.note" />
+                <input id="buy-note" class="input" [(ngModel)]="draft.note" maxlength="300" />
               </div>
 
               <div class="table-wrap">

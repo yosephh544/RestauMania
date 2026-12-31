@@ -2,6 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MyProfile, AuthService } from '../../core/auth.service';
 import { TranslatePipe, translate } from '../../core/i18n';
+import { isOptionalPhone } from '../../core/input-guard';
 import { initials, roleLabel } from '../../core/models';
 import { ApiService } from '../../core/api.service';
 import { ToastService } from '../../core/toast.service';
@@ -37,7 +38,7 @@ import { Icon } from '../../shared/icon';
             <div class="grid grid-2" style="gap: 12px">
               <div class="field">
                 <label class="label" for="profile-name">{{ 'Full name' | t }}</label>
-                <input id="profile-name" class="input" name="fullName" [(ngModel)]="fullName" autocomplete="name" />
+                <input id="profile-name" class="input" name="fullName" [(ngModel)]="fullName" autocomplete="name" maxlength="120" required />
               </div>
               <div class="field">
                 <label class="label" for="profile-username">{{ 'Username' | t }}</label>
@@ -48,12 +49,11 @@ import { Icon } from '../../shared/icon';
                   [(ngModel)]="username"
                   autocomplete="username"
                   autocapitalize="none"
-                  spellcheck="false"
-                />
+                  spellcheck="false" maxlength="30" required data-format="username" pattern="[a-z0-9._-]{3,30}" />
               </div>
               <div class="field">
                 <label class="label" for="profile-phone">{{ 'Phone (optional)' | t }}</label>
-                <input id="profile-phone" class="input" name="phone" [(ngModel)]="phone" inputmode="tel" autocomplete="tel" />
+                <input id="profile-phone" class="input" name="phone" [(ngModel)]="phone" inputmode="tel" autocomplete="tel" type="tel" maxlength="13" minlength="9" data-format="phone" pattern="\+?[0-9]{9,12}" />
               </div>
               @if (needsConfirmPassword()) {
                 <div class="field" style="grid-column: 1 / -1">
@@ -64,8 +64,7 @@ import { Icon } from '../../shared/icon';
                     name="identityCurrentPassword"
                     type="password"
                     [(ngModel)]="identityCurrentPassword"
-                    autocomplete="current-password"
-                  />
+                    autocomplete="current-password" maxlength="128" />
                   <span class="hint">{{ 'Required to confirm a username change.' | t }}</span>
                 </div>
               }
@@ -99,8 +98,7 @@ import { Icon } from '../../shared/icon';
                   name="currentPassword"
                   [type]="showCurrentPassword() ? 'text' : 'password'"
                   [(ngModel)]="currentPassword"
-                  autocomplete="current-password"
-                />
+                  autocomplete="current-password" maxlength="128" />
                 <button
                   class="pw-toggle"
                   type="button"
@@ -121,8 +119,7 @@ import { Icon } from '../../shared/icon';
                   name="newPassword"
                   [type]="showNewPassword() ? 'text' : 'password'"
                   [(ngModel)]="newPassword"
-                  autocomplete="new-password"
-                />
+                  autocomplete="new-password" maxlength="128" minlength="8" />
                 <button
                   class="pw-toggle"
                   type="button"
@@ -143,8 +140,7 @@ import { Icon } from '../../shared/icon';
                   name="confirmPassword"
                   [type]="showConfirmPassword() ? 'text' : 'password'"
                   [(ngModel)]="confirmPassword"
-                  autocomplete="new-password"
-                />
+                  autocomplete="new-password" maxlength="128" minlength="8" />
                 <button
                   class="pw-toggle"
                   type="button"
@@ -182,8 +178,7 @@ import { Icon } from '../../shared/icon';
                   name="pinPassword"
                   type="password"
                   [(ngModel)]="pinPassword"
-                  autocomplete="current-password"
-                />
+                  autocomplete="current-password" maxlength="128" />
                 <span class="hint">{{ 'Confirm with your password to set the first PIN.' | t }}</span>
               </div>
             }
@@ -200,8 +195,7 @@ import { Icon } from '../../shared/icon';
                     [(ngModel)]="currentPin"
                     maxlength="6"
                     inputmode="numeric"
-                    autocomplete="off"
-                  />
+                    autocomplete="off" minlength="4" data-format="digits" pattern="[0-9]{4,6}" />
                   <button
                     class="pw-toggle"
                     type="button"
@@ -225,8 +219,7 @@ import { Icon } from '../../shared/icon';
                   [(ngModel)]="newPin"
                   maxlength="6"
                   inputmode="numeric"
-                  autocomplete="new-password"
-                />
+                  autocomplete="new-password" minlength="4" data-format="digits" pattern="[0-9]{4,6}" />
                 <button
                   class="pw-toggle"
                   type="button"
@@ -249,8 +242,7 @@ import { Icon } from '../../shared/icon';
                   [(ngModel)]="confirmPin"
                   maxlength="6"
                   inputmode="numeric"
-                  autocomplete="new-password"
-                />
+                  autocomplete="new-password" minlength="4" data-format="digits" pattern="[0-9]{4,6}" />
                 <button
                   class="pw-toggle"
                   type="button"
@@ -336,7 +328,7 @@ export class ProfilePage {
       this.identityError.set(translate('Use a username of 3–30 letters, numbers, dots, dashes or underscores.'));
       return;
     }
-    if (phone && phone.replace(/\D/g, '').length < 7) {
+    if (!isOptionalPhone(phone)) {
       this.identityError.set(translate('Enter a valid phone number, or leave it blank.'));
       return;
     }

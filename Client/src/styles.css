@@ -7951,6 +7951,25 @@ html[data-theme='light'] .restaurant-cover {
   }
 }
 
+/* ---------- Live field validation state ---------- */
+
+.input.ng-invalid.ng-touched,
+.input.ng-invalid.ng-dirty,
+.textarea.ng-invalid.ng-touched,
+.textarea.ng-invalid.ng-dirty,
+.select.ng-invalid.ng-touched {
+  border-color: var(--red);
+  box-shadow: 0 0 0 3px var(--red-soft);
+}
+
+.input.ng-invalid.ng-touched:focus,
+.input.ng-invalid.ng-dirty:focus,
+.textarea.ng-invalid.ng-touched:focus,
+.textarea.ng-invalid.ng-dirty:focus {
+  border-color: var(--red);
+  box-shadow: 0 0 0 3px var(--red-soft);
+}
+
 /* Print sits last so it always wins over the dark layer. */
 @media print {
   :root {

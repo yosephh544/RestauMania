@@ -1,5 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { NavigationEnd, NavigationError, Router, RouterOutlet } from '@angular/router';
+import { installInputGuard } from './core/input-guard';
 import { Toasts } from './shared/toasts';
 
 @Component({
@@ -13,6 +14,7 @@ export class App {
   private readonly router = inject(Router);
 
   constructor() {
+    installInputGuard();
     this.router.events.subscribe((event) => {
       if (event instanceof NavigationEnd) {
         sessionStorage.removeItem('rms.chunk-reload');

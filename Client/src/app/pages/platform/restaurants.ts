@@ -2,6 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
 import { assetUrl } from '../../core/api.config';
+import { isDigits, isOptionalPhone } from '../../core/input-guard';
 import { Role, ROLE_LABEL, roleFrom } from '../../core/models';
 import { ToastService } from '../../core/toast.service';
 import { Icon } from '../../shared/icon';
@@ -177,41 +178,41 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
               <div class="grid grid-2" style="gap: 12px">
                 <div class="field">
                   <label class="label">Restaurant name</label>
-                  <input class="input" [(ngModel)]="profile.name" />
+                  <input class="input" [(ngModel)]="profile.name" maxlength="80" required />
                 </div>
                 <div class="field">
                   <label class="label">Public slug</label>
-                  <input class="input" [(ngModel)]="profile.slug" placeholder="my-restaurant" />
+                  <input class="input" [(ngModel)]="profile.slug" placeholder="my-restaurant" maxlength="40" data-format="slug" pattern="[a-z0-9]+(-[a-z0-9]+)*" spellcheck="false" autocapitalize="none" />
                   <span class="hint">Used by the public menu link.</span>
                 </div>
                 <div class="field">
                   <label class="label">Phone</label>
-                  <input class="input" [(ngModel)]="profile.phone" />
+                  <input class="input" [(ngModel)]="profile.phone" type="tel" inputmode="tel" maxlength="13" minlength="9" data-format="phone" pattern="\+?[0-9]{9,12}" autocomplete="tel" placeholder="09xx xxx xxx" />
                 </div>
                 <div class="field">
                   <label class="label">Email</label>
-                  <input class="input" type="email" [(ngModel)]="profile.email" />
+                  <input class="input" type="email" [(ngModel)]="profile.email" maxlength="120" autocomplete="email" />
                 </div>
                 <div class="field">
                   <label class="label">Website</label>
-                  <input class="input" [(ngModel)]="profile.website" />
+                  <input class="input" [(ngModel)]="profile.website" maxlength="200" inputmode="url" placeholder="https://…" />
                 </div>
                 <div class="field">
                   <label class="label">City</label>
-                  <input class="input" [(ngModel)]="profile.city" />
+                  <input class="input" [(ngModel)]="profile.city" maxlength="60" />
                 </div>
                 <div class="field">
                   <label class="label">Country</label>
-                  <input class="input" [(ngModel)]="profile.country" />
+                  <input class="input" [(ngModel)]="profile.country" maxlength="60" />
                 </div>
                 <div class="field">
                   <label class="label">Address</label>
-                  <input class="input" [(ngModel)]="profile.address" />
+                  <input class="input" [(ngModel)]="profile.address" maxlength="160" />
                 </div>
               </div>
               <div class="field" style="margin-top: 12px">
                 <label class="label">Description</label>
-                <textarea class="input" rows="3" [(ngModel)]="profile.description"></textarea>
+                <textarea class="input" rows="3" [(ngModel)]="profile.description" maxlength="600"></textarea>
               </div>
             </div>
           </div>
@@ -555,35 +556,35 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
                 <div class="grid grid-2" style="gap: 12px">
                   <div class="field">
                     <label class="label">Restaurant name</label>
-                    <input class="input" [(ngModel)]="form.restaurant" />
+                    <input class="input" [(ngModel)]="form.restaurant" maxlength="80" required />
                   </div>
                   <div class="field">
                     <label class="label">Branch name</label>
-                    <input class="input" [(ngModel)]="form.branch" />
+                    <input class="input" [(ngModel)]="form.branch" maxlength="60" />
                   </div>
                   <div class="field">
                     <label class="label">Phone</label>
-                    <input class="input" [(ngModel)]="form.phone" />
+                    <input class="input" [(ngModel)]="form.phone" type="tel" inputmode="tel" maxlength="13" minlength="9" data-format="phone" pattern="\+?[0-9]{9,12}" autocomplete="tel" placeholder="09xx xxx xxx" />
                   </div>
                   <div class="field">
                     <label class="label">Address</label>
-                    <input class="input" [(ngModel)]="form.address" />
+                    <input class="input" [(ngModel)]="form.address" maxlength="160" />
                   </div>
                   <div class="field">
                     <label class="label">VAT rate (%)</label>
-                    <input class="input" type="number" min="0" max="100" [(ngModel)]="form.taxRate" />
+                    <input class="input" type="number" min="0" max="100" [(ngModel)]="form.taxRate" step="1" />
                   </div>
                   <div class="field">
                     <label class="label">Service charge (%)</label>
-                    <input class="input" type="number" min="0" max="100" [(ngModel)]="form.serviceCharge" />
+                    <input class="input" type="number" min="0" max="100" [(ngModel)]="form.serviceCharge" step="1" />
                   </div>
                   <div class="field">
                     <label class="label">Takeaway packaging fee</label>
-                    <input class="input" type="number" min="0" step="0.01" [(ngModel)]="form.takeawayFee" />
+                    <input class="input" type="number" min="0" step="0.01" [(ngModel)]="form.takeawayFee" max="99999" />
                   </div>
                   <div class="field">
                     <label class="label">Tip presets (%)</label>
-                    <input class="input" [(ngModel)]="tipPresetsText" placeholder="5, 10, 15" />
+                    <input class="input" [(ngModel)]="tipPresetsText" placeholder="5, 10, 15" maxlength="60" />
                   </div>
                 </div>
 
@@ -615,19 +616,19 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
                     <div class="grid grid-2" style="gap: 12px">
                       <div class="field">
                         <label class="label">Telebirr number</label>
-                        <input class="input" [(ngModel)]="form.telebirr" />
+                        <input class="input" [(ngModel)]="form.telebirr" type="tel" inputmode="tel" maxlength="13" minlength="9" data-format="phone" pattern="\+?[0-9]{9,12}" placeholder="09xx xxx xxx" autocomplete="off" />
                       </div>
                       <div class="field">
                         <label class="label">CBE account</label>
-                        <input class="input" [(ngModel)]="form.cbe" />
+                        <input class="input" [(ngModel)]="form.cbe" inputmode="numeric" maxlength="13" data-format="digits" pattern="[0-9]{10,13}" />
                       </div>
                       <div class="field">
                         <label class="label">Account name</label>
-                        <input class="input" [(ngModel)]="form.accountName" />
+                        <input class="input" [(ngModel)]="form.accountName" maxlength="80" />
                       </div>
                       <div class="field">
                         <label class="label">Payment QR image URL</label>
-                        <input class="input" [(ngModel)]="form.paymentQr" />
+                        <input class="input" [(ngModel)]="form.paymentQr" maxlength="300" inputmode="url" />
                       </div>
                     </div>
                   </div>
@@ -720,8 +721,7 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
             class="input"
             placeholder="Search by name, slug or city"
             [ngModel]="query()"
-            (ngModelChange)="query.set($event)"
-          />
+            (ngModelChange)="query.set($event)" maxlength="80" autocomplete="off" />
           <div class="seg">
             <button type="button" [class.active]="statusFilter() === 'all'" (click)="statusFilter.set('all')">
               All
@@ -835,36 +835,36 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
             <div class="grid grid-2" style="gap: 12px">
               <div class="field">
                 <label class="label">Name</label>
-                <input class="input" [(ngModel)]="restaurantForm.name" />
+                <input class="input" [(ngModel)]="restaurantForm.name" maxlength="80" required />
               </div>
               <div class="field">
                 <label class="label">Slug</label>
-                <input class="input" [(ngModel)]="restaurantForm.slug" placeholder="auto-generated when empty" />
+                <input class="input" [(ngModel)]="restaurantForm.slug" placeholder="auto-generated when empty" maxlength="40" data-format="slug" pattern="[a-z0-9]+(-[a-z0-9]+)*" spellcheck="false" />
               </div>
               <div class="field">
                 <label class="label">Phone</label>
-                <input class="input" [(ngModel)]="restaurantForm.phone" />
+                <input class="input" [(ngModel)]="restaurantForm.phone" type="tel" inputmode="tel" maxlength="13" minlength="9" data-format="phone" pattern="\+?[0-9]{9,12}" autocomplete="tel" placeholder="09xx xxx xxx" />
               </div>
               <div class="field">
                 <label class="label">Email</label>
-                <input class="input" type="email" [(ngModel)]="restaurantForm.email" />
+                <input class="input" type="email" [(ngModel)]="restaurantForm.email" maxlength="120" />
               </div>
               <div class="field">
                 <label class="label">City</label>
-                <input class="input" [(ngModel)]="restaurantForm.city" />
+                <input class="input" [(ngModel)]="restaurantForm.city" maxlength="60" />
               </div>
               <div class="field">
                 <label class="label">Country</label>
-                <input class="input" [(ngModel)]="restaurantForm.country" />
+                <input class="input" [(ngModel)]="restaurantForm.country" maxlength="60" />
               </div>
             </div>
             <div class="field" style="margin-top: 12px">
               <label class="label">Address</label>
-              <input class="input" [(ngModel)]="restaurantForm.address" />
+              <input class="input" [(ngModel)]="restaurantForm.address" maxlength="160" />
             </div>
             <div class="field" style="margin-top: 12px">
               <label class="label">Description</label>
-              <textarea class="input" rows="3" [(ngModel)]="restaurantForm.description"></textarea>
+              <textarea class="input" rows="3" [(ngModel)]="restaurantForm.description" maxlength="600"></textarea>
             </div>
           </div>
           <div class="modal-foot">
@@ -891,28 +891,28 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
             <div class="grid grid-2" style="gap: 12px">
               <div class="field">
                 <label class="label">Branch name</label>
-                <input class="input" [(ngModel)]="branchForm.name" />
+                <input class="input" [(ngModel)]="branchForm.name" maxlength="80" required />
               </div>
               <div class="field">
                 <label class="label">Code</label>
-                <input class="input" [(ngModel)]="branchForm.code" placeholder="MAIN" />
+                <input class="input" [(ngModel)]="branchForm.code" placeholder="MAIN" maxlength="10" data-format="code" pattern="[A-Z0-9_-]{2,10}" required />
               </div>
               <div class="field">
                 <label class="label">Phone</label>
-                <input class="input" [(ngModel)]="branchForm.phone" />
+                <input class="input" [(ngModel)]="branchForm.phone" type="tel" inputmode="tel" maxlength="13" minlength="9" data-format="phone" pattern="\+?[0-9]{9,12}" autocomplete="tel" placeholder="09xx xxx xxx" />
               </div>
               <div class="field">
                 <label class="label">City</label>
-                <input class="input" [(ngModel)]="branchForm.city" />
+                <input class="input" [(ngModel)]="branchForm.city" maxlength="60" />
               </div>
             </div>
             <div class="field" style="margin-top: 12px">
               <label class="label">Address</label>
-              <input class="input" [(ngModel)]="branchForm.address" />
+              <input class="input" [(ngModel)]="branchForm.address" maxlength="160" />
             </div>
             <div class="field" style="margin-top: 12px">
               <label class="label">Map URL</label>
-              <input class="input" [(ngModel)]="branchForm.mapUrl" />
+              <input class="input" [(ngModel)]="branchForm.mapUrl" maxlength="300" inputmode="url" />
             </div>
           </div>
           <div class="modal-foot">
@@ -939,15 +939,15 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
             <div class="grid grid-2" style="gap: 12px">
               <div class="field">
                 <label class="label">Full name</label>
-                <input class="input" [(ngModel)]="userForm.fullName" />
+                <input class="input" [(ngModel)]="userForm.fullName" maxlength="120" required />
               </div>
               <div class="field">
                 <label class="label">Username</label>
-                <input class="input" [(ngModel)]="userForm.username" />
+                <input class="input" [(ngModel)]="userForm.username" maxlength="30" data-format="username" pattern="[a-z0-9._-]{3,30}" required autocomplete="off" spellcheck="false" autocapitalize="none" />
               </div>
               <div class="field">
                 <label class="label">Phone</label>
-                <input class="input" [(ngModel)]="userForm.phone" />
+                <input class="input" [(ngModel)]="userForm.phone" type="tel" inputmode="tel" maxlength="13" minlength="9" data-format="phone" pattern="\+?[0-9]{9,12}" autocomplete="tel" placeholder="09xx xxx xxx" />
               </div>
               <div class="field">
                 <label class="label">Role</label>
@@ -969,9 +969,9 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
               <div class="field">
                 <label class="label">{{ needsPassword(userForm.role) ? 'Password' : 'PIN' }}</label>
                 @if (needsPassword(userForm.role)) {
-                  <input class="input" type="password" [(ngModel)]="userForm.password" [placeholder]="userEditingId ? 'Leave blank to keep' : 'At least 6 characters'" />
+                  <input class="input" type="password" [(ngModel)]="userForm.password" [placeholder]="userEditingId ? 'Leave blank to keep' : 'At least 6 characters'" maxlength="72" minlength="6" />
                 } @else {
-                  <input class="input" type="password" [(ngModel)]="userForm.pin" [placeholder]="userEditingId ? 'Leave blank to keep' : '4-6 digits'" />
+                  <input class="input" type="password" [(ngModel)]="userForm.pin" [placeholder]="userEditingId ? 'Leave blank to keep' : '4-6 digits'" maxlength="6" inputmode="numeric" data-format="digits" pattern="[0-9]{4,6}" />
                 }
               </div>
             </div>
@@ -1459,6 +1459,10 @@ export class PlatformRestaurantsPage implements OnInit {
       this.toast.notify({ message: 'Restaurant name is required.', tone: 'warning' });
       return;
     }
+    if (!isOptionalPhone(this.restaurantForm.phone)) {
+      this.toast.notify({ message: 'Enter a valid phone number, or leave it blank.', tone: 'warning' });
+      return;
+    }
     this.busy.set(true);
     try {
       const body = {
@@ -1516,6 +1520,10 @@ export class PlatformRestaurantsPage implements OnInit {
     if (!restaurant) return;
     if (!this.profile.name.trim()) {
       this.toast.notify({ message: 'Restaurant name is required.', tone: 'warning' });
+      return;
+    }
+    if (!isOptionalPhone(this.profile.phone)) {
+      this.toast.notify({ message: 'Enter a valid phone number, or leave it blank.', tone: 'warning' });
       return;
     }
     this.busy.set(true);
@@ -1688,6 +1696,10 @@ export class PlatformRestaurantsPage implements OnInit {
       this.toast.notify({ message: 'Branch name and code are required.', tone: 'warning' });
       return;
     }
+    if (!isOptionalPhone(this.branchForm.phone)) {
+      this.toast.notify({ message: 'Enter a valid phone number, or leave it blank.', tone: 'warning' });
+      return;
+    }
 
     this.busy.set(true);
     try {
@@ -1817,6 +1829,22 @@ export class PlatformRestaurantsPage implements OnInit {
     if (!restaurant) return;
     if (!this.userForm.fullName.trim() || !this.userForm.username.trim()) {
       this.toast.notify({ message: 'Full name and username are required.', tone: 'warning' });
+      return;
+    }
+    if (!/^[a-z0-9._-]{3,30}$/.test(this.userForm.username.trim())) {
+      this.toast.notify({ message: 'Use a username of 3–30 letters, numbers, dots, dashes or underscores.', tone: 'warning' });
+      return;
+    }
+    if (!isOptionalPhone(this.userForm.phone)) {
+      this.toast.notify({ message: 'Enter a valid phone number, or leave it blank.', tone: 'warning' });
+      return;
+    }
+    if (this.userForm.pin && !/^\d{4,6}$/.test(this.userForm.pin.trim())) {
+      this.toast.notify({ message: 'The PIN must be 4–6 digits.', tone: 'warning' });
+      return;
+    }
+    if (this.userForm.password && this.userForm.password.length < 6) {
+      this.toast.notify({ message: 'Use a password of at least 6 characters.', tone: 'warning' });
       return;
     }
     if (this.needsShifts(this.userForm.role) && !this.userForm.branchId) {

@@ -109,8 +109,7 @@ const SEARCH_DEBOUNCE_MS = 250;
               [placeholder]="'Search description, supplier or receipt' | t"
               [attr.aria-label]="'Search description, supplier or receipt' | t"
               [ngModel]="filter.search"
-              (ngModelChange)="onSearch($event)"
-            />
+              (ngModelChange)="onSearch($event)" maxlength="80" autocomplete="off" />
           </div>
           <select class="select" [attr.aria-label]="'Type' | t" [(ngModel)]="filter.type" (ngModelChange)="onTypeFilter()">
             <option value="">{{ 'Expenses and income' | t }}</option>
@@ -269,7 +268,7 @@ const SEARCH_DEBOUNCE_MS = 250;
                 </div>
                 <div class="field">
                   <label class="label" for="entry-amount">{{ 'Amount (ETB)' | t }}</label>
-                  <input id="entry-amount" name="amount" class="input" type="number" min="0" step="0.01" inputmode="decimal" [(ngModel)]="d.amount" />
+                  <input id="entry-amount" name="amount" class="input" type="number" min="0" step="0.01" inputmode="decimal" [(ngModel)]="d.amount" max="99999999" />
                 </div>
                 <div class="field">
                   <label class="label" for="entry-date">{{ 'Date it belongs to' | t }}</label>

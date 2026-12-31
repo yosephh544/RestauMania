@@ -204,8 +204,7 @@ import { Icon } from './icon';
                     min="0"
                     step="1"
                     [ngModel]="tendered()"
-                    (ngModelChange)="tendered.set($event === null || $event === '' ? null : +$event)"
-                  />
+                    (ngModelChange)="tendered.set($event === null || $event === '' ? null : +$event)" max="9999999" />
                   <button class="btn btn-secondary btn-sm" type="button" (click)="tendered.set(total())">{{ 'Exact' | t }}</button>
                 </div>
                 <div class="between mt-2">
@@ -250,8 +249,7 @@ import { Icon } from './icon';
                   min="0"
                   step="0.01"
                   [ngModel]="transferred()"
-                  (ngModelChange)="setTransferred($event)"
-                />
+                  (ngModelChange)="setTransferred($event)" max="9999999" />
                 <span class="hint">{{ 'Enter the amount on the customer receipt. Anything above the bill is kept as the waiter tip.' | t }}</span>
               </div>
 
@@ -318,8 +316,7 @@ import { Icon } from './icon';
                     class="input"
                     [ngModel]="transactionNumber()"
                     (ngModelChange)="transactionNumber.set($event)"
-                    [attr.placeholder]="'Optional when the receipt link is available' | t"
-                  />
+                    [attr.placeholder]="'Optional when the receipt link is available' | t" maxlength="40" autocomplete="off" spellcheck="false" />
                 </div>
               }
 

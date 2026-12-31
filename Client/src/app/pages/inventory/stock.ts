@@ -205,7 +205,7 @@ interface OpeningDraft {
                 </div>
                 <div class="field">
                   <label class="label" for="open-note">{{ 'Note (optional)' | t }}</label>
-                  <input id="open-note" class="input" [(ngModel)]="openingDraft.note" />
+                  <input id="open-note" class="input" [(ngModel)]="openingDraft.note" maxlength="300" />
                 </div>
               </div>
               <span class="hint">

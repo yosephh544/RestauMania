@@ -19,7 +19,7 @@ import { Icon, IconName } from '../../shared/icon';
         </div>
         <div class="search">
           <app-icon name="search" />
-          <input type="search" [ngModel]="query()" (ngModelChange)="query.set($event)" />
+          <input type="search" [ngModel]="query()" (ngModelChange)="query.set($event)" maxlength="60" autocomplete="off" />
         </div>
       </div>
 

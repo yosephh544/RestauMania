@@ -321,7 +321,7 @@ import { PaySheet } from '../../shared/pay-sheet';
             <div class="modal-body">
               <div class="search" style="margin-bottom: 10px">
                 <app-icon name="search" />
-                <input type="search" [ngModel]="addQuery()" (ngModelChange)="addQuery.set($event)" [placeholder]="'Search available items' | t" />
+                <input type="search" [ngModel]="addQuery()" (ngModelChange)="addQuery.set($event)" [placeholder]="'Search available items' | t" maxlength="60" autocomplete="off" />
               </div>
               <div class="list" style="max-height: 320px; overflow: auto; border: 1px solid var(--line); border-radius: 10px">
                 @for (item of addOptions(); track item.id) {

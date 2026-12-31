@@ -53,7 +53,7 @@ import { Icon } from './icon';
 
           <div class="field mt-3">
             <label class="label" for="issue-note">{{ 'Note for the floor (optional)' | t }}</label>
-            <textarea id="issue-note" class="textarea" [ngModel]="note()" (ngModelChange)="note.set($event)"></textarea>
+            <textarea id="issue-note" class="textarea" [ngModel]="note()" (ngModelChange)="note.set($event)" maxlength="500"></textarea>
           </div>
 
           <div class="pending-box" style="background: var(--red-soft); border-color: var(--red-line)">

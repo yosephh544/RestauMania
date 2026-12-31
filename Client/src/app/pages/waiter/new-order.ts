@@ -73,7 +73,7 @@ interface CartLine {
               }
               <div class="search">
                 <app-icon name="search" />
-                <input type="search" [ngModel]="query()" (ngModelChange)="query.set($event)" [placeholder]="'Search the menu' | t" />
+                <input type="search" [ngModel]="query()" (ngModelChange)="query.set($event)" [placeholder]="'Search the menu' | t" maxlength="60" autocomplete="off" />
               </div>
             </div>
 
@@ -166,7 +166,7 @@ interface CartLine {
             </div>
 
             <div style="padding: 0 16px 10px">
-              <input class="input" [placeholder]="'Order note (optional)' | t" [ngModel]="notes()" (ngModelChange)="notes.set($event)" />
+              <input class="input" [placeholder]="'Order note (optional)' | t" [ngModel]="notes()" (ngModelChange)="notes.set($event)" maxlength="200" />
             </div>
 
             <div class="sum-totals">
@@ -204,7 +204,7 @@ interface CartLine {
           <div class="modal-body">
             <div class="field">
               <label class="label" for="line-note">{{ 'Instructions for the kitchen' | t }}</label>
-              <textarea id="line-note" class="textarea" [(ngModel)]="noteDraft"></textarea>
+              <textarea id="line-note" class="textarea" [(ngModel)]="noteDraft" maxlength="300"></textarea>
             </div>
           </div>
           <div class="modal-foot">

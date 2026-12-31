@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { assetUrl } from '../../core/api.config';
 import { ApiService } from '../../core/api.service';
+import { isPhone } from '../../core/input-guard';
 import { TranslatePipe } from '../../core/i18n';
 import { CustomerOrderStatus, money, OrderType, TableBookingStatus } from '../../core/models';
 import { CustomerOrder, PublicTableBooking, QrMenu, QrMenuItem } from '../../core/qr-menu';
@@ -133,8 +134,7 @@ const POLL_MS = 10_000;
                 [placeholder]="'Search dishes and drinks' | t"
                 [ngModel]="query()"
                 (ngModelChange)="query.set($event)"
-                [attr.aria-label]="'Search the menu' | t"
-              />
+                [attr.aria-label]="'Search the menu' | t" maxlength="60" autocomplete="off" />
               @if (query()) {
                 <button type="button" (click)="query.set('')" [attr.aria-label]="'Clear search' | t"><app-icon name="x" /></button>
               }
@@ -305,16 +305,16 @@ const POLL_MS = 10_000;
                 @if (orderType === OrderType.DineIn) {
                   <div class="field">
                     <label class="label">{{ 'Table number' | t }}</label>
-                    <input class="input" maxlength="20" [(ngModel)]="tableNumber" [readonly]="tableFromLink" />
+                    <input class="input" maxlength="20" [(ngModel)]="tableNumber" [readonly]="tableFromLink" required />
                   </div>
                 }
                 <div class="field">
                   <label class="label">{{ 'Your name (optional)' | t }}</label>
-                  <input class="input" maxlength="80" [(ngModel)]="customerName" />
+                  <input class="input" maxlength="80" [(ngModel)]="customerName" autocomplete="name" required />
                 </div>
                 <div class="field">
                   <label class="label">{{ 'Phone (optional)' | t }}</label>
-                  <input class="input" type="tel" maxlength="30" [(ngModel)]="customerPhone" />
+                  <input class="input" type="tel" maxlength="13" [(ngModel)]="customerPhone" inputmode="tel" minlength="9" data-format="phone" pattern="\+?[0-9]{9,12}" autocomplete="tel" />
                 </div>
                 <div class="field">
                   <label class="label">{{ 'Notes for the kitchen (optional)' | t }}</label>
@@ -360,15 +360,15 @@ const POLL_MS = 10_000;
               </div>
               <div class="field">
                 <label class="label">{{ 'Guests' | t }}</label>
-                <input class="input" type="number" min="1" max="50" [(ngModel)]="partySize" />
+                <input class="input" type="number" min="1" max="50" [(ngModel)]="partySize" step="1" />
               </div>
               <div class="field">
                 <label class="label">{{ 'Your name' | t }}</label>
-                <input class="input" maxlength="80" [(ngModel)]="customerName" />
+                <input class="input" maxlength="80" [(ngModel)]="customerName" autocomplete="name" required />
               </div>
               <div class="field">
                 <label class="label">{{ 'Phone' | t }}</label>
-                <input class="input" type="tel" maxlength="30" [(ngModel)]="customerPhone" />
+                <input class="input" type="tel" maxlength="13" [(ngModel)]="customerPhone" inputmode="tel" minlength="9" data-format="phone" pattern="\+?[0-9]{9,12}" autocomplete="tel" />
               </div>
               <div class="field">
                 <label class="label">{{ 'Notes (optional)' | t }}</label>
@@ -815,6 +815,10 @@ export class PublicMenuPage implements OnInit, OnDestroy {
       this.bookingError.set('Enter your name and phone number.');
       return;
     }
+    if (!isPhone(this.customerPhone)) {
+      this.bookingError.set('Enter a valid phone number, e.g. 0912 345 678.');
+      return;
+    }
 
     this.submitting.set(true);
     try {
@@ -1001,6 +1005,10 @@ export class PublicMenuPage implements OnInit, OnDestroy {
     }
     if (this.orderType === OrderType.DineIn && !this.tableNumber.trim()) {
       this.error.set('Enter your table number so staff can find you.');
+      return;
+    }
+    if (this.customerPhone.trim() && !isPhone(this.customerPhone)) {
+      this.error.set('Enter a valid phone number, or leave it blank.');
       return;
     }
 

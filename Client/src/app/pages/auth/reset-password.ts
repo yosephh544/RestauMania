@@ -55,8 +55,7 @@ import { ThemeToggleComponent } from '../../shared/theme-toggle';
                     [(ngModel)]="username"
                     autocomplete="username"
                     autocapitalize="none"
-                    spellcheck="false"
-                  />
+                    spellcheck="false" maxlength="30" required data-format="username" pattern="[a-z0-9._-]{3,30}" />
                 </div>
               </div>
               <div class="field">
@@ -72,8 +71,7 @@ import { ThemeToggleComponent } from '../../shared/theme-toggle';
                     autocapitalize="characters"
                     spellcheck="false"
                     maxlength="12"
-                    placeholder="XXXX-XXXX"
-                  />
+                    placeholder="XXXX-XXXX" data-format="code" required pattern="[A-Z0-9-]{6,12}" />
                 </div>
               </div>
               <div class="field">
@@ -86,8 +84,7 @@ import { ThemeToggleComponent } from '../../shared/theme-toggle';
                     name="password"
                     [type]="showPassword() ? 'text' : 'password'"
                     [(ngModel)]="password"
-                    autocomplete="new-password"
-                  />
+                    autocomplete="new-password" maxlength="128" minlength="8" required />
                   <button
                     class="pw-toggle"
                     type="button"
@@ -108,8 +105,7 @@ import { ThemeToggleComponent } from '../../shared/theme-toggle';
                     name="confirm"
                     [type]="showConfirm() ? 'text' : 'password'"
                     [(ngModel)]="confirm"
-                    autocomplete="new-password"
-                  />
+                    autocomplete="new-password" maxlength="128" minlength="8" required />
                   <button
                     class="pw-toggle"
                     type="button"

@@ -56,7 +56,7 @@ interface CategoryDraft {
         <div class="head-actions">
           <div class="search">
             <app-icon name="search" />
-            <input type="search" [placeholder]="'Search items' | t" [ngModel]="query()" (ngModelChange)="query.set($event)" />
+            <input type="search" [placeholder]="'Search items' | t" [ngModel]="query()" (ngModelChange)="query.set($event)" maxlength="60" autocomplete="off" />
           </div>
           <button class="btn btn-secondary" type="button" (click)="openCategory()" [disabled]="!canManage()">
             <app-icon name="plus" /> {{ 'Category' | t }}
@@ -202,11 +202,11 @@ interface CategoryDraft {
               }
               <div class="field">
                 <label class="label" for="cat-name">{{ 'Name' | t }}</label>
-                <input id="cat-name" class="input" [(ngModel)]="categoryDraft.name" />
+                <input id="cat-name" class="input" [(ngModel)]="categoryDraft.name" maxlength="60" required />
               </div>
               <div class="field">
                 <label class="label" for="cat-name-am">{{ 'Amharic name (optional)' | t }}</label>
-                <input id="cat-name-am" class="input" lang="am" [(ngModel)]="categoryDraft.nameAm" />
+                <input id="cat-name-am" class="input" lang="am" [(ngModel)]="categoryDraft.nameAm" maxlength="60" />
               </div>
               <div class="field">
                 <label class="label">{{ 'Active' | t }}</label>
@@ -248,11 +248,11 @@ interface CategoryDraft {
             <div class="grid grid-2" style="gap: 12px">
               <div class="field">
                 <label class="label" for="inv-name">{{ 'Name' | t }}</label>
-                <input id="inv-name" class="input" [(ngModel)]="itemDraft.name" />
+                <input id="inv-name" class="input" [(ngModel)]="itemDraft.name" maxlength="80" required />
               </div>
               <div class="field">
                 <label class="label" for="inv-name-am">{{ 'Amharic name (optional)' | t }}</label>
-                <input id="inv-name-am" class="input" lang="am" [(ngModel)]="itemDraft.nameAm" />
+                <input id="inv-name-am" class="input" lang="am" [(ngModel)]="itemDraft.nameAm" maxlength="80" />
               </div>
               <div class="field">
                 <label class="label" for="inv-category">{{ 'Category' | t }}</label>
@@ -273,7 +273,7 @@ interface CategoryDraft {
               </div>
               <div class="field">
                 <label class="label" for="inv-min">{{ 'Minimum level' | t }}</label>
-                <input id="inv-min" class="input" type="number" min="0" step="0.001" [(ngModel)]="itemDraft.minQuantity" />
+                <input id="inv-min" class="input" type="number" min="0" step="0.001" [(ngModel)]="itemDraft.minQuantity" max="999999" />
               </div>
               <div class="field">
                 <label class="label">{{ 'Active' | t }}</label>

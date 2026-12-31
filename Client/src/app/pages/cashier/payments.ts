@@ -74,8 +74,7 @@ import { Icon } from '../../shared/icon';
             <input
               type="search"
               [ngModel]="query()"
-              (ngModelChange)="query.set($event)"
-            />
+              (ngModelChange)="query.set($event)" maxlength="60" autocomplete="off" />
           </div>
         </div>
 

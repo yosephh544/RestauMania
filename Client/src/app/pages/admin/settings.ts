@@ -11,6 +11,7 @@ import {
 } from '../../core/models';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
+import { isDigits, isOptionalPhone, isPhone } from '../../core/input-guard';
 import { InventoryPermissions } from '../../core/inventory';
 import { Store } from '../../core/store';
 import { ToastService } from '../../core/toast.service';
@@ -48,19 +49,19 @@ import { Icon } from '../../shared/icon';
               <div class="grid grid-2" style="gap: 12px">
                 <div class="field">
                   <label class="label" for="restaurant">{{ 'Restaurant name' | t }}</label>
-                  <input id="restaurant" class="input" [(ngModel)]="form.restaurant" />
+                  <input id="restaurant" class="input" [(ngModel)]="form.restaurant" maxlength="60" required />
                 </div>
                 <div class="field">
                   <label class="label" for="branch">{{ 'Branch' | t }}</label>
-                  <input id="branch" class="input" [(ngModel)]="form.branch" />
+                  <input id="branch" class="input" [(ngModel)]="form.branch" maxlength="60" />
                 </div>
                 <div class="field">
                   <label class="label" for="phone">{{ 'Phone' | t }}</label>
-                  <input id="phone" class="input" [(ngModel)]="form.phone" />
+                  <input id="phone" class="input" [(ngModel)]="form.phone" type="tel" inputmode="tel" maxlength="13" minlength="9" data-format="phone" pattern="\+?[0-9]{9,12}" autocomplete="tel" placeholder="09xx xxx xxx" />
                 </div>
                 <div class="field">
                   <label class="label" for="address">{{ 'Address' | t }}</label>
-                  <input id="address" class="input" [(ngModel)]="form.address" />
+                  <input id="address" class="input" [(ngModel)]="form.address" maxlength="160" />
                 </div>
               </div>
             </div>
@@ -210,16 +211,16 @@ import { Icon } from '../../shared/icon';
               <div class="grid grid-3" style="gap: 10px; align-items: end">
                 <div class="field">
                   <label class="label" for="table-number">{{ 'Number' | t }}</label>
-                  <input id="table-number" class="input" [(ngModel)]="tableNumber" [attr.placeholder]="'e.g. 1' | t" />
+                  <input id="table-number" class="input" [(ngModel)]="tableNumber" [attr.placeholder]="'e.g. 1' | t" maxlength="10" required />
                 </div>
                 <div class="field">
                   <label class="label" for="table-name">{{ 'Name (optional)' | t }}</label>
-                  <input id="table-name" class="input" [(ngModel)]="tableName" [placeholder]="'e.g. Terrace' | t" />
+                  <input id="table-name" class="input" [(ngModel)]="tableName" [placeholder]="'e.g. Terrace' | t" maxlength="40" />
                 </div>
                 <div class="field">
                   <label class="label" for="table-capacity">{{ 'Seats' | t }}</label>
                   <div class="row" style="gap: 8px">
-                    <input id="table-capacity" class="input" type="number" min="1" step="1" [(ngModel)]="tableCapacity" />
+                    <input id="table-capacity" class="input" type="number" min="1" step="1" [(ngModel)]="tableCapacity" max="50" />
                     <button class="btn btn-secondary" type="button" [disabled]="tableBusy()" (click)="saveTable()">
                       <app-icon [name]="editingTableId() ? 'check' : 'plus'" />
                       {{ (editingTableId() ? 'Save' : 'Add') | t }}
@@ -255,19 +256,19 @@ import { Icon } from '../../shared/icon';
 
               <div class="field">
                 <label class="label" for="telebirr">{{ 'Telebirr number' | t }}</label>
-                <input id="telebirr" class="input" [(ngModel)]="form.telebirr" inputmode="tel" placeholder="09xx xxx xxx" />
+                <input id="telebirr" class="input" [(ngModel)]="form.telebirr" inputmode="tel" placeholder="09xx xxx xxx" type="tel" data-format="phone" maxlength="13" pattern="\+?[0-9]{9,12}" autocomplete="off" />
               </div>
               <div class="field">
                 <label class="label" for="cbe">{{ 'CBE account number' | t }}</label>
-                <input id="cbe" class="input" [(ngModel)]="form.cbe" inputmode="numeric" placeholder="1000xxxxxxxxx" />
+                <input id="cbe" class="input" [(ngModel)]="form.cbe" inputmode="numeric" placeholder="1000xxxxxxxxx" maxlength="13" data-format="digits" pattern="[0-9]{10,13}" />
               </div>
               <div class="field">
                 <label class="label" for="account-name">{{ 'Account holder name' | t }}</label>
-                <input id="account-name" class="input" [(ngModel)]="form.accountName" />
+                <input id="account-name" class="input" [(ngModel)]="form.accountName" maxlength="80" />
               </div>
               <div class="field">
                 <label class="label" for="payment-qr">{{ 'Payment QR image link (optional)' | t }}</label>
-                <input id="payment-qr" class="input" [(ngModel)]="form.paymentQr" placeholder="https://…" />
+                <input id="payment-qr" class="input" [(ngModel)]="form.paymentQr" placeholder="https://…" maxlength="300" inputmode="url" />
                 <span class="hint">{{ 'Shown on the payment sheet so customers can scan the restaurant QR.' | t }}</span>
               </div>
 
@@ -378,6 +379,18 @@ export class SettingsPage {
   }
 
   protected async save(): Promise<void> {
+    if (!isOptionalPhone(this.form.phone)) {
+      this.toast.show(translate('Enter a valid phone number, or leave it blank.'), 'error');
+      return;
+    }
+    if (this.form.telebirr.trim() && !isPhone(this.form.telebirr)) {
+      this.toast.show(translate('Enter a valid Telebirr number (09xx xxx xxx).'), 'error');
+      return;
+    }
+    if (this.form.cbe.trim() && !isDigits(this.form.cbe, 10, 13)) {
+      this.toast.show(translate('Enter a valid CBE account number (10–13 digits).'), 'error');
+      return;
+    }
     this.busy.set(true);
     const result = await this.store.saveSettings({
       ...this.form,

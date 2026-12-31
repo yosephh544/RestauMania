@@ -15,6 +15,7 @@ import {
   textOrNull,
 } from '../../core/finance';
 import { TranslatePipe, translate } from '../../core/i18n';
+import { isOptionalPhone } from '../../core/input-guard';
 import { localDateKey, money } from '../../core/models';
 import { ToastService } from '../../core/toast.service';
 import { Icon } from '../../shared/icon';
@@ -248,7 +249,7 @@ interface EmployeeDraft {
               <div class="grid grid-2" style="gap: 12px">
                 <div class="field">
                   <label class="label" for="emp-name">{{ 'Full name' | t }}</label>
-                  <input id="emp-name" name="name" class="input" maxlength="120" [(ngModel)]="d.fullName" />
+                  <input id="emp-name" name="name" class="input" maxlength="120" [(ngModel)]="d.fullName" required autocomplete="name" />
                 </div>
                 <div class="field">
                   <label class="label" for="emp-job">{{ 'Job title' | t }}</label>
@@ -260,12 +261,12 @@ interface EmployeeDraft {
                 </div>
                 <div class="field">
                   <label class="label" for="emp-phone">{{ 'Phone (optional)' | t }}</label>
-                  <input id="emp-phone" name="phone" class="input" maxlength="30" [(ngModel)]="d.phone" />
+                  <input id="emp-phone" name="phone" class="input" maxlength="13" [(ngModel)]="d.phone" type="tel" inputmode="tel" minlength="9" data-format="phone" pattern="\+?[0-9]{9,12}" autocomplete="tel" />
                 </div>
               </div>
               <div class="field">
                 <label class="label" for="emp-bank">{{ 'Bank account (optional)' | t }}</label>
-                <input id="emp-bank" name="bank" class="input" maxlength="60" [(ngModel)]="d.bankAccount" />
+                <input id="emp-bank" name="bank" class="input" maxlength="40" [(ngModel)]="d.bankAccount" spellcheck="false" autocomplete="off" />
               </div>
               @if (d.id) {
                 <label class="row small" style="gap: 8px">
@@ -449,6 +450,10 @@ export class FinancePayrollPage {
     if (this.saving()) return;
     if (!draft.fullName.trim()) {
       this.formError.set(translate('Enter a name.'));
+      return;
+    }
+    if (!isOptionalPhone(draft.phone)) {
+      this.formError.set(translate('Enter a valid phone number, or leave it blank.'));
       return;
     }
     this.saving.set(true);

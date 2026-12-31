@@ -49,7 +49,7 @@ interface MenuDraft {
         <div class="head-actions">
           <div class="search">
             <app-icon name="search" />
-            <input type="search" [placeholder]="'Search items' | t" [ngModel]="query()" (ngModelChange)="query.set($event)" />
+            <input type="search" [placeholder]="'Search items' | t" [ngModel]="query()" (ngModelChange)="query.set($event)" maxlength="60" autocomplete="off" />
           </div>
           <select class="select" style="width: auto" [ngModel]="fastingFilter()" (ngModelChange)="fastingFilter.set($event)" [attr.aria-label]="'Filter by fasting classification' | t">
             <option [ngValue]="'all'">{{ 'All fasting' | t }}</option>
@@ -225,11 +225,11 @@ interface MenuDraft {
             <div class="grid grid-2" style="gap: 12px">
               <div class="field">
                 <label class="label" for="item-name">{{ 'Name' | t }}</label>
-                <input id="item-name" class="input" [(ngModel)]="draft.name" />
+                <input id="item-name" class="input" [(ngModel)]="draft.name" maxlength="80" required />
               </div>
               <div class="field">
                 <label class="label" for="item-name-am">{{ 'Amharic name (optional)' | t }}</label>
-                <input id="item-name-am" class="input" lang="am" [(ngModel)]="draft.nameAm" placeholder="የምግብ ስም" />
+                <input id="item-name-am" class="input" lang="am" [(ngModel)]="draft.nameAm" placeholder="የምግብ ስም" maxlength="80" />
               </div>
               <div class="field">
                 <label class="label" for="item-category">{{ 'Category' | t }}</label>
@@ -254,7 +254,7 @@ interface MenuDraft {
               </div>
               <div class="field">
                 <label class="label" for="item-price">{{ 'Price (ETB)' | t }}</label>
-                <input id="item-price" class="input" type="number" min="0" step="1" [(ngModel)]="draft.price" />
+                <input id="item-price" class="input" type="number" min="0" step="1" [(ngModel)]="draft.price" max="999999" required />
               </div>
               @if (draftIsFood()) {
                 <div class="field">
@@ -279,13 +279,13 @@ interface MenuDraft {
               <!-- Preparation time (hidden for now)
               <div class="field">
                 <label class="label" for="item-prep">Preparation time (minutes)</label>
-                <input id="item-prep" class="input" type="number" min="1" step="1" [(ngModel)]="draft.preparationTimeMinutes" [placeholder]="'Optional' | t" />
+                <input id="item-prep" class="input" type="number" min="1" step="1" [(ngModel)]="draft.preparationTimeMinutes" [placeholder]="'Optional' | t" max="600" />
               </div>
               -->
             </div>
             <div class="field mt-3">
               <label class="label" for="item-desc">{{ 'Description' | t }}</label>
-              <input id="item-desc" class="input" [(ngModel)]="draft.description" />
+              <input id="item-desc" class="input" [(ngModel)]="draft.description" maxlength="300" />
             </div>
             <div class="field mt-3">
               <label class="label">{{ 'Photo' | t }}</label>
@@ -339,7 +339,7 @@ interface MenuDraft {
           <div class="modal-body">
             <div class="field">
               <label class="label" for="category-name">{{ 'Name' | t }}</label>
-              <input id="category-name" class="input" [(ngModel)]="categoryName" />
+              <input id="category-name" class="input" [(ngModel)]="categoryName" maxlength="60" required />
             </div>
             <div class="grid grid-2" style="gap: 12px; margin-top: 12px">
               <div class="field">
@@ -365,7 +365,7 @@ interface MenuDraft {
             </div>
             <div class="field mt-3">
               <label class="label" for="category-desc">{{ 'Description' | t }}</label>
-              <input id="category-desc" class="input" [(ngModel)]="categoryDescription" [placeholder]="'Optional' | t" />
+              <input id="category-desc" class="input" [(ngModel)]="categoryDescription" [placeholder]="'Optional' | t" maxlength="200" />
             </div>
             @if (error()) {
               <div class="auth-error mt-3">{{ error() }}</div>

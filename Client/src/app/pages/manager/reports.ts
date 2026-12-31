@@ -227,8 +227,7 @@ type OrderFilter = 'all' | 'unpaid' | 'pending' | 'paid' | 'refunded';
                       type="search"
                       [placeholder]="'Search menu items' | t"
                       [value]="itemQuery()"
-                      (input)="itemQuery.set($any($event.target).value)"
-                    />
+                      (input)="itemQuery.set($any($event.target).value)" maxlength="60" autocomplete="off" />
                   </div>
                   <div class="item-filter-list">
                     @for (item of filteredMenuItems(); track item.id) {

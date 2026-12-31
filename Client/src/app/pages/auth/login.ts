@@ -71,8 +71,7 @@ import { ThemeToggleComponent } from '../../shared/theme-toggle';
                   autocomplete="username"
                   autocapitalize="none"
                   spellcheck="false"
-                  autofocus
-                />
+                  autofocus maxlength="60" required />
               </div>
             </div>
 
@@ -90,8 +89,7 @@ import { ThemeToggleComponent } from '../../shared/theme-toggle';
                     autocomplete="current-password"
                     (keydown)="checkCaps($event)"
                     (keyup)="checkCaps($event)"
-                    (blur)="capsLock.set(false)"
-                  />
+                    (blur)="capsLock.set(false)" maxlength="128" required />
                   <button
                     class="pw-toggle"
                     type="button"
@@ -118,8 +116,7 @@ import { ThemeToggleComponent } from '../../shared/theme-toggle';
                     [(ngModel)]="pin"
                     maxlength="6"
                     inputmode="numeric"
-                    autocomplete="off"
-                  />
+                    autocomplete="off" minlength="4" required data-format="digits" pattern="[0-9]{4,6}" />
                   <button
                     class="pw-toggle"
                     type="button"

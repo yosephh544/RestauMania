@@ -457,7 +457,7 @@ interface ShiftDraft {
           <div class="modal-body">
             <div class="field">
               <label class="label" for="shift-name">{{ 'Name' | t }}</label>
-              <input id="shift-name" class="input" [(ngModel)]="shiftDraft.name" maxlength="80" [placeholder]="'Late Night' | t" />
+              <input id="shift-name" class="input" [(ngModel)]="shiftDraft.name" maxlength="80" [placeholder]="'Late Night' | t" required />
             </div>
             <div class="grid grid-2" style="gap: 12px; margin-top: 12px">
               <div class="field">

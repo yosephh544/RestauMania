@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { TranslatePipe, translate } from '../../core/i18n';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../core/auth.service';
+import { isOptionalPhone } from '../../core/input-guard';
 import { DefaultShiftSummary, initials, isAdminRole, Role, ROLE_LABEL, shiftRange, StaffUser } from '../../core/models';
 import { Store } from '../../core/store';
 import { ToastService } from '../../core/toast.service';
@@ -39,7 +40,7 @@ interface UserDraft {
         <div class="head-actions">
           <div class="search">
             <app-icon name="search" />
-            <input type="search" [ngModel]="query()" (ngModelChange)="query.set($event)" />
+            <input type="search" [ngModel]="query()" (ngModelChange)="query.set($event)" maxlength="60" autocomplete="off" />
           </div>
           <button class="btn btn-primary" type="button" (click)="openNew()"><app-icon name="plus" /> {{ 'New user' | t }}</button>
         </div>
@@ -214,7 +215,7 @@ interface UserDraft {
             <div class="grid grid-2" style="gap: 12px">
               <div class="field">
                 <label class="label" for="user-name">{{ 'Full name' | t }}</label>
-                <input id="user-name" class="input" [(ngModel)]="draft.name" />
+                <input id="user-name" class="input" [(ngModel)]="draft.name" maxlength="120" required autocomplete="name" />
               </div>
               <div class="field">
                 <label class="label" for="user-username">{{ 'Username' | t }}</label>
@@ -224,12 +225,11 @@ interface UserDraft {
                   [(ngModel)]="draft.username"
                   autocomplete="off"
                   autocapitalize="none"
-                  spellcheck="false"
-                />
+                  spellcheck="false" maxlength="30" required data-format="username" pattern="[a-z0-9._-]{3,30}" />
               </div>
               <div class="field">
                 <label class="label" for="user-phone">{{ 'Phone (optional)' | t }}</label>
-                <input id="user-phone" class="input" [(ngModel)]="draft.phone" inputmode="tel" />
+                <input id="user-phone" class="input" [(ngModel)]="draft.phone" inputmode="tel" type="tel" maxlength="13" minlength="9" data-format="phone" pattern="\+?[0-9]{9,12}" autocomplete="tel" />
               </div>
               <div class="field">
                 <label class="label" for="user-role">{{ 'Role' | t }}</label>
@@ -291,8 +291,7 @@ interface UserDraft {
                       name="new-user-password"
                       [type]="showPassword() ? 'text' : 'password'"
                       [(ngModel)]="draft.password"
-                      autocomplete="new-password"
-                    />
+                      autocomplete="new-password" maxlength="72" minlength="6" />
                     <button
                       class="pw-toggle"
                       type="button"
@@ -306,7 +305,7 @@ interface UserDraft {
               </div>
               <div class="field">
                 <label class="label" for="user-pin">{{ 'Device PIN (optional)' | t }}</label>
-                <input id="user-pin" class="input" [(ngModel)]="draft.pin" maxlength="6" inputmode="numeric" autocomplete="off" />
+                <input id="user-pin" class="input" [(ngModel)]="draft.pin" maxlength="6" inputmode="numeric" autocomplete="off" data-format="digits" pattern="[0-9]{4,6}" />
               </div>
             </div>
             <p class="tiny muted mt-3"> {{ 'Staff sign in with their username and password. Waiters and kitchen staff can also use a 4-digit PIN on shared devices.' | t }} </p>
@@ -503,7 +502,7 @@ export class UsersPage {
       this.error.set(translate('That username is already taken.'));
       return;
     }
-    if (phone && phone.replace(/\D/g, '').length < 7) {
+    if (!isOptionalPhone(phone)) {
       this.error.set(translate('Enter a valid phone number, or leave it blank.'));
       return;
     }
