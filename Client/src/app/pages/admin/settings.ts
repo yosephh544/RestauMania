@@ -18,7 +18,15 @@ import { Store } from '../../core/store';
 import { ToastService } from '../../core/toast.service';
 import { ConfirmDialog } from '../../shared/confirm-dialog';
 import { BranchPicker, BranchTarget, CURRENT_BRANCH_ONLY } from '../../shared/branch-picker';
-import { Icon } from '../../shared/icon';
+import { Icon, IconName } from '../../shared/icon';
+
+type SettingsTab = 'profile' | 'billing' | 'payments' | 'tables' | 'inventory' | 'banks';
+
+interface SettingsTabItem {
+  id: SettingsTab;
+  label: string;
+  icon: IconName;
+}
 
 @Component({
   selector: 'app-settings',
@@ -31,7 +39,7 @@ import { Icon } from '../../shared/icon';
           <h1 class="page-title">{{ 'Restaurant settings' | t }}</h1>
           <p class="page-sub">{{ 'Profile, billing rules, tables and payment methods used across the workspace.' | t }}</p>
         </div>
-        @if (canManageSettings()) {
+        @if (canManageSettings() && mainSaveTab()) {
           <div class="head-actions">
             <button class="btn btn-primary" type="button" [disabled]="busy()" (click)="save()">
               <app-icon name="check" /> {{ busy() ? ('Saving…' | t) : ('Save changes' | t) }}
@@ -40,7 +48,21 @@ import { Icon } from '../../shared/icon';
         }
       </div>
 
-      @if (canManageSettings()) {
+      <div class="seg settings-tabs" role="tablist" [attr.aria-label]="'Restaurant settings' | t">
+        @for (item of tabs(); track item.id) {
+          <button
+            type="button"
+            role="tab"
+            [class.active]="tab() === item.id"
+            [attr.aria-selected]="tab() === item.id"
+            (click)="tab.set(item.id)"
+          >
+            <app-icon [name]="item.icon" /> {{ item.label | t }}
+          </button>
+        }
+      </div>
+
+      @if (canManageSettings() && mainSaveTab()) {
         <div class="apply">
           <app-branch-picker [(value)]="target" />
           @if (target().allBranches || target().branchIds.length) {
@@ -50,313 +72,332 @@ import { Icon } from '../../shared/icon';
                 <label class="row"><input type="checkbox" [(ngModel)]="applyPayments" /> {{ 'Payment methods and accounts' | t }}</label>
               }
             </div>
-            <p class="hint">{{ 'Branch name, phone and address always stay with their own branch. Tables and inventory are saved separately below.' | t }}</p>
+            <p class="hint">{{ 'Branch name, phone and address always stay with their own branch. Tables and inventory are saved in their own tabs.' | t }}</p>
           }
         </div>
       }
 
-      <div class="split">
-        <div class="stack">
-          <div class="card">
-            <div class="card-head">
-              <div>
-                <div class="card-title">{{ 'Restaurant profile' | t }}</div>
-                <div class="card-sub">{{ 'Shown on receipts and in the top bar' | t }}</div>
-              </div>
-            </div>
-            <div class="card-pad">
-              <fieldset class="plain-set" [disabled]="!canManageSettings()">
-                <div class="grid grid-2" style="gap: 12px">
-                  <div class="field">
-                    <label class="label" for="restaurant">{{ 'Restaurant name' | t }}</label>
-                    <input id="restaurant" class="input" [(ngModel)]="form.restaurant" maxlength="60" required />
-                  </div>
-                  <div class="field">
-                    <label class="label" for="branch">{{ 'Branch' | t }}</label>
-                    <input id="branch" class="input" [(ngModel)]="form.branch" maxlength="60" />
-                  </div>
-                  <div class="field">
-                    <label class="label" for="phone">{{ 'Phone' | t }}</label>
-                    <input id="phone" class="input" [(ngModel)]="form.phone" type="tel" inputmode="tel" maxlength="13" minlength="9" data-format="phone" pattern="\+?[0-9]{9,12}" autocomplete="tel" placeholder="09xx xxx xxx" />
-                  </div>
-                  <div class="field">
-                    <label class="label" for="address">{{ 'Address' | t }}</label>
-                    <input id="address" class="input" [(ngModel)]="form.address" maxlength="160" />
-                  </div>
-                </div>
-              </fieldset>
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="card-head">
-              <div>
-                <div class="card-title">{{ 'Billing rules' | t }}</div>
-                <div class="card-sub">{{ 'Applied to new bills. Existing bills keep their snapshots.' | t }}</div>
-              </div>
-            </div>
-            <div class="card-pad">
-              <fieldset class="plain-set" [disabled]="!canManageSettings()">
-                <div class="grid grid-2" style="gap: 12px">
-                  <div class="field">
-                    <label class="label" for="tax">{{ 'VAT rate (%)' | t }}</label>
-                    <input id="tax" class="input" type="number" min="0" max="100" step="1" [(ngModel)]="form.taxRate" />
-                  </div>
-                  <div class="field">
-                    <label class="label" for="takeaway-fee">{{ 'Takeaway packaging fee (ETB)' | t }}</label>
-                    <input id="takeaway-fee" class="input" type="number" min="0" step="0.01" [(ngModel)]="form.takeawayFee" />
-                    <span class="hint">{{ 'Added once to every takeaway bill. Dine-in bills are not affected.' | t }}</span>
-                  </div>
-                </div>
-
-                <div class="between" style="margin-top: 14px">
-                  <span>
-                    <strong class="small">{{ 'Prices include tax' | t }}</strong>
-                    <span class="hint" style="display: block">{{ 'Menu prices already include tax. No tax is added to orders or bills.' | t }}</span>
-                  </span>
-                  <button class="switch" type="button" [class.on]="form.pricesIncludeTax" (click)="form.pricesIncludeTax = !form.pricesIncludeTax"><span></span></button>
-                </div>
-              </fieldset>
-            </div>
-          </div>
-
-          @if (canManageInventory()) {
+      @switch (tab()) {
+        @case ('profile') {
+          <div class="tab-panel">
             <div class="card">
               <div class="card-head">
                 <div>
-                  <div class="card-title">{{ 'Inventory' | t }}</div>
-                  <div class="card-sub">
-                    {{ 'Rules for stock and preparation.' | t }}
-                  </div>
-                </div>
-                <div class="head-actions">
-                  @if (form.inventoryAllowed) {
-                    <a class="btn btn-secondary btn-sm" routerLink="/inventory/stores">{{ 'Set up stores' | t }}</a>
-                  }
-                  <span [class]="'pill no-dot ' + (form.inventoryAllowed ? 'pill-green' : 'pill-grey')">
-                    {{ (form.inventoryAllowed ? 'Available' : 'Withdrawn') | t }}
-                  </span>
+                  <div class="card-title">{{ 'Restaurant profile' | t }}</div>
+                  <div class="card-sub">{{ 'Shown on receipts and in the top bar' | t }}</div>
                 </div>
               </div>
-              <div class="card-pad stack">
-                <div class="between">
-                  <span>
-                    <strong class="small">{{ 'Block preparation on insufficient stock' | t }}</strong>
-                    <span class="hint" style="display: block">{{ 'When off, preparation continues and shortages are shown as warnings. When on, recipe ingredients must be sufficient before a ticket can start.' | t }}</span>
-                  </span>
-                  <button
-                    class="switch"
-                    type="button"
-                    [class.on]="form.inventoryBlockNegativeStock"
-                    [attr.aria-pressed]="form.inventoryBlockNegativeStock"
-                    (click)="form.inventoryBlockNegativeStock = !form.inventoryBlockNegativeStock"
-                  ><span></span></button>
+              <div class="card-pad">
+                <fieldset class="plain-set" [disabled]="!canManageSettings()">
+                  <div class="grid grid-2" style="gap: 12px">
+                    <div class="field">
+                      <label class="label" for="restaurant">{{ 'Restaurant name' | t }}</label>
+                      <input id="restaurant" class="input" [(ngModel)]="form.restaurant" maxlength="60" required />
+                    </div>
+                    <div class="field">
+                      <label class="label" for="branch">{{ 'Branch' | t }}</label>
+                      <input id="branch" class="input" [(ngModel)]="form.branch" maxlength="60" />
+                    </div>
+                    <div class="field">
+                      <label class="label" for="phone">{{ 'Phone' | t }}</label>
+                      <input id="phone" class="input" [(ngModel)]="form.phone" type="tel" inputmode="tel" maxlength="13" minlength="9" data-format="phone" pattern="\+?[0-9]{9,12}" autocomplete="tel" placeholder="09xx xxx xxx" />
+                    </div>
+                    <div class="field">
+                      <label class="label" for="address">{{ 'Address' | t }}</label>
+                      <input id="address" class="input" [(ngModel)]="form.address" maxlength="160" />
+                    </div>
+                  </div>
+                </fieldset>
+              </div>
+            </div>
+          </div>
+        }
+
+        @case ('billing') {
+          <div class="tab-panel">
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <div class="card-title">{{ 'Billing rules' | t }}</div>
+                  <div class="card-sub">{{ 'Applied to new bills. Existing bills keep their snapshots.' | t }}</div>
                 </div>
+              </div>
+              <div class="card-pad">
+                <fieldset class="plain-set" [disabled]="!canManageSettings()">
+                  <div class="grid grid-2" style="gap: 12px">
+                    <div class="field">
+                      <label class="label" for="tax">{{ 'VAT rate (%)' | t }}</label>
+                      <input id="tax" class="input" type="number" min="0" max="100" step="1" [(ngModel)]="form.taxRate" />
+                    </div>
+                    <div class="field">
+                      <label class="label" for="takeaway-fee">{{ 'Takeaway packaging fee (ETB)' | t }}</label>
+                      <input id="takeaway-fee" class="input" type="number" min="0" step="0.01" [(ngModel)]="form.takeawayFee" />
+                      <span class="hint">{{ 'Added once to every takeaway bill. Dine-in bills are not affected.' | t }}</span>
+                    </div>
+                  </div>
 
-                <div class="divider"></div>
+                  <div class="between" style="margin-top: 14px">
+                    <span>
+                      <strong class="small">{{ 'Prices include tax' | t }}</strong>
+                      <span class="hint" style="display: block">{{ 'Menu prices already include tax. No tax is added to orders or bills.' | t }}</span>
+                    </span>
+                    <button class="switch" type="button" [class.on]="form.pricesIncludeTax" (click)="form.pricesIncludeTax = !form.pricesIncludeTax"><span></span></button>
+                  </div>
+                </fieldset>
+              </div>
+            </div>
+          </div>
+        }
 
-                <div class="field">
-                  <label class="label" for="inv-threshold">{{ 'Adjustment approval threshold (ETB)' | t }}</label>
-                  <input
-                    id="inv-threshold"
-                    class="input"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    [(ngModel)]="form.inventoryAdjustmentApprovalThreshold"
-                  />
-                  <span class="hint">{{ 'Adjustments and count variances above this value wait for manager approval. Zero requires approval for every adjustment. Waste is always recorded immediately.' | t }}</span>
+        @case ('inventory') {
+          @if (canManageInventory()) {
+            <div class="tab-panel">
+              <div class="card">
+                <div class="card-head">
+                  <div>
+                    <div class="card-title">{{ 'Inventory' | t }}</div>
+                    <div class="card-sub">
+                      {{ 'Rules for stock and preparation.' | t }}
+                    </div>
+                  </div>
+                  <div class="head-actions">
+                    @if (form.inventoryAllowed) {
+                      <a class="btn btn-secondary btn-sm" routerLink="/inventory/stores">{{ 'Set up stores' | t }}</a>
+                    }
+                    <span [class]="'pill no-dot ' + (form.inventoryAllowed ? 'pill-green' : 'pill-grey')">
+                      {{ (form.inventoryAllowed ? 'Available' : 'Withdrawn') | t }}
+                    </span>
+                  </div>
                 </div>
+                <div class="card-pad stack">
+                  <div class="between">
+                    <span>
+                      <strong class="small">{{ 'Block preparation on insufficient stock' | t }}</strong>
+                      <span class="hint" style="display: block">{{ 'When off, preparation continues and shortages are shown as warnings. When on, recipe ingredients must be sufficient before a ticket can start.' | t }}</span>
+                    </span>
+                    <button
+                      class="switch"
+                      type="button"
+                      [class.on]="form.inventoryBlockNegativeStock"
+                      [attr.aria-pressed]="form.inventoryBlockNegativeStock"
+                      (click)="form.inventoryBlockNegativeStock = !form.inventoryBlockNegativeStock"
+                    ><span></span></button>
+                  </div>
 
-                <app-branch-picker [(value)]="inventoryTarget" />
+                  <div class="divider"></div>
 
-                <button class="btn btn-secondary" type="button" [disabled]="inventoryBusy()" (click)="saveInventory()">
-                  <app-icon name="check" /> {{ inventoryBusy() ? ('Saving…' | t) : ('Save inventory settings' | t) }}
-                </button>
+                  <div class="field">
+                    <label class="label" for="inv-threshold">{{ 'Adjustment approval threshold (ETB)' | t }}</label>
+                    <input
+                      id="inv-threshold"
+                      class="input"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      [(ngModel)]="form.inventoryAdjustmentApprovalThreshold"
+                    />
+                    <span class="hint">{{ 'Adjustments and count variances above this value wait for manager approval. Zero requires approval for every adjustment. Waste is always recorded immediately.' | t }}</span>
+                  </div>
+
+                  <app-branch-picker [(value)]="inventoryTarget" />
+
+                  <button class="btn btn-secondary" type="button" [disabled]="inventoryBusy()" (click)="saveInventory()">
+                    <app-icon name="check" /> {{ inventoryBusy() ? ('Saving…' | t) : ('Save inventory settings' | t) }}
+                  </button>
+                </div>
               </div>
             </div>
           }
+        }
 
-          <div class="card">
-            <div class="card-head">
-              <div>
-                <div class="card-title">{{ 'Tables' | t }}</div>
-                <div class="card-sub">{{ 'Waiters pick a table before creating an order' | t }}</div>
+        @case ('tables') {
+          <div class="tab-panel wide">
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <div class="card-title">{{ 'Tables' | t }}</div>
+                  <div class="card-sub">{{ 'Waiters pick a table before creating an order' | t }}</div>
+                </div>
+                <span class="pill pill-grey no-dot">{{ store.tables().length }} {{ 'tables' | t }}</span>
               </div>
-              <span class="pill pill-grey no-dot">{{ store.tables().length }} {{ 'tables' | t }}</span>
-            </div>
 
-            @if (store.tables().length) {
-              <div class="table-wrap">
-                <table class="table">
-                  <thead>
-                    <tr>
-                      <th>{{ 'Table' | t }}</th>
-                      <th>{{ 'Name' | t }}</th>
-                      <th class="t-right">{{ 'Seats' | t }}</th>
-                      <th>{{ 'Status' | t }}</th>
-                      <th></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (table of store.tables(); track table.id) {
+              @if (store.tables().length) {
+                <div class="table-wrap">
+                  <table class="table">
+                    <thead>
                       <tr>
-                        <td class="strong">{{ 'Table' | t }} {{ table.number }}</td>
-                        <td class="muted">{{ table.name || '—' }}</td>
-                        <td class="t-right num">{{ table.capacity }}</td>
-                        <td>
-                          <span [class]="'pill ' + (table.status === TableStatus.Available ? 'pill-green' : 'pill-amber')">
-                            {{ table.status === TableStatus.Available ? ('Available' | t) : ('Occupied' | t) }}
-                          </span>
-                        </td>
-                        <td>
-                          @if (canManageTables()) {
-                            <div class="row" style="justify-content: flex-end; gap: 4px">
-                              <button class="btn btn-sm btn-ghost" type="button" (click)="editTable(table)">
-                                <app-icon name="edit" /> {{ 'Edit' | t }} </button>
-                              <button class="btn btn-sm btn-danger" type="button" (click)="askDeleteTable(table)">
-                                <app-icon name="trash" />
-                              </button>
-                            </div>
-                          }
-                        </td>
+                        <th>{{ 'Table' | t }}</th>
+                        <th>{{ 'Name' | t }}</th>
+                        <th class="t-right">{{ 'Seats' | t }}</th>
+                        <th>{{ 'Status' | t }}</th>
+                        <th></th>
                       </tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
-            } @else {
-              <div class="empty">
-                <app-icon name="table" />
-                <strong>{{ 'No tables yet' | t }}</strong>
-                <p>{{ 'Add the first table so waiters can start taking orders.' | t }}</p>
-              </div>
-            }
-
-            @if (canManageTables()) {
-              <div class="card-pad" style="border-top: 1px solid var(--line)">
-                @if (editingTableId()) {
-                  <p class="tiny muted" style="margin-bottom: 8px">{{ 'Editing table {number}' | t: { number: editingTableNumber() } }}</p>
-                }
-                <div class="grid grid-3" style="gap: 10px; align-items: end">
-                  <div class="field">
-                    <label class="label" for="table-number">{{ 'Number' | t }}</label>
-                    <input id="table-number" class="input" [(ngModel)]="tableNumber" [attr.placeholder]="'e.g. 1' | t" maxlength="10" required />
-                  </div>
-                  <div class="field">
-                    <label class="label" for="table-name">{{ 'Name (optional)' | t }}</label>
-                    <input id="table-name" class="input" [(ngModel)]="tableName" [placeholder]="'e.g. Terrace' | t" maxlength="40" />
-                  </div>
-                  <div class="field">
-                    <label class="label" for="table-capacity">{{ 'Seats' | t }}</label>
-                    <div class="row" style="gap: 8px">
-                      <input id="table-capacity" class="input" type="number" min="1" step="1" [(ngModel)]="tableCapacity" max="50" />
-                      <button class="btn btn-secondary" type="button" [disabled]="tableBusy()" (click)="saveTable()">
-                        <app-icon [name]="editingTableId() ? 'check' : 'plus'" />
-                        {{ (editingTableId() ? 'Save' : 'Add') | t }}
-                      </button>
-                      @if (editingTableId()) {
-                        <button class="btn btn-ghost" type="button" (click)="cancelTableEdit()">{{ 'Cancel' | t }}</button>
+                    </thead>
+                    <tbody>
+                      @for (table of store.tables(); track table.id) {
+                        <tr>
+                          <td class="strong">{{ 'Table' | t }} {{ table.number }}</td>
+                          <td class="muted">{{ table.name || '—' }}</td>
+                          <td class="t-right num">{{ table.capacity }}</td>
+                          <td>
+                            <span [class]="'pill ' + (table.status === TableStatus.Available ? 'pill-green' : 'pill-amber')">
+                              {{ table.status === TableStatus.Available ? ('Available' | t) : ('Occupied' | t) }}
+                            </span>
+                          </td>
+                          <td>
+                            @if (canManageTables()) {
+                              <div class="row" style="justify-content: flex-end; gap: 4px">
+                                <button class="btn btn-sm btn-ghost" type="button" (click)="editTable(table)">
+                                  <app-icon name="edit" /> {{ 'Edit' | t }} </button>
+                                <button class="btn btn-sm btn-danger" type="button" (click)="askDeleteTable(table)">
+                                  <app-icon name="trash" />
+                                </button>
+                              </div>
+                            }
+                          </td>
+                        </tr>
                       }
-                    </div>
-                  </div>
+                    </tbody>
+                  </table>
                 </div>
-                <div class="mt-3"><app-branch-picker [(value)]="tableTarget" /></div>
-              </div>
-            }
-          </div>
-        </div>
-
-        <aside class="stack">
-          <div class="card">
-            <div class="card-head">
-              <div>
-                <div class="card-title">{{ 'Digital payment accounts' | t }}</div>
-                <div class="card-sub">{{ 'Customers transfer the bill here, then the waiter scans their receipt' | t }}</div>
-              </div>
-            </div>
-            <div class="card-pad">
-              <fieldset class="plain-set stack" [disabled]="!canEditPayments()">
-                <div class="between">
-                  <span>
-                    <strong class="small">{{ 'Cash payments' | t }}</strong>
-                    <span class="tiny muted" style="display: block">{{ 'Tendered and change recorded' | t }}</span>
-                  </span>
-                  <button class="switch" type="button" [class.on]="form.cash" (click)="form.cash = !form.cash"><span></span></button>
+              } @else {
+                <div class="empty">
+                  <app-icon name="table" />
+                  <strong>{{ 'No tables yet' | t }}</strong>
+                  <p>{{ 'Add the first table so waiters can start taking orders.' | t }}</p>
                 </div>
-
-                <div class="divider"></div>
-
-                <div class="field">
-                  <label class="label" for="telebirr">{{ 'Telebirr number' | t }}</label>
-                  <input id="telebirr" class="input" [(ngModel)]="form.telebirr" inputmode="tel" placeholder="09xx xxx xxx" type="tel" data-format="phone" maxlength="13" pattern="\+?[0-9]{9,12}" autocomplete="off" />
-                </div>
-                <div class="field">
-                  <label class="label" for="cbe">{{ 'CBE account number' | t }}</label>
-                  <input id="cbe" class="input" [(ngModel)]="form.cbe" inputmode="numeric" placeholder="1000xxxxxxxxx" maxlength="13" data-format="digits" pattern="[0-9]{10,13}" />
-                </div>
-                <div class="field">
-                  <label class="label" for="account-name">{{ 'Account holder name' | t }}</label>
-                  <input id="account-name" class="input" [(ngModel)]="form.accountName" maxlength="80" />
-                </div>
-                <div class="field">
-                  <label class="label" for="payment-qr">{{ 'Payment QR image link (optional)' | t }}</label>
-                  <input id="payment-qr" class="input" [(ngModel)]="form.paymentQr" placeholder="https://…" maxlength="300" inputmode="url" />
-                  <span class="hint">{{ 'Shown on the payment sheet so customers can scan the restaurant QR.' | t }}</span>
-                </div>
-              </fieldset>
-              @if (!canEditPayments()) {
-                <span class="hint">{{ 'You do not have permission to change the payment accounts.' | t }}</span>
               }
 
-              <p class="tiny muted">{{ 'Receipts are verified with the bank when the waiter records a payment.' | t }}</p>
+              @if (canManageTables()) {
+                <div class="card-pad" style="border-top: 1px solid var(--line)">
+                  @if (editingTableId()) {
+                    <p class="tiny muted" style="margin-bottom: 8px">{{ 'Editing table {number}' | t: { number: editingTableNumber() } }}</p>
+                  }
+                  <div class="grid grid-3" style="gap: 10px; align-items: end">
+                    <div class="field">
+                      <label class="label" for="table-number">{{ 'Number' | t }}</label>
+                      <input id="table-number" class="input" [(ngModel)]="tableNumber" [attr.placeholder]="'e.g. 1' | t" maxlength="10" required />
+                    </div>
+                    <div class="field">
+                      <label class="label" for="table-name">{{ 'Name (optional)' | t }}</label>
+                      <input id="table-name" class="input" [(ngModel)]="tableName" [placeholder]="'e.g. Terrace' | t" maxlength="40" />
+                    </div>
+                    <div class="field">
+                      <label class="label" for="table-capacity">{{ 'Seats' | t }}</label>
+                      <div class="row" style="gap: 8px">
+                        <input id="table-capacity" class="input" type="number" min="1" step="1" [(ngModel)]="tableCapacity" max="50" />
+                        <button class="btn btn-secondary" type="button" [disabled]="tableBusy()" (click)="saveTable()">
+                          <app-icon [name]="editingTableId() ? 'check' : 'plus'" />
+                          {{ (editingTableId() ? 'Save' : 'Add') | t }}
+                        </button>
+                        @if (editingTableId()) {
+                          <button class="btn btn-ghost" type="button" (click)="cancelTableEdit()">{{ 'Cancel' | t }}</button>
+                        }
+                      </div>
+                    </div>
+                  </div>
+                  <div class="mt-3"><app-branch-picker [(value)]="tableTarget" /></div>
+                </div>
+              }
             </div>
           </div>
-
-          @if (isSuperAdmin()) {
+        }
+        @case ('payments') {
+          <div class="tab-panel narrow">
             <div class="card">
               <div class="card-head">
                 <div>
-                  <div class="card-title">{{ 'Bank connectivity' | t }}</div>
-                  <div class="card-sub">{{ 'Probes the Telebirr and CBE receipt hosts from this server.' | t }}</div>
+                  <div class="card-title">{{ 'Digital payment accounts' | t }}</div>
+                  <div class="card-sub">{{ 'Customers transfer the bill here, then the waiter scans their receipt' | t }}</div>
                 </div>
-                <span class="pill pill-grey no-dot">
-                  <app-icon name="shield" /> {{ 'Super admin' | t }}
-                </span>
               </div>
-              <div class="card-pad stack">
-                <button class="btn btn-secondary" type="button" [disabled]="bankCheckBusy()" (click)="checkBanks()">
-                  <app-icon name="retract" />
-                  {{ bankCheckBusy() ? ('Checking…' | t) : ('Check bank status' | t) }}
-                </button>
+              <div class="card-pad">
+                <fieldset class="plain-set stack" [disabled]="!canEditPayments()">
+                  <div class="between">
+                    <span>
+                      <strong class="small">{{ 'Cash payments' | t }}</strong>
+                      <span class="tiny muted" style="display: block">{{ 'Tendered and change recorded' | t }}</span>
+                    </span>
+                    <button class="switch" type="button" [class.on]="form.cash" (click)="form.cash = !form.cash"><span></span></button>
+                  </div>
 
-                @if (bankCheckError()) {
-                  <p class="tiny" style="color: var(--red)">{{ bankCheckError() }}</p>
+                  <div class="divider"></div>
+
+                  <div class="field">
+                    <label class="label" for="telebirr">{{ 'Telebirr number' | t }}</label>
+                    <input id="telebirr" class="input" [(ngModel)]="form.telebirr" inputmode="tel" placeholder="09xx xxx xxx" type="tel" data-format="phone" maxlength="13" pattern="\+?[0-9]{9,12}" autocomplete="off" />
+                  </div>
+                  <div class="field">
+                    <label class="label" for="cbe">{{ 'CBE account number' | t }}</label>
+                    <input id="cbe" class="input" [(ngModel)]="form.cbe" inputmode="numeric" placeholder="1000xxxxxxxxx" maxlength="13" data-format="digits" pattern="[0-9]{10,13}" />
+                  </div>
+                  <div class="field">
+                    <label class="label" for="account-name">{{ 'Account holder name' | t }}</label>
+                    <input id="account-name" class="input" [(ngModel)]="form.accountName" maxlength="80" />
+                  </div>
+                  <div class="field">
+                    <label class="label" for="payment-qr">{{ 'Payment QR image link (optional)' | t }}</label>
+                    <input id="payment-qr" class="input" [(ngModel)]="form.paymentQr" placeholder="https://…" maxlength="300" inputmode="url" />
+                    <span class="hint">{{ 'Shown on the payment sheet so customers can scan the restaurant QR.' | t }}</span>
+                  </div>
+                </fieldset>
+                @if (!canEditPayments()) {
+                  <span class="hint">{{ 'You do not have permission to change the payment accounts.' | t }}</span>
                 }
 
-                @if (bankCheck(); as result) {
-                  <p class="tiny muted">
-                    {{ 'Checked {time}' | t: { time: checkedAtLabel(result.checkedAt) } }}
-                  </p>
-                  @for (bank of result.banks; track bank.bank) {
-                    <div class="divider"></div>
-                    <div class="between">
-                      <strong class="small">{{ bank.bank }}</strong>
-                      <span [class]="'pill ' + (bank.reachable ? 'pill-green' : 'pill-red')">
-                        {{ bank.reachable ? ('Reachable' | t) : ('Unreachable' | t) }}
-                      </span>
-                    </div>
-                    <p class="tiny muted" style="margin: 4px 0 0">{{ bankSummary(bank) }}</p>
-                    @if (bank.error) {
-                      <p class="tiny" style="color: var(--red); margin: 4px 0 0">{{ bank.error }}</p>
+                <p class="tiny muted">{{ 'Receipts are verified with the bank when the waiter records a payment.' | t }}</p>
+              </div>
+            </div>
+          </div>
+        }
+
+        @case ('banks') {
+          @if (isSuperAdmin()) {
+            <div class="tab-panel">
+              <div class="card">
+                <div class="card-head">
+                  <div>
+                    <div class="card-title">{{ 'Bank connectivity' | t }}</div>
+                    <div class="card-sub">{{ 'Probes the Telebirr and CBE receipt hosts from this server.' | t }}</div>
+                  </div>
+                  <span class="pill pill-grey no-dot">
+                    <app-icon name="shield" /> {{ 'Super admin' | t }}
+                  </span>
+                </div>
+                <div class="card-pad stack">
+                  <button class="btn btn-secondary" type="button" [disabled]="bankCheckBusy()" (click)="checkBanks()">
+                    <app-icon name="retract" />
+                    {{ bankCheckBusy() ? ('Checking…' | t) : ('Check bank status' | t) }}
+                  </button>
+
+                  @if (bankCheckError()) {
+                    <p class="tiny" style="color: var(--red)">{{ bankCheckError() }}</p>
+                  }
+
+                  @if (bankCheck(); as result) {
+                    <p class="tiny muted">
+                      {{ 'Checked {time}' | t: { time: checkedAtLabel(result.checkedAt) } }}
+                    </p>
+                    @for (bank of result.banks; track bank.bank) {
+                      <div class="divider"></div>
+                      <div class="between">
+                        <strong class="small">{{ bank.bank }}</strong>
+                        <span [class]="'pill ' + (bank.reachable ? 'pill-green' : 'pill-red')">
+                          {{ bank.reachable ? ('Reachable' | t) : ('Unreachable' | t) }}
+                        </span>
+                      </div>
+                      <p class="tiny muted" style="margin: 4px 0 0">{{ bankSummary(bank) }}</p>
+                      @if (bank.error) {
+                        <p class="tiny" style="color: var(--red); margin: 4px 0 0">{{ bank.error }}</p>
+                      }
                     }
                   }
-                }
+                </div>
               </div>
             </div>
           }
-        </aside>
-      </div>
+        }
+      }
 
       @if (confirmOpen()) {
         <app-confirm
@@ -377,6 +418,12 @@ import { Icon } from '../../shared/icon';
       .apply-parts label { gap: 8px; cursor: pointer; }
       .plain-set { border: 0; margin: 0; padding: 0; min-width: 0; }
       .plain-set:disabled { opacity: 0.7; }
+      .settings-tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; margin-bottom: 16px; }
+      .settings-tabs::-webkit-scrollbar { display: none; }
+      .settings-tabs button { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+      .tab-panel { max-width: 760px; }
+      .tab-panel.narrow { max-width: 560px; }
+      .tab-panel.wide { max-width: none; }
     `,
   ],
 })
@@ -401,6 +448,21 @@ export class SettingsPage {
   protected readonly canManageTables = computed(() => this.store.can('tables.manage'));
   protected readonly canManageInventory = computed(
     () => this.store.can(InventoryPermissions.settingsManage) && (this.isSuperAdmin() || this.store.settings().inventoryAllowed),
+  );
+  protected readonly tab = signal<SettingsTab>('profile');
+  protected readonly tabs = computed<SettingsTabItem[]>(() => {
+    const items: SettingsTabItem[] = [
+      { id: 'profile', label: 'Profile', icon: 'home' },
+      { id: 'billing', label: 'Billing', icon: 'receipt' },
+      { id: 'payments', label: 'Payments', icon: 'wallet' },
+      { id: 'tables', label: 'Tables', icon: 'table' },
+    ];
+    if (this.canManageInventory()) items.push({ id: 'inventory', label: 'Inventory', icon: 'bag' });
+    if (this.isSuperAdmin()) items.push({ id: 'banks', label: 'Bank connectivity', icon: 'shield' });
+    return items;
+  });
+  protected readonly mainSaveTab = computed(
+    () => this.tab() === 'profile' || this.tab() === 'billing' || this.tab() === 'payments',
   );
   protected readonly target = signal<BranchTarget>(CURRENT_BRANCH_ONLY);
   protected readonly inventoryTarget = signal<BranchTarget>(CURRENT_BRANCH_ONLY);

@@ -1579,7 +1579,7 @@ const AM: Record<string, string> = {
   'Also saved in {names}. The values there are replaced.': 'በ{names} ውስጥም ይቀመጣል። እዚያ ያሉት ዋጋዎች ይተካሉ።',
   'Tick the other branches to include.': 'የሚካተቱትን ሌሎች ቅርንጫፎች ይምረጡ።',
   'Payment methods and accounts': 'የክፍያ መንገዶች እና ሂሳቦች',
-  'Branch name, phone and address always stay with their own branch. Tables and inventory are saved separately below.': 'የቅርንጫፍ ስም፣ ስልክ እና አድራሻ ሁልጊዜ በየራሳቸው ቅርንጫፍ ይቆያሉ። ጠረጴዛዎች እና መጋዘን ከታች ለየብቻ ይቀመጣሉ።',
+  'Branch name, phone and address always stay with their own branch. Tables and inventory are saved in their own tabs.': 'የቅርንጫፍ ስም፣ ስልክ እና አድራሻ ሁልጊዜ በየራሳቸው ቅርንጫፍ ይቆያሉ። ጠረጴዛዎች እና መጋዘን በየራሳቸው ክፍል ይቀመጣሉ።',
   'Branches that already have this bill keep their own next due date.': 'ይህ ክፍያ ያላቸው ቅርንጫፎች የራሳቸውን ቀጣይ የክፍያ ቀን ይይዛሉ።',
   'These figures appear once there are sales in the period.': 'በጊዜው ውስጥ ሽያጭ ሲኖር እነዚህ ቁጥሮች ይታያሉ።',
   'This period (ETB)': 'ይህ ጊዜ (ብር)',
@@ -1758,6 +1758,9 @@ const AM: Record<string, string> = {
   'View restaurant settings': 'የሬስቶራንት ቅንብሮችን ይመልከቱ',
   'Change restaurant settings': 'የሬስቶራንት ቅንብሮችን ይቀይሩ',
   'Manage payment accounts': 'የክፍያ መለያዎችን ያስተዳድሩ',
+  'Profile': 'መገለጫ',
+  'Billing': 'ሂሳብ አወጣጥ',
+  'Bank connectivity': 'የባንክ ግንኙነት',
 };
 
 let active: I18nService | null = null;
