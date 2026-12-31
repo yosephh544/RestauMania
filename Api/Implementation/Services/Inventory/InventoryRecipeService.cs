@@ -186,68 +186,10 @@ public class InventoryRecipeService : IInventoryRecipeService
         return Map(item, lines, costs, _currentUser.HasPermission(Permissions.InventoryMarginView));
     }
 
-    private async Task<Dictionary<Guid, decimal>> LoadItemCostsAsync(
+    private Task<Dictionary<Guid, decimal>> LoadItemCostsAsync(
         IEnumerable<Guid> itemIds,
         CancellationToken ct)
-    {
-        var ids = itemIds.Distinct().ToList();
-        var costs = new Dictionary<Guid, decimal>();
-        if (ids.Count == 0)
-            return costs;
-
-        var orderStoreId = (await BranchStores.ForOrdersAsync(_db, ct))?.Id;
-        var storeIds = await BranchStores.Available(_db).Select(l => l.Id).ToListAsync(ct);
-
-        var balances = await _db.InventoryBalances
-            .AsNoTracking()
-            .Where(b => ids.Contains(b.ItemId) && storeIds.Contains(b.LocationId))
-            .Select(b => new { b.ItemId, b.LocationId, b.Quantity, b.AverageCost })
-            .ToListAsync(ct);
-
-        foreach (var group in balances.GroupBy(b => b.ItemId))
-        {
-            // Orders consume from this store, so its moving average is the preferred cost.
-            var orderStore = group.FirstOrDefault(b => b.LocationId == orderStoreId && b.AverageCost > 0);
-            if (orderStore is not null)
-            {
-                costs[group.Key] = orderStore.AverageCost;
-                continue;
-            }
-
-            var stocked = group.Where(b => b.Quantity > 0 && b.AverageCost > 0).ToList();
-            if (stocked.Count > 0)
-            {
-                var quantity = stocked.Sum(b => b.Quantity);
-                costs[group.Key] = Math.Round(stocked.Sum(b => b.Quantity * b.AverageCost) / quantity, 4);
-                continue;
-            }
-
-            var known = group.FirstOrDefault(b => b.AverageCost > 0);
-            if (known is not null)
-                costs[group.Key] = known.AverageCost;
-        }
-
-        // Never costed into stock yet (for example bought but not transferred to
-        // the store orders use): fall back to the most recent purchase price paid.
-        var missing = ids.Where(id => costs.GetValueOrDefault(id) <= 0).ToList();
-        if (missing.Count > 0)
-        {
-            var purchases = await _db.PurchaseReceiptLines
-                .AsNoTracking()
-                .Where(l => missing.Contains(l.ItemId) && l.CostPerBaseUnit > 0)
-                .OrderByDescending(l => l.Receipt.ReceivedAt)
-                .Select(l => new { l.ItemId, l.CostPerBaseUnit })
-                .ToListAsync(ct);
-
-            foreach (var group in purchases.GroupBy(l => l.ItemId))
-            {
-                if (costs.GetValueOrDefault(group.Key) <= 0)
-                    costs[group.Key] = group.First().CostPerBaseUnit;
-            }
-        }
-
-        return costs;
-    }
+        => IngredientCosts.LoadAsync(_db, itemIds, ct);
 
     private static MenuItemRecipeDto Map(
         MenuItem item,

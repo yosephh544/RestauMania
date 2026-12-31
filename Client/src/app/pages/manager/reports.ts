@@ -8,7 +8,8 @@ import { ToastService } from '../../core/toast.service';
 import { FinanceReportPanel } from '../finance/report';
 import { Icon, IconName } from '../../shared/icon';
 
-type Tab = 'sales' | 'orders' | 'items' | 'waiters' | 'cancellations' | 'kitchen' | 'profit';
+type Tab = 'sales' | 'orders' | 'rush' | 'waiters' | 'cancellations' | 'kitchen' | 'profit';
+type RushView = 'hours' | 'items' | 'margins' | 'forecast';
 type OrderFilter = 'all' | 'unpaid' | 'pending' | 'paid' | 'refunded';
 
 @Component({
@@ -39,7 +40,7 @@ type OrderFilter = 'all' | 'unpaid' | 'pending' | 'paid' | 'refunded';
           <div class="seg">
             <button type="button" [class.active]="tab() === 'sales'" (click)="tab.set('sales')">{{ 'Money' | t }}</button>
             <button type="button" [class.active]="tab() === 'orders'" (click)="tab.set('orders')">{{ 'Orders' | t }}</button>
-            <button type="button" [class.active]="tab() === 'items'" (click)="tab.set('items')">{{ 'Items & peak times' | t }}</button>
+            <button type="button" [class.active]="tab() === 'rush'" (click)="tab.set('rush')">{{ 'Rush & demand' | t }}</button>
             <button type="button" [class.active]="tab() === 'waiters'" (click)="tab.set('waiters')">{{ 'Waiters' | t }}</button>
             <button type="button" [class.active]="tab() === 'cancellations'" (click)="tab.set('cancellations')">{{ 'Cancellations' | t }}</button>
             <button type="button" [class.active]="tab() === 'kitchen'" (click)="tab.set('kitchen')">{{ 'Kitchen & bar' | t }}</button>
@@ -328,13 +329,13 @@ type OrderFilter = 'all' | 'unpaid' | 'pending' | 'paid' | 'refunded';
         </div>
       }
 
-      @if (tab() === 'items') {
+      @if (tab() === 'rush') {
         <div class="grid grid-4" style="margin-bottom: 18px">
           <div class="stat-card">
             <div class="stat-icon"><app-icon name="clock" /></div>
-            <div class="stat-label">{{ 'Busiest hour' | t }}</div>
-            <div class="stat-value">{{ hourLabel(operations()?.peakHour) }}</div>
-            <div class="stat-foot">{{ operations()?.peakHourOrders ?? 0 }} {{ 'Orders' | t }}</div>
+            <div class="stat-label">{{ 'Rush window' | t }}</div>
+            <div class="stat-value" style="font-size: 21px">{{ rushWindowLabel() }}</div>
+            <div class="stat-foot">{{ 'Busiest hour' | t }} {{ hourLabel(operations()?.peakHour) }}</div>
           </div>
           <div class="stat-card">
             <div class="stat-icon" style="background: var(--blue-soft); color: var(--blue)"><app-icon name="chart" /></div>
@@ -356,12 +357,87 @@ type OrderFilter = 'all' | 'unpaid' | 'pending' | 'paid' | 'refunded';
           </div>
         </div>
 
+        <div class="seg rush-tabs" role="tablist" [attr.aria-label]="'Rush & demand' | t">
+          <button type="button" role="tab" [class.active]="rushView() === 'hours'" [attr.aria-selected]="rushView() === 'hours'" (click)="rushView.set('hours')">
+            <app-icon name="clock" /> {{ 'Rush hours' | t }}
+          </button>
+          <button type="button" role="tab" [class.active]="rushView() === 'items'" [attr.aria-selected]="rushView() === 'items'" (click)="rushView.set('items')">
+            <app-icon name="utensils" /> {{ 'Most selected' | t }}
+          </button>
+          <button type="button" role="tab" [class.active]="rushView() === 'margins'" [attr.aria-selected]="rushView() === 'margins'" (click)="rushView.set('margins')">
+            <app-icon name="cash" /> {{ 'Most profitable' | t }}
+          </button>
+          <button type="button" role="tab" [class.active]="rushView() === 'forecast'" [attr.aria-selected]="rushView() === 'forecast'" (click)="rushView.set('forecast')">
+            <app-icon name="chart" /> {{ 'Expected demand' | t }}
+          </button>
+        </div>
+
+        @switch (rushView()) {
+          @case ('hours') {
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">{{ 'Rush hours' | t }}</div>
+              <div class="card-sub">{{ 'How many orders opened in each hour of the day. The highlighted bar is the busiest hour.' | t }}</div>
+            </div>
+            <span class="tiny muted">{{ rangeLabel() }}</span>
+          </div>
+          @if (hourlyRows().length) {
+            <div class="dash-bars rush-bars" role="img" [attr.aria-label]="'Orders by hour' | t">
+              @for (bar of hourlyBars(); track bar.hour) {
+                <div class="dash-bar-col" [class.peak]="bar.peak" [attr.title]="bar.title">
+                  <div class="dash-bar-track">
+                    <span class="dash-bar" [style.height.%]="bar.height" [style.--i]="$index">
+                      <span class="dash-bar-value">{{ bar.orders }}</span>
+                    </span>
+                  </div>
+                  <span class="dash-bar-label">{{ bar.label }}</span>
+                </div>
+              }
+            </div>
+            <div class="table-wrap">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>{{ 'Hour' | t }}</th>
+                    <th class="t-right">{{ 'Orders' | t }}</th>
+                    <th class="t-right">{{ 'Items' | t }}</th>
+                    <th class="t-right">{{ 'Sales' | t }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of hourlyRows(); track row.hour) {
+                    <tr [class.peak-row]="row.peak">
+                      <td class="strong">
+                        {{ hourLabel(row.hour) }}
+                        @if (row.peak) {
+                          <span class="pill pill-brand no-dot">{{ 'Peak' | t }}</span>
+                        }
+                      </td>
+                      <td class="t-right num">{{ row.orders }}</td>
+                      <td class="t-right num">{{ row.items }}</td>
+                      <td class="t-right num">{{ money(row.revenue) }} ETB</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else {
+            <div class="empty">
+              <app-icon name="clock" />
+              <strong>{{ 'No orders in this period' | t }}</strong>
+              <p>{{ 'Orders will appear here once guests start ordering.' | t }}</p>
+            </div>
+          }
+        </div>
+          }
+          @case ('items') {
         <div class="split">
           <div class="card">
             <div class="card-head">
               <div>
-                <div class="card-title">{{ 'Most ordered' | t }}</div>
-                <div class="card-sub">{{ 'The dishes guests chose most in this period.' | t }}</div>
+                <div class="card-title">{{ 'Most selected items' | t }}</div>
+                <div class="card-sub">{{ 'What guests ordered most in this period, ranked by quantity sold.' | t }}</div>
               </div>
               <span class="tiny muted">{{ rangeLabel() }}</span>
             </div>
@@ -370,17 +446,28 @@ type OrderFilter = 'all' | 'unpaid' | 'pending' | 'paid' | 'refunded';
                 <table class="table">
                   <thead>
                     <tr>
+                      <th>#</th>
                       <th>{{ 'Item' | t }}</th>
-                      <th class="t-right">{{ 'Quantity' | t }}</th>
+                      <th class="t-right">{{ 'Sold' | t }}</th>
                       <th class="t-right">{{ 'Orders' | t }}</th>
+                      <th class="t-right">{{ 'Sales' | t }}</th>
+                      <th>{{ 'Share' | t }}</th>
                     </tr>
                   </thead>
                   <tbody>
-                    @for (row of operations()?.topItems ?? []; track row.menuItemId) {
+                    @for (row of operations()?.topItems ?? []; track row.menuItemId; let i = $index) {
                       <tr>
+                        <td class="num muted">{{ i + 1 }}</td>
                         <td class="strong">{{ row.name }}</td>
                         <td class="t-right num">{{ row.quantity }}</td>
                         <td class="t-right num">{{ row.orders }}</td>
+                        <td class="t-right num">{{ money(row.revenue ?? 0) }}</td>
+                        <td>
+                          <div class="share-cell">
+                            <span class="bar-track"><span class="bar-fill" [style.width.%]="row.sharePercentage ?? 0"></span></span>
+                            <span class="tiny num">{{ row.sharePercentage ?? 0 }}%</span>
+                          </div>
+                        </td>
                       </tr>
                     }
                   </tbody>
@@ -429,6 +516,132 @@ type OrderFilter = 'all' | 'unpaid' | 'pending' | 'paid' | 'refunded';
             }
           </div>
         </div>
+          }
+          @case ('margins') {
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <div class="card-title">{{ 'Most profitable items' | t }}</div>
+                  <div class="card-sub">{{ 'Available menu items with a recipe, ranked by profit margin from ingredient costs. Sold and estimated profit cover this period.' | t }}</div>
+                </div>
+                <span class="tiny muted">{{ rangeLabel() }}</span>
+              </div>
+              @if (!canViewMargin()) {
+                <div class="empty">
+                  <app-icon name="lock" />
+                  <strong>{{ 'Profit margins are hidden' | t }}</strong>
+                  <p>{{ 'Ask an owner or manager for the "View menu profit and margin" permission to see this list.' | t }}</p>
+                </div>
+              } @else if (marginItems().length) {
+                <div class="table-wrap">
+                  <table class="table">
+                    <thead>
+                      <tr>
+                        <th>#</th>
+                        <th>{{ 'Item' | t }}</th>
+                        <th class="t-right">{{ 'Price' | t }}</th>
+                        <th class="t-right">{{ 'Ingredient cost' | t }}</th>
+                        <th class="t-right">{{ 'Profit per item' | t }}</th>
+                        <th>{{ 'Margin' | t }}</th>
+                        <th class="t-right">{{ 'Sold' | t }}</th>
+                        <th class="t-right">{{ 'Estimated profit' | t }}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (row of marginItems(); track row.menuItemId; let i = $index) {
+                        <tr>
+                          <td class="num muted">{{ i + 1 }}</td>
+                          <td class="strong">{{ row.name }}</td>
+                          <td class="t-right num">{{ money(row.price) }}</td>
+                          <td class="t-right num">{{ money(row.ingredientCost) }}</td>
+                          <td class="t-right num">
+                            <strong [style.color]="row.profitPerItem < 0 ? 'var(--red)' : null">{{ money(row.profitPerItem) }}</strong>
+                          </td>
+                          <td>
+                            <div class="share-cell">
+                              <span class="bar-track">
+                                <span
+                                  class="bar-fill"
+                                  [style.width.%]="marginBar(row.marginPercent)"
+                                  [style.background]="row.marginPercent < 0 ? 'var(--red)' : null"
+                                ></span>
+                              </span>
+                              <span class="tiny num">{{ marginText(row.marginPercent) }}</span>
+                            </div>
+                          </td>
+                          <td class="t-right num">{{ row.soldQuantity }}</td>
+                          <td class="t-right num">{{ money(row.estimatedProfit) }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+                <div class="card-head" style="border-top: 1px solid var(--line); border-bottom: 0">
+                  <span class="tiny muted">{{ 'Costs come from the ingredients’ current moving average or latest purchase price. Items without a recipe or a known cost are left out.' | t }}</span>
+                </div>
+              } @else {
+                <div class="empty">
+                  <app-icon name="utensils" />
+                  <strong>{{ 'No margin data yet' | t }}</strong>
+                  <p>{{ 'Link ingredients to menu items in Recipes. Items with a recipe and a known ingredient cost appear here.' | t }}</p>
+                </div>
+              }
+            </div>
+          }
+          @case ('forecast') {
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">{{ 'Expected orders & customers' | t }}</div>
+              <div class="card-sub">{{ 'Next 7 days, based on your last 4 weeks of orders plus upcoming table bookings. Each seated table or takeaway ticket counts as one customer.' | t }}</div>
+            </div>
+            @if (operations()?.forecastHistoryDays) {
+              <span class="tiny muted">{{ 'Based on {count} days with orders' | t: { count: operations()?.forecastHistoryDays ?? 0 } }}</span>
+            }
+          </div>
+          @if (hasForecast()) {
+            <div class="table-wrap">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>{{ 'Day' | t }}</th>
+                    <th class="t-right">{{ 'Expected orders' | t }}</th>
+                    <th class="t-right">{{ 'Expected customers' | t }}</th>
+                    <th class="t-right">{{ 'Expected sales' | t }}</th>
+                    <th class="t-right">{{ 'Bookings' | t }}</th>
+                    <th class="t-right">{{ 'Booked guests' | t }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of forecastRows(); track row.date) {
+                    <tr>
+                      <td>
+                        <span class="strong">{{ row.dayName }}</span>
+                        @if (row.isToday) {
+                          <span class="pill pill-brand no-dot">{{ 'Today' | t }}</span>
+                        }
+                        <span class="tiny muted">{{ row.dateLabel }}</span>
+                      </td>
+                      <td class="t-right num strong">{{ forecastCount(row.expectedOrders) }}</td>
+                      <td class="t-right num">{{ forecastCount(row.expectedCustomers) }}</td>
+                      <td class="t-right num">{{ money(row.expectedRevenue) }} ETB</td>
+                      <td class="t-right num">{{ row.bookedParties || '—' }}</td>
+                      <td class="t-right num">{{ row.bookedCustomers || '—' }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else {
+            <div class="empty">
+              <app-icon name="chart" />
+              <strong>{{ 'No forecast yet' | t }}</strong>
+              <p>{{ 'Orders from your last 4 weeks will build the daily forecast. Upcoming bookings show here too.' | t }}</p>
+            </div>
+          }
+        </div>
+          }
+        }
       }
 
       @if (tab() === 'waiters') {
@@ -700,6 +913,62 @@ type OrderFilter = 'all' | 'unpaid' | 'pending' | 'paid' | 'refunded';
         padding-top: 10px;
         border-top: 1px solid var(--line);
       }
+
+      .rush-tabs {
+        max-width: 100%;
+        overflow-x: auto;
+        scrollbar-width: none;
+        margin-bottom: 16px;
+      }
+      .rush-tabs::-webkit-scrollbar {
+        display: none;
+      }
+      .rush-tabs button {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+      }
+      .rush-bars {
+        gap: clamp(4px, 0.9vw, 10px);
+        padding: 28px 18px 14px;
+      }
+      .rush-bars .dash-bar-track {
+        max-width: 34px;
+      }
+      .rush-bars .dash-bar-label {
+        font-size: 9.5px;
+        letter-spacing: 0.01em;
+      }
+      .rush-bars .dash-bar-value {
+        font-size: 9px;
+        padding: 1px 5px;
+      }
+      .share-cell {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 110px;
+      }
+      .share-cell .bar-track {
+        flex: 1;
+        display: block;
+      }
+      .share-cell .bar-fill {
+        display: block;
+      }
+      tr.peak-row td {
+        background: var(--brand-soft);
+      }
+      @media (max-width: 560px) {
+        .rush-bars {
+          gap: 2px;
+          padding: 24px 10px 12px;
+        }
+        .rush-bars .dash-bar-label {
+          font-size: 8px;
+        }
+      }
     `,
   ],
 })
@@ -713,6 +982,7 @@ export class ReportsPage implements OnInit {
     () => this.store.settings().financeAllowed && this.store.can(FinancePermissions.reports),
   );
   protected readonly tab = signal<Tab>('sales');
+  protected readonly rushView = signal<RushView>('hours');
   protected readonly period = signal<ReportPeriod>('today');
   protected readonly orderFilter = signal<OrderFilter>('all');
   protected readonly exportOpen = signal(false);
@@ -936,6 +1206,72 @@ export class ReportsPage implements OnInit {
     });
   }
 
+  protected rushWindowLabel(): string {
+    const operations = this.operations();
+    const start = operations?.rushStartHour;
+    const end = operations?.rushEndHour;
+    if (start === undefined || end === undefined) return '—';
+    return `${String(start).padStart(2, '0')}:00–${String(end + 1).padStart(2, '0')}:00`;
+  }
+
+  protected readonly hourlyRows = computed(() => {
+    const peak = this.operations()?.peakHour;
+    return (this.operations()?.hourly ?? []).map((row) => ({ ...row, peak: row.hour === peak }));
+  });
+
+  protected readonly hourlyBars = computed(() => {
+    const rows = this.hourlyRows();
+    const max = Math.max(...rows.map((row) => row.orders), 1);
+    return rows.map((row) => ({
+      hour: row.hour,
+      label: String(row.hour).padStart(2, '0'),
+      orders: row.orders,
+      height: row.orders > 0 ? Math.max(6, Math.round((row.orders / max) * 100)) : 2,
+      peak: row.peak,
+      title: `${this.hourLabel(row.hour)} · ${row.orders} ${translate('Orders')} · ${row.items} ${translate('Items')} · ${money(row.revenue)} ETB`,
+    }));
+  });
+
+  protected readonly forecastRows = computed(() => {
+    const localeCode = locale();
+    const todayKey = ReportsPage.localDateKey(new Date());
+    return (this.operations()?.forecast ?? []).map((day) => {
+      const date = new Date(`${day.date}T00:00:00`);
+      return {
+        ...day,
+        dayName: date.toLocaleDateString(localeCode, { weekday: 'long' }),
+        dateLabel: date.toLocaleDateString(localeCode, { day: 'numeric', month: 'short' }),
+        isToday: day.date === todayKey,
+      };
+    });
+  });
+
+  protected readonly hasForecast = computed(() =>
+    this.forecastRows().some((day) => day.expectedOrders > 0 || day.bookedParties > 0),
+  );
+
+  protected forecastCount(value: number): string {
+    const rounded = Math.round(value * 10) / 10;
+    return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+  }
+
+  protected readonly canViewMargin = computed(() => this.operations()?.canViewMargin ?? false);
+  protected readonly marginItems = computed(() => this.operations()?.marginItems ?? []);
+
+  protected marginBar(percent: number): number {
+    return Math.max(0, Math.min(100, percent));
+  }
+
+  protected marginText(percent: number): string {
+    return `${Number(percent ?? 0).toFixed(1)}%`;
+  }
+
+  private static localDateKey(date: Date): string {
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${date.getFullYear()}-${month}-${day}`;
+  }
+
   protected dateTime(iso: string, localize = true): string {
     return new Date(iso).toLocaleString(localize ? locale() : 'en-US', {
       day: 'numeric',
@@ -968,8 +1304,8 @@ export class ReportsPage implements OnInit {
         ? 'Money'
         : this.tab() === 'orders'
           ? 'Orders'
-          : this.tab() === 'items'
-            ? 'Items & peak times'
+          : this.tab() === 'rush'
+            ? 'Rush & demand'
             : this.tab() === 'waiters'
               ? 'Waiters'
               : this.tab() === 'cancellations'
@@ -1184,18 +1520,69 @@ export class ReportsPage implements OnInit {
         break;
       }
 
-      case 'items': {
+      case 'rush': {
         const operations = this.operations();
         summaryRows.push(
+          [t('Rush window'), this.rushWindowLabel()],
           [t('Busiest hour'), this.hourLabel(operations?.peakHour)],
           [t('Busiest day'), this.dayLabel(operations?.peakDay)],
           [t('Items sold'), String(operations?.itemsSold ?? 0)],
           [t('Not ordered'), String(operations?.neverOrderedCount ?? 0)],
         );
         tables.push({
-          title: t('Most ordered'),
-          head: [t('Item'), t('Quantity'), t('Orders')],
-          rows: (operations?.topItems ?? []).map((item) => [item.name, String(item.quantity), String(item.orders)]),
+          title: t('Orders by hour'),
+          head: [t('Hour'), t('Orders'), t('Items'), t('Sales')],
+          rows: (operations?.hourly ?? []).map((row) => [
+            this.hourLabel(row.hour),
+            String(row.orders),
+            String(row.items),
+            moneyText(row.revenue),
+          ]),
+        });
+        tables.push({
+          title: t('Most selected items'),
+          head: [t('Item'), t('Sold'), t('Orders'), t('Sales'), t('Share')],
+          rows: (operations?.topItems ?? []).map((item) => [
+            item.name,
+            String(item.quantity),
+            String(item.orders),
+            moneyText(item.revenue ?? 0),
+            `${item.sharePercentage ?? 0}%`,
+          ]),
+        });
+        if (operations?.canViewMargin) {
+          tables.push({
+            title: t('Most profitable items'),
+            head: [t('Item'), t('Price'), t('Ingredient cost'), t('Profit per item'), t('Margin'), t('Sold'), t('Estimated profit')],
+            rows: (operations.marginItems ?? []).map((item) => [
+              item.name,
+              moneyText(item.price),
+              moneyText(item.ingredientCost),
+              moneyText(item.profitPerItem),
+              this.marginText(item.marginPercent),
+              String(item.soldQuantity),
+              moneyText(item.estimatedProfit),
+            ]),
+          });
+        }
+        tables.push({
+          title: t('Expected orders & customers'),
+          head: [t('Day'), t('Expected orders'), t('Expected customers'), t('Expected sales'), t('Bookings'), t('Booked guests')],
+          rows: (operations?.forecast ?? []).map((day) => {
+            const date = new Date(`${day.date}T00:00:00`);
+            const localeCode = localize ? locale() : 'en-US';
+            const dayName = date.toLocaleDateString(localeCode, { weekday: 'long' });
+            const dateLabel = date.toLocaleDateString(localeCode, { day: 'numeric', month: 'short' });
+            const isToday = day.date === ReportsPage.localDateKey(new Date());
+            return [
+              `${dayName} ${dateLabel}${isToday ? ` (${t('Today')})` : ''}`,
+              this.forecastCount(day.expectedOrders),
+              this.forecastCount(day.expectedCustomers),
+              moneyText(day.expectedRevenue),
+              String(day.bookedParties),
+              String(day.bookedCustomers),
+            ];
+          }),
         });
         tables.push({
           title: t('Not ordered in this period'),

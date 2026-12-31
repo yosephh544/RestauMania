@@ -2,6 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using RestaurantManagement.Implementation.Dtos.Billing;
 using RestaurantManagement.Implementation.Interfaces.Billing;
 using RestaurantManagement.Implementation.Interfaces.Common;
+using RestaurantManagement.Implementation.Services.Inventory;
+using RestaurantManagement.Infrustructure.Common.Constants;
 using RestaurantManagement.Infrustructure.Common.Exceptions;
 using RestaurantManagement.Infrustructure.Data;
 using RestaurantManagement.Infrustructure.Enums;
@@ -654,6 +656,15 @@ public class ReportService : IReportService
         };
     }
 
+    private sealed class DemandDay
+    {
+        public int Orders;
+        public int Unlinked;
+        public HashSet<Guid> Sessions = new();
+        public decimal Revenue;
+        public int Customers => Sessions.Count + Unlinked;
+    }
+
     public async Task<OperationsReportResponse> GetOperationsReportAsync(ReportDateRangeRequest request, CancellationToken ct = default)
     {
         var orders = await ApplyOrderRange(
@@ -666,12 +677,54 @@ public class ReportService : IReportService
         var timezone = request.TimezoneOffsetMinutes;
         var activeOrders = orders.Where(o => !IsCancelled(o)).ToList();
 
-        var peakHour = activeOrders
+        // Rush profile: one bucket per local hour, filled across gaps so the chart
+        // reads as a continuous trading day.
+        var byHour = activeOrders
             .GroupBy(o => o.CreatedAt.AddMinutes(-timezone).Hour)
-            .Select(g => new { Hour = g.Key, Orders = g.Count() })
-            .OrderByDescending(g => g.Orders)
-            .ThenBy(g => g.Hour)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        var hourly = new List<OperationsHourBucket>();
+        if (byHour.Count > 0)
+        {
+            for (var hour = byHour.Keys.Min(); hour <= byHour.Keys.Max(); hour++)
+            {
+                var inHour = byHour.GetValueOrDefault(hour) ?? new List<Order>();
+                hourly.Add(new OperationsHourBucket
+                {
+                    Hour = hour,
+                    Orders = inHour.Count,
+                    Items = inHour.Sum(o => o.OrderItems
+                        .Where(i => i.ItemStatus != OrderItemStatus.Cancelled)
+                        .Sum(i => i.Quantity)),
+                    Revenue = Math.Round(inHour.Sum(OrderBase), 2)
+                });
+            }
+        }
+
+        var peakBucket = hourly
+            .OrderByDescending(b => b.Orders)
+            .ThenBy(b => b.Hour)
             .FirstOrDefault();
+
+        int? rushStart = null;
+        int? rushEnd = null;
+        var rushOrders = 0;
+        if (peakBucket is not null)
+        {
+            // The rush window spreads from the peak while each neighbouring hour
+            // keeps at least half the peak hour's orders: a noon rush reads 12:00–14:00.
+            var threshold = Math.Max(1, (peakBucket.Orders + 1) / 2);
+            var ordersByHour = hourly.ToDictionary(b => b.Hour, b => b.Orders);
+            var start = peakBucket.Hour;
+            var end = peakBucket.Hour;
+            while (ordersByHour.GetValueOrDefault(start - 1) >= threshold)
+                start--;
+            while (ordersByHour.GetValueOrDefault(end + 1) >= threshold)
+                end++;
+            rushStart = start;
+            rushEnd = end;
+            rushOrders = hourly.Where(b => b.Hour >= start && b.Hour <= end).Sum(b => b.Orders);
+        }
 
         var peakDay = activeOrders
             .GroupBy(o => LocalDay(o.CreatedAt, timezone))
@@ -688,20 +741,29 @@ public class ReportService : IReportService
                     i.MenuItemId,
                     Name = i.MenuItem?.Name ?? "Unknown",
                     i.Quantity,
-                    o.Id
+                    o.Id,
+                    Revenue = LineValue(i, o.PricesIncludeTax)
                 }))
             .ToList();
 
+        var totalQuantity = lines.Sum(l => l.Quantity);
         var topItems = lines
             .GroupBy(l => l.MenuItemId)
-            .Select(g => new OperationsTopItem
+            .Select(g =>
             {
-                MenuItemId = g.Key,
-                Name = g.First().Name,
-                Quantity = g.Sum(l => l.Quantity),
-                Orders = g.Select(l => l.Id).Distinct().Count()
+                var quantity = g.Sum(l => l.Quantity);
+                return new OperationsTopItem
+                {
+                    MenuItemId = g.Key,
+                    Name = g.First().Name,
+                    Quantity = quantity,
+                    Orders = g.Select(l => l.Id).Distinct().Count(),
+                    Revenue = Math.Round(g.Sum(l => l.Revenue), 2),
+                    SharePercentage = totalQuantity == 0 ? 0 : Math.Round(quantity * 100.0 / totalQuantity, 1)
+                };
             })
             .OrderByDescending(i => i.Quantity)
+            .ThenByDescending(i => i.Revenue)
             .ThenBy(i => i.Name)
             .Take(10)
             .ToList();
@@ -711,23 +773,156 @@ public class ReportService : IReportService
             .AsNoTracking()
             .Where(m => m.IsAvailable)
             .OrderBy(m => m.Name)
-            .Select(m => new { m.Id, m.Name })
+            .Select(m => new { m.Id, m.Name, m.UnitPrice })
             .ToListAsync(ct);
         var neverOrdered = availableItems
             .Where(m => !orderedMenuItemIds.Contains(m.Id))
             .Select(m => new OperationsMenuItem { MenuItemId = m.Id, Name = m.Name })
             .ToList();
 
+        var canViewMargin = _currentUserService.HasPermission(Permissions.InventoryMarginView);
+        var marginItems = new List<OperationsMarginItem>();
+        if (canViewMargin && availableItems.Count > 0)
+        {
+            var availableIds = availableItems.Select(m => m.Id).ToList();
+            var recipeLines = await _dbContext.MenuItemRecipeLines
+                .AsNoTracking()
+                .Where(l => availableIds.Contains(l.MenuItemId))
+                .Select(l => new { l.MenuItemId, l.InventoryItemId, l.QuantityInBase })
+                .ToListAsync(ct);
+
+            if (recipeLines.Count > 0)
+            {
+                var ingredientCosts = await IngredientCosts.LoadAsync(
+                    _dbContext,
+                    recipeLines.Select(l => l.InventoryItemId),
+                    ct);
+                var soldByItem = lines
+                    .GroupBy(l => l.MenuItemId)
+                    .ToDictionary(g => g.Key, g => g.Sum(l => l.Quantity));
+                var itemById = availableItems.ToDictionary(m => m.Id);
+
+                marginItems = recipeLines
+                    .GroupBy(l => l.MenuItemId)
+                    .Select(g =>
+                    {
+                        var item = itemById[g.Key];
+                        var cost = Math.Round(
+                            g.Sum(l => l.QuantityInBase * ingredientCosts.GetValueOrDefault(l.InventoryItemId)),
+                            2);
+                        var price = Math.Round(item.UnitPrice, 2);
+                        var profit = Math.Round(price - cost, 2);
+                        var margin = price > 0 ? Math.Round(profit / price * 100m, 1) : 0m;
+                        var sold = soldByItem.GetValueOrDefault(g.Key);
+                        return new OperationsMarginItem
+                        {
+                            MenuItemId = g.Key,
+                            Name = item.Name,
+                            Price = price,
+                            IngredientCost = cost,
+                            ProfitPerItem = profit,
+                            MarginPercent = margin,
+                            SoldQuantity = sold,
+                            EstimatedProfit = Math.Round(profit * sold, 2)
+                        };
+                    })
+                    // Items without a price or with an unknown ingredient cost cannot be ranked reliably.
+                    .Where(m => m.Price > 0 && m.IngredientCost > 0)
+                    .OrderByDescending(m => m.MarginPercent)
+                    .ThenByDescending(m => m.ProfitPerItem)
+                    .ThenBy(m => m.Name)
+                    .Take(10)
+                    .ToList();
+            }
+        }
+
+        // Demand forecast: per-weekday averages over the last four complete weeks of
+        // local days (today is still running, so it is left out), plus bookings already taken.
+        const int lookbackDays = 28;
+        var today = LocalDay(DateTime.UtcNow, timezone);
+        var historyStart = today.AddDays(-lookbackDays);
+        var historyStartUtc = historyStart.AddMinutes(timezone);
+        var todayStartUtc = today.AddMinutes(timezone);
+
+        var history = await _dbContext.Orders
+            .AsNoTracking()
+            .Where(o => o.CreatedAt >= historyStartUtc && o.CreatedAt < todayStartUtc)
+            .Select(o => new { o.CreatedAt, o.DiningSessionId, o.OrderStatus, o.GrandTotal, o.TipAmount })
+            .ToListAsync(ct);
+
+        var demand = new Dictionary<DateTime, DemandDay>();
+        for (var offset = 0; offset < lookbackDays; offset++)
+            demand[historyStart.AddDays(offset)] = new DemandDay();
+
+        foreach (var order in history.Where(o => o.OrderStatus != OrderStatus.CancelledByKitchen))
+        {
+            if (!demand.TryGetValue(LocalDay(order.CreatedAt, timezone), out var day))
+                continue;
+            day.Orders += 1;
+            if (order.DiningSessionId.HasValue)
+                day.Sessions.Add(order.DiningSessionId.Value);
+            else
+                day.Unlinked += 1;
+            day.Revenue += Math.Max(0m, order.GrandTotal - order.TipAmount);
+        }
+
+        var weekdayAverages = demand
+            .GroupBy(kv => (int)kv.Key.DayOfWeek)
+            .ToDictionary(
+                g => g.Key,
+                g => new
+                {
+                    Orders = Math.Round(g.Average(kv => (double)kv.Value.Orders), 1),
+                    Customers = Math.Round(g.Average(kv => (double)kv.Value.Customers), 1),
+                    Revenue = Math.Round(g.Average(kv => kv.Value.Revenue), 2)
+                });
+
+        var forecastEndUtc = today.AddDays(7).AddMinutes(timezone);
+        var bookings = await _dbContext.TableBookings
+            .AsNoTracking()
+            .Where(b => (b.Status == TableBookingStatus.Pending || b.Status == TableBookingStatus.Confirmed)
+                && b.ReservedFor >= todayStartUtc && b.ReservedFor < forecastEndUtc)
+            .Select(b => new { b.ReservedFor, b.PartySize })
+            .ToListAsync(ct);
+
+        var forecast = new List<OperationsForecastDay>(7);
+        for (var offset = 0; offset < 7; offset++)
+        {
+            var date = today.AddDays(offset);
+            weekdayAverages.TryGetValue((int)date.DayOfWeek, out var average);
+            var dayBookings = bookings.Where(b => LocalDay(b.ReservedFor, timezone) == date).ToList();
+            forecast.Add(new OperationsForecastDay
+            {
+                Date = DayKey(date),
+                DayOfWeek = (int)date.DayOfWeek,
+                ExpectedOrders = average?.Orders ?? 0,
+                ExpectedCustomers = average?.Customers ?? 0,
+                ExpectedRevenue = average?.Revenue ?? 0m,
+                BookedParties = dayBookings.Count,
+                BookedCustomers = dayBookings.Sum(b => b.PartySize)
+            });
+        }
+
         return new OperationsReportResponse
         {
-            PeakHour = peakHour?.Hour,
-            PeakHourOrders = peakHour?.Orders ?? 0,
+            PeakHour = peakBucket?.Hour,
+            PeakHourOrders = peakBucket?.Orders ?? 0,
+            PeakHourRevenue = peakBucket?.Revenue ?? 0m,
+            RushStartHour = rushStart,
+            RushEndHour = rushEnd,
+            RushOrders = rushOrders,
             PeakDay = peakDay is null ? null : DayKey(peakDay.Day),
             PeakDayOrders = peakDay?.Orders ?? 0,
-            ItemsSold = lines.Sum(l => l.Quantity),
+            ItemsSold = totalQuantity,
             NeverOrderedCount = neverOrdered.Count,
             TopItems = topItems,
             NeverOrderedItems = neverOrdered,
+            Hourly = hourly,
+            Forecast = forecast,
+            ForecastLookbackDays = lookbackDays,
+            ForecastHistoryDays = demand.Values.Count(d => d.Orders > 0),
+            CanViewMargin = canViewMargin,
+            MarginItems = marginItems,
             PeriodFrom = request.From,
             PeriodTo = request.To
         };

@@ -725,6 +725,8 @@ export interface OperationsTopItem {
   name: string;
   quantity: number;
   orders: number;
+  revenue?: number;
+  sharePercentage?: number;
 }
 
 export interface OperationsMenuItem {
@@ -732,15 +734,53 @@ export interface OperationsMenuItem {
   name: string;
 }
 
+export interface OperationsHourBucket {
+  hour: number;
+  orders: number;
+  items: number;
+  revenue: number;
+}
+
+export interface OperationsForecastDay {
+  date: string;
+  dayOfWeek: number;
+  expectedOrders: number;
+  expectedCustomers: number;
+  expectedRevenue: number;
+  bookedParties: number;
+  bookedCustomers: number;
+}
+
+export interface OperationsMarginItem {
+  menuItemId: string;
+  name: string;
+  price: number;
+  ingredientCost: number;
+  profitPerItem: number;
+  marginPercent: number;
+  soldQuantity: number;
+  estimatedProfit: number;
+}
+
 export interface OperationsReport {
   peakHour?: number;
   peakHourOrders: number;
+  peakHourRevenue?: number;
+  rushStartHour?: number;
+  rushEndHour?: number;
+  rushOrders?: number;
   peakDay?: string;
   peakDayOrders: number;
   itemsSold: number;
   neverOrderedCount: number;
   topItems: OperationsTopItem[];
   neverOrderedItems: OperationsMenuItem[];
+  hourly?: OperationsHourBucket[];
+  forecast?: OperationsForecastDay[];
+  forecastLookbackDays?: number;
+  forecastHistoryDays?: number;
+  canViewMargin?: boolean;
+  marginItems?: OperationsMarginItem[];
 }
 
 export interface Reports {
