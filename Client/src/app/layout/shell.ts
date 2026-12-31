@@ -349,7 +349,10 @@ export class Shell implements OnDestroy {
   protected readonly activeBranchId = computed(
     () => this.auth.branchId() ?? this.settings().branchId ?? null,
   );
-  protected readonly canSwitchBranch = computed(() => this.user()?.role === Role.Owner);
+  protected readonly canSwitchBranch = computed(() => {
+    const role = this.user()?.role;
+    return role === Role.Owner || role === Role.Manager;
+  });
   protected readonly isPlatform = computed(() => this.user()?.role === Role.SuperAdmin);
   protected readonly inventoryActive = computed(() => this.settings().inventoryAllowed);
   /** Online ordering and booking are a SuperAdmin-controlled module, hidden like inventory while off. */

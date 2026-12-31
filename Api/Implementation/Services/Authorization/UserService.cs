@@ -43,6 +43,16 @@ public class UserService : IUserService
     private static UserRole ParseLegacyRole(string roleName) =>
         Enum.TryParse<UserRole>(roleName, true, out var role) ? role : UserRole.Waiter;
 
+    private static bool IsOwnerRole(string roleName) =>
+        string.Equals(roleName, Roles.Owner, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsManagerRole(string roleName) =>
+        string.Equals(roleName, Roles.Manager, StringComparison.OrdinalIgnoreCase);
+
+    // Owners work across every branch of the restaurant; managers can be assigned several.
+    private static bool SupportsMultipleBranches(string roleName) =>
+        IsOwnerRole(roleName) || IsManagerRole(roleName);
+
     public async Task<UserResponse> CreateUserAsync(CreateUserRequest request, CancellationToken ct = default)
     {
         var username = request.Username.Trim().ToLowerInvariant();
@@ -67,14 +77,15 @@ public class UserService : IUserService
         if (UsesPassword(roleName) && string.IsNullOrWhiteSpace(request.Password))
             throw new ValidationException("Password", "Set a password so this account can sign in.");
 
-        var membership = await ResolveMembershipAsync(request.BranchId, ct);
-        var defaultShifts = await ResolveDefaultShiftsAsync(request.ShiftIds, roleName, membership.BranchId, ct);
+        var assignment = await ResolveBranchAssignmentAsync(roleName, request.BranchId, request.BranchIds, ct);
+        var defaultShifts = await ResolveDefaultShiftsAsync(
+            request.ShiftIds, roleName, ShiftBranchIds(roleName, assignment.HomeBranchId, assignment.BranchIds), ct);
 
         var user = new User
         {
             Id = Guid.NewGuid(),
-            RestaurantId = membership.RestaurantId,
-            BranchId = membership.BranchId,
+            RestaurantId = assignment.RestaurantId,
+            BranchId = assignment.HomeBranchId,
             FullName = request.FullName.Trim(),
             Username = username,
             Phone = request.Phone.TrimToNull(),
@@ -89,6 +100,9 @@ public class UserService : IUserService
         user.ShiftAssignments = defaultShifts
             .Select(shift => new UserShift { UserId = user.Id, ShiftId = shift.Id, Shift = shift })
             .ToList();
+        user.Branches = IsManagerRole(roleName)
+            ? assignment.BranchIds.Select(branchId => new UserBranch { UserId = user.Id, BranchId = branchId }).ToList()
+            : new List<UserBranch>();
 
         _dbContext.Users.Add(user);
         await _dbContext.SaveChangesAsync(ct);
@@ -99,6 +113,7 @@ public class UserService : IUserService
     {
         var query = _dbContext.Users.AsNoTracking()
             .Include(u => u.RoleEntity)
+            .Include(u => u.Branches)
             .Include(u => u.ShiftAssignments).ThenInclude(a => a.Shift)
             .Where(u => u.RoleEntity == null ? u.Role != UserRole.SuperAdmin : u.RoleEntity.Name != Roles.SuperAdmin)
             .AsQueryable();
@@ -124,6 +139,7 @@ public class UserService : IUserService
     {
         var user = await _dbContext.Users
             .Include(u => u.RoleEntity)
+            .Include(u => u.Branches)
             .Include(u => u.ShiftAssignments).ThenInclude(a => a.Shift)
             .FirstOrDefaultAsync(u => u.Id == userId, ct)
             ?? throw new NotFoundException("User", userId);
@@ -134,12 +150,13 @@ public class UserService : IUserService
     {
         var user = await _dbContext.Users
             .Include(u => u.RoleEntity)
+            .Include(u => u.Branches)
             .Include(u => u.ShiftAssignments).ThenInclude(a => a.Shift)
             .FirstOrDefaultAsync(u => u.Id == userId, ct)
             ?? throw new NotFoundException("User", userId);
 
-        var targetRoleName = user.RoleEntity?.Name ?? user.Role.ToString();
-        if (!RoleHierarchy.CanManage(ActorRole, targetRoleName))
+        var originalRoleName = user.RoleEntity?.Name ?? user.Role.ToString();
+        if (!RoleHierarchy.CanManage(ActorRole, originalRoleName))
             throw new ForbiddenException("You cannot modify an account at or above your own role.");
 
         if (!string.IsNullOrWhiteSpace(request.FullName)) user.FullName = request.FullName.Trim();
@@ -159,11 +176,6 @@ public class UserService : IUserService
             var phone = request.Phone.Trim();
             user.Phone = string.IsNullOrEmpty(phone) ? null : phone;
         }
-        if (request.BranchId is { } newBranchId)
-        {
-            var membership = await ResolveMembershipAsync(newBranchId, ct);
-            user.BranchId = membership.BranchId;
-        }
 
         if (!string.IsNullOrWhiteSpace(request.Role))
         {
@@ -182,15 +194,21 @@ public class UserService : IUserService
             user.Role = ParseLegacyRole(roleName);
         }
 
-        var roleChanged = !string.Equals(targetRoleName, user.RoleEntity?.Name, StringComparison.OrdinalIgnoreCase);
         var finalRoleName = user.RoleEntity?.Name ?? user.Role.ToString();
+        var roleChanged = !string.Equals(originalRoleName, finalRoleName, StringComparison.OrdinalIgnoreCase);
+
+        var restaurantId = user.RestaurantId ?? _tenantContext.RestaurantId;
+        if (restaurantId == Guid.Empty)
+            throw new ValidationException("BranchId", "Select a restaurant before managing staff.");
+
+        await ApplyBranchChangesAsync(user, restaurantId, finalRoleName, roleChanged, request, ct);
+
         var requestedShiftIds = IsUnscheduledRole(finalRoleName)
             ? new List<Guid>()
             : request.ShiftIds ?? user.ShiftAssignments.Select(a => a.ShiftId).ToList();
 
-        var effectiveBranchId = user.BranchId
-            ?? (_tenantContext.BranchId != Guid.Empty ? _tenantContext.BranchId : null);
-        var defaultShifts = await ResolveDefaultShiftsAsync(requestedShiftIds, finalRoleName, effectiveBranchId, ct);
+        var shiftBranchIds = ShiftBranchIds(finalRoleName, user.BranchId, user.Branches.Select(b => b.BranchId).ToList());
+        var defaultShifts = await ResolveDefaultShiftsAsync(requestedShiftIds, finalRoleName, shiftBranchIds, ct);
 
         // Diff the assignments instead of clearing them; removing and re-adding
         // the same key in one SaveChanges trips EF's identity map.
@@ -240,6 +258,7 @@ public class UserService : IUserService
     {
         var user = await _dbContext.Users
             .Include(u => u.RoleEntity)
+            .Include(u => u.Branches)
             .Include(u => u.ShiftAssignments).ThenInclude(a => a.Shift)
             .FirstOrDefaultAsync(u => u.Id == userId, ct)
             ?? throw new NotFoundException("User", userId);
@@ -259,20 +278,193 @@ public class UserService : IUserService
         return MapToResponse(user);
     }
 
-    private async Task<(Guid RestaurantId, Guid? BranchId)> ResolveMembershipAsync(
-        Guid? requestedBranchId,
+    /// <summary>
+    /// Resolves who works where. Single-branch roles keep one home branch, owners can use every
+    /// branch of the restaurant (BranchId is only their sign-in default), and managers carry a
+    /// set of assigned branches plus a home branch.
+    /// </summary>
+    private async Task<(Guid RestaurantId, Guid? HomeBranchId, List<Guid> BranchIds)> ResolveBranchAssignmentAsync(
+        string roleName,
+        Guid? branchId,
+        IReadOnlyCollection<Guid>? branchIds,
         CancellationToken ct)
     {
         var restaurantId = _tenantContext.RestaurantId;
         if (restaurantId == Guid.Empty)
             throw new ValidationException("BranchId", "Select a restaurant before managing staff.");
 
-        var branchId = requestedBranchId
-            ?? (_tenantContext.BranchId != Guid.Empty ? _tenantContext.BranchId : null);
+        var requested = (branchIds ?? Array.Empty<Guid>()).Where(id => id != Guid.Empty).Distinct().ToList();
+        var headerBranchId = _tenantContext.BranchId != Guid.Empty ? (Guid?)_tenantContext.BranchId : null;
 
-        if (branchId is null)
-            return (restaurantId, null);
+        if (!SupportsMultipleBranches(roleName))
+        {
+            if (requested.Count > 1)
+                throw new ValidationException("BranchIds", "Only owners and managers can be assigned to multiple branches.");
 
+            var single = branchId is { } chosen && chosen != Guid.Empty ? chosen
+                : requested.Count == 1 ? requested[0]
+                : headerBranchId;
+            if (single is { } resolved)
+                await EnsureActiveBranchAsync(restaurantId, resolved, ct);
+            return (restaurantId, single, new List<Guid>());
+        }
+
+        if (IsOwnerRole(roleName))
+        {
+            // Owners reach every branch; BranchId only decides where they land at sign-in.
+            var home = branchId is { } chosen && chosen != Guid.Empty ? chosen : requested.FirstOrDefault();
+            Guid? resolved = home != Guid.Empty ? home : headerBranchId;
+            if (resolved is { } ownerHome)
+                await EnsureActiveBranchAsync(restaurantId, ownerHome, ct);
+            return (restaurantId, resolved, new List<Guid>());
+        }
+
+        // Manager: at least one branch, and as many as needed.
+        if (requested.Count == 0)
+        {
+            var fallback = branchId is { } chosen && chosen != Guid.Empty ? chosen : headerBranchId;
+            if (fallback is null)
+                throw new ValidationException("BranchIds", "Choose at least one branch for a manager.");
+            requested.Add(fallback.Value);
+        }
+
+        foreach (var id in requested)
+            await EnsureActiveBranchAsync(restaurantId, id, ct);
+
+        var primary = branchId is { } preferred && requested.Contains(preferred) ? preferred : requested[0];
+        return (restaurantId, primary, requested);
+    }
+
+    private async Task ApplyBranchChangesAsync(
+        User user,
+        Guid restaurantId,
+        string finalRoleName,
+        bool roleChanged,
+        UpdateUserRequest request,
+        CancellationToken ct)
+    {
+        if (request.BranchIds is not null)
+        {
+            var requested = request.BranchIds.Where(id => id != Guid.Empty).Distinct().ToList();
+
+            if (!SupportsMultipleBranches(finalRoleName))
+            {
+                if (requested.Count > 1)
+                    throw new ValidationException("BranchIds", "Only owners and managers can be assigned to multiple branches.");
+
+                if (requested.Count == 1)
+                {
+                    await EnsureActiveBranchAsync(restaurantId, requested[0], ct);
+                    user.BranchId = requested[0];
+                }
+                else if (request.BranchId is null)
+                {
+                    user.BranchId = null;
+                }
+            }
+            else if (IsOwnerRole(finalRoleName))
+            {
+                var home = request.BranchId is { } branchId && branchId != Guid.Empty
+                    ? branchId
+                    : requested.FirstOrDefault();
+                if (home != Guid.Empty)
+                {
+                    await EnsureActiveBranchAsync(restaurantId, home, ct);
+                    user.BranchId = home;
+                }
+            }
+            else
+            {
+                if (requested.Count == 0)
+                    throw new ValidationException("BranchIds", "Choose at least one branch for a manager.");
+
+                foreach (var branchId in requested)
+                    await EnsureActiveBranchAsync(restaurantId, branchId, ct);
+
+                SetManagerBranches(user, requested, request.BranchId);
+            }
+        }
+        else if (request.BranchId is { } newBranchId && newBranchId != Guid.Empty)
+        {
+            await EnsureActiveBranchAsync(restaurantId, newBranchId, ct);
+            user.BranchId = newBranchId;
+            if (IsManagerRole(finalRoleName) && user.Branches.All(b => b.BranchId != newBranchId))
+                user.Branches.Add(new UserBranch { UserId = user.Id, BranchId = newBranchId });
+        }
+
+        if (!SupportsMultipleBranches(finalRoleName))
+        {
+            // Demoted to a single-branch role: keep only the home branch.
+            if (user.BranchId is null && user.Branches.Count > 0)
+                user.BranchId = user.Branches.OrderBy(b => b.BranchId).First().BranchId;
+            ClearMemberships(user);
+        }
+        else if (IsOwnerRole(finalRoleName))
+        {
+            ClearMemberships(user);
+        }
+        else
+        {
+            // Manager: make sure the home branch is part of the assignment set.
+            var home = user.BranchId ?? (_tenantContext.BranchId != Guid.Empty ? _tenantContext.BranchId : null);
+            if (home is { } homeBranchId)
+            {
+                user.BranchId ??= homeBranchId;
+                if (user.Branches.All(b => b.BranchId != homeBranchId))
+                    user.Branches.Add(new UserBranch { UserId = user.Id, BranchId = homeBranchId });
+            }
+            if (user.Branches.Count == 0 && roleChanged)
+                throw new ValidationException("BranchIds", "Choose at least one branch for a manager.");
+        }
+    }
+
+    private void SetManagerBranches(User user, IReadOnlyCollection<Guid> branchIds, Guid? preferredHomeBranchId)
+    {
+        var desired = branchIds.ToHashSet();
+        foreach (var membership in user.Branches.Where(b => !desired.Contains(b.BranchId)).ToList())
+        {
+            _dbContext.UserBranches.Remove(membership);
+            user.Branches.Remove(membership);
+        }
+        foreach (var branchId in branchIds.Where(id => user.Branches.All(b => b.BranchId != id)))
+            user.Branches.Add(new UserBranch { UserId = user.Id, BranchId = branchId });
+
+        user.BranchId = preferredHomeBranchId is { } preferred && preferred != Guid.Empty && desired.Contains(preferred)
+            ? preferred
+            : user.BranchId is { } current && desired.Contains(current)
+                ? current
+                : branchIds.First();
+    }
+
+    private void ClearMemberships(User user)
+    {
+        foreach (var membership in user.Branches.ToList())
+        {
+            _dbContext.UserBranches.Remove(membership);
+            user.Branches.Remove(membership);
+        }
+    }
+
+    private List<Guid> ShiftBranchIds(string roleName, Guid? homeBranchId, IEnumerable<Guid> assignedBranchIds)
+    {
+        var branchIds = new List<Guid>();
+        if (IsManagerRole(roleName))
+        {
+            branchIds.AddRange(assignedBranchIds);
+            if (homeBranchId is { } home && !branchIds.Contains(home))
+                branchIds.Add(home);
+        }
+        else
+        {
+            var single = homeBranchId ?? (_tenantContext.BranchId != Guid.Empty ? _tenantContext.BranchId : null);
+            if (single is { } branchId)
+                branchIds.Add(branchId);
+        }
+        return branchIds.Distinct().ToList();
+    }
+
+    private async Task EnsureActiveBranchAsync(Guid restaurantId, Guid branchId, CancellationToken ct)
+    {
         var active = await _dbContext.Branches
             .IgnoreQueryFilters()
             .AsNoTracking()
@@ -280,14 +472,12 @@ public class UserService : IUserService
 
         if (!active)
             throw new ValidationException("BranchId", "Choose an active branch of this restaurant.");
-
-        return (restaurantId, branchId);
     }
 
     private async Task<List<Shift>> ResolveDefaultShiftsAsync(
         IReadOnlyCollection<Guid> shiftIds,
         string roleName,
-        Guid? branchId,
+        IReadOnlyCollection<Guid> branchIds,
         CancellationToken ct)
     {
         var ids = shiftIds.Distinct().ToList();
@@ -301,21 +491,25 @@ public class UserService : IUserService
 
         if (ids.Count == 0)
         {
-            if (!string.Equals(roleName, Roles.Manager, StringComparison.OrdinalIgnoreCase) &&
+            if (!IsManagerRole(roleName) &&
                 !string.Equals(roleName, Roles.Storekeeper, StringComparison.OrdinalIgnoreCase))
                 throw new ValidationException("ShiftIds", "Choose at least one default shift for this role.");
             return new List<Shift>();
         }
 
-        if (branchId is null)
+        if (branchIds.Count == 0)
             throw new ValidationException("BranchId", "Choose a branch before assigning shifts.");
 
         // Old SQL Server compatibility levels lack OPENJSON, so filter in memory.
-        var allShifts = await _dbContext.Shifts
-            .IgnoreQueryFilters()
-            .Where(s => s.BranchId == branchId)
-            .ToListAsync(ct);
-        var shifts = allShifts.Where(s => ids.Contains(s.Id)).ToList();
+        var shifts = new List<Shift>();
+        foreach (var branchId in branchIds)
+        {
+            var branchShifts = await _dbContext.Shifts
+                .IgnoreQueryFilters()
+                .Where(s => s.BranchId == branchId)
+                .ToListAsync(ct);
+            shifts.AddRange(branchShifts.Where(s => ids.Contains(s.Id)));
+        }
         if (shifts.Count != ids.Count)
             throw new ValidationException("ShiftIds", "One of the selected shifts does not exist.");
 
@@ -333,31 +527,39 @@ public class UserService : IUserService
         string.Equals(roleName, Roles.SuperAdmin, StringComparison.OrdinalIgnoreCase) ||
         string.Equals(roleName, Roles.Owner, StringComparison.OrdinalIgnoreCase);
 
-    private static UserResponse MapToResponse(User user) => new()
+    private static UserResponse MapToResponse(User user)
     {
-        Id = user.Id,
-        RestaurantId = user.RestaurantId,
-        BranchId = user.BranchId,
-        FullName = user.FullName,
-        Username = user.Username,
-        Phone = user.Phone,
-        Role = user.RoleEntity?.Name ?? user.Role.ToString(),
-        IsActive = user.IsActive,
-        HasPassword = !string.IsNullOrEmpty(user.PasswordHash),
-        CreatedAt = user.CreatedAt,
-        UpdatedAt = user.UpdatedAt,
-        DefaultShifts = user.ShiftAssignments
-            .Select(a => a.Shift)
-            .Where(shift => shift is not null)
-            .OrderBy(shift => shift.StartMinutes)
-            .ThenBy(shift => shift.Name)
-            .Select(shift => new UserDefaultShiftResponse
-            {
-                Id = shift.Id,
-                Name = shift.Name,
-                StartMinutes = shift.StartMinutes,
-                EndMinutes = shift.EndMinutes
-            })
-            .ToList()
-    };
+        var branchIds = user.Branches.Select(b => b.BranchId).Distinct().ToList();
+        if (user.BranchId is { } home && !branchIds.Contains(home))
+            branchIds.Insert(0, home);
+
+        return new UserResponse
+        {
+            Id = user.Id,
+            RestaurantId = user.RestaurantId,
+            BranchId = user.BranchId,
+            BranchIds = branchIds,
+            FullName = user.FullName,
+            Username = user.Username,
+            Phone = user.Phone,
+            Role = user.RoleEntity?.Name ?? user.Role.ToString(),
+            IsActive = user.IsActive,
+            HasPassword = !string.IsNullOrEmpty(user.PasswordHash),
+            CreatedAt = user.CreatedAt,
+            UpdatedAt = user.UpdatedAt,
+            DefaultShifts = user.ShiftAssignments
+                .Select(a => a.Shift)
+                .Where(shift => shift is not null)
+                .OrderBy(shift => shift.StartMinutes)
+                .ThenBy(shift => shift.Name)
+                .Select(shift => new UserDefaultShiftResponse
+                {
+                    Id = shift.Id,
+                    Name = shift.Name,
+                    StartMinutes = shift.StartMinutes,
+                    EndMinutes = shift.EndMinutes
+                })
+                .ToList()
+        };
+    }
 }

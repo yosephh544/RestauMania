@@ -75,6 +75,7 @@ interface PlatformUser {
   id: string;
   restaurantId?: string | null;
   branchId?: string | null;
+  branchIds?: string[];
   fullName: string;
   username: string;
   phone?: string | null;
@@ -91,6 +92,7 @@ interface ShiftOption {
   startMinutes: number;
   endMinutes: number;
   isActive: boolean;
+  branchLabel?: string;
 }
 
 interface PlatformSettings {
@@ -371,7 +373,7 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
             <div class="card-head">
               <div>
                 <div class="card-title">Team</div>
-                <div class="card-sub">Staff accounts for this restaurant, assigned to a single branch.</div>
+                <div class="card-sub">Staff accounts for this restaurant. Owners work across every branch; managers can cover several.</div>
               </div>
               <div class="head-actions">
                 <button class="btn btn-ghost" type="button" (click)="loadTeam()">Refresh</button>
@@ -403,7 +405,15 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
                       </td>
                       <td>&#64;{{ member.username }}</td>
                       <td>{{ roleLabel(member.role) }}</td>
-                      <td>{{ branchName(member.branchId) }}</td>
+                      <td>
+                        @if (isOwnerRole(member.role)) {
+                          <span class="pill no-dot pill-grey">All branches</span>
+                        } @else if (isManagerRole(member.role)) {
+                          {{ branchNames(member) }}
+                        } @else {
+                          {{ branchName(member.branchId) }}
+                        }
+                      </td>
                       <td>
                         <span [class]="'pill no-dot ' + (member.isActive ? 'pill-green' : 'pill-red')">
                           {{ member.isActive ? 'Active' : 'Inactive' }}
@@ -939,7 +949,7 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
           <div class="modal-head">
             <div>
               <h3>{{ userEditingId ? 'Edit staff account' : 'New staff account' }}</h3>
-              <p>Floor roles need a branch and at least one shift.</p>
+              <p>Floor roles need a branch and at least one shift. Managers can work in several branches and switch between them.</p>
             </div>
             <button class="modal-close" type="button" (click)="userModal.set(false)"><app-icon name="x" /></button>
           </div>
@@ -966,20 +976,84 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
                 </select>
               </div>
               <div class="field">
-                <label class="label">Branch</label>
-                <select class="select" [(ngModel)]="userForm.branchId" (ngModelChange)="onUserBranchChange($event)">
-                  <option value="">Unassigned</option>
-                  @for (branch of branches(); track branch.id) {
-                    <option [value]="branch.id">{{ branch.name }}</option>
-                  }
-                </select>
+                @if (isManagerRole(userForm.role)) {
+                  <label class="label">Branches</label>
+                  <div class="chip-row">
+                    @for (branch of branches(); track branch.id) {
+                      <label class="chip" [class.active]="userForm.branchIds.includes(branch.id)">
+                        <input
+                          type="checkbox"
+                          hidden
+                          [checked]="userForm.branchIds.includes(branch.id)"
+                          (change)="setUserBranch(branch.id, $any($event.target).checked)"
+                        />
+                        {{ branch.name }}
+                      </label>
+                    } @empty {
+                      <span class="hint">Add a branch first.</span>
+                    }
+                  </div>
+                  <span class="hint">The manager can manage every selected branch and switch between them.</span>
+                } @else if (isOwnerRole(userForm.role)) {
+                  <label class="label">Branches</label>
+                  <div class="pill no-dot pill-grey">All branches</div>
+                  <span class="hint">Owners can switch between every branch of the restaurant.</span>
+                } @else {
+                  <label class="label">Branch</label>
+                  <select class="select" [(ngModel)]="userForm.branchId" (ngModelChange)="onUserBranchChange($event)">
+                    <option value="">Unassigned</option>
+                    @for (branch of branches(); track branch.id) {
+                      <option [value]="branch.id">{{ branch.name }}</option>
+                    }
+                  </select>
+                }
               </div>
               <div class="field">
                 <label class="label">{{ needsPassword(userForm.role) ? 'Password' : 'PIN' }}</label>
                 @if (needsPassword(userForm.role)) {
-                  <input class="input" type="password" [(ngModel)]="userForm.password" [placeholder]="userEditingId ? 'Leave blank to keep' : 'At least 6 characters'" maxlength="72" minlength="6" />
+                  <div class="input-wrap">
+                    <app-icon name="lock" />
+                    <input
+                      class="input"
+                      [type]="showPassword() ? 'text' : 'password'"
+                      [(ngModel)]="userForm.password"
+                      [placeholder]="userEditingId ? 'Leave blank to keep' : 'At least 6 characters'"
+                      autocomplete="new-password"
+                      maxlength="72"
+                      minlength="6"
+                    />
+                    <button
+                      class="pw-toggle"
+                      type="button"
+                      (click)="showPassword.set(!showPassword())"
+                      [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'"
+                    >
+                      <app-icon [name]="showPassword() ? 'eye-off' : 'eye'" />
+                    </button>
+                  </div>
                 } @else {
-                  <input class="input" type="password" [(ngModel)]="userForm.pin" [placeholder]="userEditingId ? 'Leave blank to keep' : '4-6 digits'" maxlength="6" inputmode="numeric" data-format="digits" pattern="[0-9]{4,6}" />
+                  <div class="input-wrap">
+                    <app-icon name="lock" />
+                    <input
+                      class="input"
+                      [type]="showPin() ? 'text' : 'password'"
+                      [(ngModel)]="userForm.pin"
+                      [placeholder]="userEditingId ? 'Leave blank to keep' : '4-6 digits'"
+                      maxlength="6"
+                      inputmode="numeric"
+                      autocomplete="off"
+                      data-format="digits"
+                      pattern="[0-9]{4,6}"
+                    />
+                    <button
+                      class="pw-toggle"
+                      type="button"
+                      (click)="showPin.set(!showPin())"
+                      [attr.aria-label]="showPin() ? 'Hide PIN' : 'Show PIN'"
+                    >
+                      <app-icon [name]="showPin() ? 'eye-off' : 'eye'" />
+                    </button>
+                  </div>
                 }
               </div>
             </div>
@@ -997,12 +1071,12 @@ type PlatformTab = 'profile' | 'branches' | 'team' | 'settings';
                           [checked]="userForm.shiftIds.includes(shift.id)"
                           (change)="setShift(shift.id, $any($event.target).checked)"
                         />
-                        {{ shift.name }}
+                        {{ shift.name }}{{ shift.branchLabel ? ' · ' + shift.branchLabel : '' }}
                       </label>
                     }
                   </div>
                 } @else {
-                  <span class="hint">Pick a branch to load its shifts.</span>
+                  <span class="hint">{{ shiftHint() }}</span>
                 }
               </div>
             }
@@ -1318,6 +1392,8 @@ export class PlatformRestaurantsPage implements OnInit {
   protected readonly restaurantModal = signal(false);
   protected readonly branchModal = signal(false);
   protected readonly userModal = signal(false);
+  protected readonly showPassword = signal(false);
+  protected readonly showPin = signal(false);
 
   protected readonly assignableRoles = [
     Role.Owner,
@@ -1366,6 +1442,7 @@ export class PlatformRestaurantsPage implements OnInit {
     password: '',
     pin: '',
     branchId: '',
+    branchIds: [] as string[],
     shiftIds: [] as string[],
   };
 
@@ -1773,46 +1850,118 @@ export class PlatformRestaurantsPage implements OnInit {
     const restaurant = this.selected();
     if (!restaurant) return;
 
+    const role = member ? roleFrom(member.role) : Role.Manager;
+    const activeBranchIds = new Set(
+      restaurant.branches.filter((branch) => branch.isActive !== false).map((branch) => branch.id),
+    );
+    const defaultBranchId = restaurant.branches.find((branch) => branch.isActive !== false)?.id ?? '';
+    const memberBranchId = member?.branchId ?? defaultBranchId;
+    const assignedBranchIds = (member?.branchIds?.length ? member.branchIds : member?.branchId ? [member.branchId] : [])
+      .filter((id) => activeBranchIds.has(id));
+    const memberBranchIds =
+      role === Role.Manager
+        ? assignedBranchIds.length
+          ? assignedBranchIds
+          : defaultBranchId
+            ? [defaultBranchId]
+            : []
+        : [];
+
     this.userEditingId = member?.id ?? null;
+    this.showPassword.set(false);
+    this.showPin.set(false);
     this.userShifts.set([]);
     this.userForm = {
       fullName: member?.fullName ?? '',
       username: member?.username ?? '',
       phone: member?.phone ?? '',
-      role: member ? roleFrom(member.role) : Role.Manager,
+      role,
       password: '',
       pin: '',
-      branchId: member?.branchId ?? restaurant.branches[0]?.id ?? '',
+      branchId: memberBranchId,
+      branchIds: memberBranchIds,
       shiftIds: member?.defaultShifts.map((shift) => shift.id) ?? [],
     };
     this.userModal.set(true);
-    if (this.userForm.branchId && this.needsShifts(this.userForm.role)) void this.loadShifts(this.userForm.branchId);
+    if (this.needsShifts(this.userForm.role) && this.selectedShiftBranchIds().length) void this.loadShifts();
+  }
+
+  protected isOwnerRole(role: string): boolean {
+    return roleFrom(role) === Role.Owner;
+  }
+
+  protected isManagerRole(role: string): boolean {
+    return roleFrom(role) === Role.Manager;
   }
 
   protected onUserRoleChange(): void {
-    if (this.needsShifts(this.userForm.role)) {
-      if (this.userForm.branchId) void this.loadShifts(this.userForm.branchId);
-    } else {
-      this.userShifts.set([]);
-      this.userForm.shiftIds = [];
+    const firstActiveBranchId = this.branches().find((branch) => branch.isActive !== false)?.id;
+    if (this.isManagerRole(this.userForm.role)) {
+      if (!this.userForm.branchIds.length) {
+        const seed = this.userForm.branchId || firstActiveBranchId;
+        this.userForm.branchIds = seed ? [seed] : [];
+      }
+    } else if (!this.isOwnerRole(this.userForm.role)) {
+      if (!this.userForm.branchId) {
+        this.userForm.branchId = this.userForm.branchIds[0] || firstActiveBranchId || '';
+      }
     }
+
+    this.userForm.shiftIds = [];
+    this.userShifts.set([]);
+    if (this.needsShifts(this.userForm.role) && this.selectedShiftBranchIds().length) void this.loadShifts();
   }
 
   protected onUserBranchChange(branchId: string): void {
     this.userForm.shiftIds = [];
     this.userShifts.set([]);
-    if (branchId && this.needsShifts(this.userForm.role)) void this.loadShifts(branchId);
+    if (branchId && this.needsShifts(this.userForm.role)) void this.loadShifts();
   }
 
-  private async loadShifts(branchId: string): Promise<void> {
+  protected setUserBranch(branchId: string, checked: boolean): void {
+    this.userForm.branchIds = checked
+      ? [...this.userForm.branchIds, branchId]
+      : this.userForm.branchIds.filter((id) => id !== branchId);
+    this.userForm.branchId = this.userForm.branchIds[0] ?? '';
+    this.userForm.shiftIds = [];
+    this.userShifts.set([]);
+    if (this.needsShifts(this.userForm.role) && this.selectedShiftBranchIds().length) void this.loadShifts();
+  }
+
+  protected shiftHint(): string {
+    return this.selectedShiftBranchIds().length
+      ? 'No shifts found for the selected branch.'
+      : 'Pick a branch to load its shifts.';
+  }
+
+  private selectedShiftBranchIds(): string[] {
+    if (this.isManagerRole(this.userForm.role)) return this.userForm.branchIds;
+    return this.userForm.branchId ? [this.userForm.branchId] : [];
+  }
+
+  private async loadShifts(): Promise<void> {
     const restaurant = this.selected();
     if (!restaurant) return;
+    const branchIds = this.selectedShiftBranchIds();
+    if (!branchIds.length) {
+      this.userShifts.set([]);
+      return;
+    }
     try {
-      this.userShifts.set(
-        await this.api.get<ShiftOption[]>(
-          `/platform/restaurants/${restaurant.id}/branches/${branchId}/shifts`,
+      const lists = await Promise.all(
+        branchIds.map((branchId) =>
+          this.api.get<ShiftOption[]>(
+            `/platform/restaurants/${restaurant.id}/branches/${branchId}/shifts`,
+          ),
         ),
       );
+      const merged: ShiftOption[] = [];
+      lists.forEach((shifts, index) => {
+        const label = branchIds.length > 1 ? this.branchName(branchIds[index]) : null;
+        for (const shift of shifts) merged.push({ ...shift, branchLabel: label ?? undefined });
+      });
+      this.userShifts.set(merged);
+      this.userForm.shiftIds = this.userForm.shiftIds.filter((id) => merged.some((shift) => shift.id === id));
     } catch (error) {
       this.toast.notify({ message: this.api.message(error), tone: 'error' });
     }
@@ -1855,7 +2004,13 @@ export class PlatformRestaurantsPage implements OnInit {
       this.toast.notify({ message: 'Use a password of at least 6 characters.', tone: 'warning' });
       return;
     }
-    if (this.needsShifts(this.userForm.role) && !this.userForm.branchId) {
+    const manager = this.isManagerRole(this.userForm.role);
+    const owner = this.isOwnerRole(this.userForm.role);
+    if (manager && this.userForm.branchIds.length === 0) {
+      this.toast.notify({ message: 'Choose at least one branch for a manager.', tone: 'warning' });
+      return;
+    }
+    if (!manager && !owner && this.needsShifts(this.userForm.role) && !this.userForm.branchId) {
       this.toast.notify({ message: 'Choose a branch for this role.', tone: 'warning' });
       return;
     }
@@ -1867,6 +2022,8 @@ export class PlatformRestaurantsPage implements OnInit {
     this.busy.set(true);
     try {
       const shifts = this.needsShifts(this.userForm.role) ? this.userForm.shiftIds : [];
+      const branchId = manager ? this.userForm.branchIds[0] : owner ? undefined : this.userForm.branchId || undefined;
+      const branchIds = manager ? this.userForm.branchIds : undefined;
       if (this.userEditingId) {
         await this.api.patch(`/platform/restaurants/${restaurant.id}/users/${this.userEditingId}`, {
           fullName: this.userForm.fullName.trim(),
@@ -1876,7 +2033,8 @@ export class PlatformRestaurantsPage implements OnInit {
           password: this.userForm.password || undefined,
           pin: this.userForm.pin || undefined,
           shiftIds: shifts,
-          branchId: this.userForm.branchId || undefined,
+          branchId,
+          branchIds,
         });
       } else {
         await this.api.post(`/platform/restaurants/${restaurant.id}/users`, {
@@ -1887,7 +2045,8 @@ export class PlatformRestaurantsPage implements OnInit {
           password: this.userForm.password || null,
           pin: this.userForm.pin || null,
           shiftIds: shifts,
-          branchId: this.userForm.branchId || null,
+          branchId: branchId ?? null,
+          branchIds: branchIds ?? null,
         });
       }
       this.userModal.set(false);
@@ -1920,6 +2079,14 @@ export class PlatformRestaurantsPage implements OnInit {
   protected branchName(branchId?: string | null): string {
     if (!branchId) return 'Unassigned';
     return this.selected()?.branches.find((branch) => branch.id === branchId)?.name ?? '—';
+  }
+
+  protected branchNames(member: PlatformUser): string {
+    const ids = member.branchIds?.length ? member.branchIds : member.branchId ? [member.branchId] : [];
+    const names = ids
+      .map((id) => this.selected()?.branches.find((branch) => branch.id === id)?.name)
+      .filter((name): name is string => !!name);
+    return names.length ? names.join(', ') : '—';
   }
 
   /* -------------------------------- settings ------------------------------ */

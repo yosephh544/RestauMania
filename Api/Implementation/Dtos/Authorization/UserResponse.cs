@@ -5,6 +5,8 @@ public class UserResponse
     public Guid Id { get; init; }
     public Guid? RestaurantId { get; init; }
     public Guid? BranchId { get; init; }
+    /// <summary>Branches the member can work in. A manager may have several; other roles have one.</summary>
+    public List<Guid> BranchIds { get; init; } = new();
     public string FullName { get; init; } = default!;
     public string Username { get; init; } = default!;
     public string? Phone { get; init; }

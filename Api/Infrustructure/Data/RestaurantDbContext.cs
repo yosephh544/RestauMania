@@ -41,6 +41,7 @@ public class RestaurantDbContext : DbContext
 
     // ── Identity ────────────────────────────────────────────────────────────
     public DbSet<User> Users { get; set; }
+    public DbSet<UserBranch> UserBranches { get; set; }
     public DbSet<RefreshToken> RefreshTokens { get; set; }
     public DbSet<PasswordResetRequest> PasswordResetRequests { get; set; }
     public DbSet<Shift> Shifts { get; set; }
@@ -605,6 +606,22 @@ public class RestaurantDbContext : DbContext
                   .WithMany(s => s.StaffAssignments)
                   .HasForeignKey(x => x.ShiftId)
                   .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<UserBranch>(entity =>
+        {
+            entity.ToTable("user_branches");
+            entity.HasKey(x => new { x.UserId, x.BranchId });
+
+            entity.HasOne(x => x.User)
+                  .WithMany(u => u.Branches)
+                  .HasForeignKey(x => x.UserId)
+                  .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(x => x.Branch)
+                  .WithMany()
+                  .HasForeignKey(x => x.BranchId)
+                  .OnDelete(DeleteBehavior.Restrict);
         });
 
         // ═══════════════════════════════════════════════════════════════════════

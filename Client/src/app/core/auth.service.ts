@@ -75,7 +75,7 @@ export class AuthService {
     }
   }
 
-  /** Re-issues owner tokens scoped to another branch of the same restaurant. */
+  /** Re-issues tokens scoped to another branch the owner or manager can work in. */
   async switchBranch(branchId: string): Promise<string | null> {
     try {
       const tokens = await this.api.post<TokenResponse>('/auth/switch-branch', { branchId });

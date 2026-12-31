@@ -29,4 +29,7 @@ public class UpdateUserRequest
 
     /// <summary>Reassign the member to another branch. Omit to leave the branch unchanged.</summary>
     public Guid? BranchId { get; set; }
+
+    /// <summary>Replacement set of branches for a Manager. Omit to leave the assignments unchanged.</summary>
+    public List<Guid>? BranchIds { get; set; }
 }

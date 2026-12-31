@@ -20,9 +20,12 @@ public class User
     public Guid? RestaurantId { get; set; }
     public Tenancy.Restaurant? Restaurant { get; set; }
 
-    /// <summary>Home branch. Null for the platform SuperAdmin; owners may switch the active branch at runtime.</summary>
+    /// <summary>Home branch. Null for the platform SuperAdmin; owners work across every branch of the restaurant.</summary>
     public Guid? BranchId { get; set; }
     public Tenancy.Branch? Branch { get; set; }
+
+    /// <summary>Branches a Manager is assigned to. Empty for roles that belong to a single branch.</summary>
+    public ICollection<UserBranch> Branches { get; set; } = new List<UserBranch>();
 
     /// <summary>Displayed on kitchen tickets, cashier bills, and manager reports.</summary>
     public string FullName { get; set; } = default!;

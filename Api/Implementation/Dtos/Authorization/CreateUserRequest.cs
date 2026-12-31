@@ -34,4 +34,7 @@ public class CreateUserRequest
 
     /// <summary>Branch the member belongs to. Defaults to the active branch.</summary>
     public Guid? BranchId { get; set; }
+
+    /// <summary>Branches a Manager can work in. Only managers may be assigned to more than one branch.</summary>
+    public List<Guid>? BranchIds { get; set; }
 }

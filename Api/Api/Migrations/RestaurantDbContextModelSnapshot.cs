@@ -1285,6 +1285,21 @@ namespace RestaurantManagement.Api.Migrations
                     b.ToTable("users", (string)null);
                 });
 
+            modelBuilder.Entity("RestaurantManagement.Infrustructure.Models.Identity.UserBranch", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("UserId", "BranchId");
+
+                    b.HasIndex("BranchId");
+
+                    b.ToTable("user_branches", (string)null);
+                });
+
             modelBuilder.Entity("RestaurantManagement.Infrustructure.Models.Identity.UserShift", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -3082,6 +3097,25 @@ namespace RestaurantManagement.Api.Migrations
                     b.Navigation("RoleEntity");
                 });
 
+            modelBuilder.Entity("RestaurantManagement.Infrustructure.Models.Identity.UserBranch", b =>
+                {
+                    b.HasOne("RestaurantManagement.Infrustructure.Models.Tenancy.Branch", "Branch")
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RestaurantManagement.Infrustructure.Models.Identity.User", "User")
+                        .WithMany("Branches")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Branch");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("RestaurantManagement.Infrustructure.Models.Identity.UserShift", b =>
                 {
                     b.HasOne("RestaurantManagement.Infrustructure.Models.Tenancy.Branch", "Branch")
@@ -3651,6 +3685,8 @@ namespace RestaurantManagement.Api.Migrations
 
             modelBuilder.Entity("RestaurantManagement.Infrustructure.Models.Identity.User", b =>
                 {
+                    b.Navigation("Branches");
+
                     b.Navigation("CancellationsExecuted");
 
                     b.Navigation("CancellationsResolved");

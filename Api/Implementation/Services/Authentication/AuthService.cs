@@ -215,8 +215,8 @@ public class AuthService : IAuthService
             throw new ForbiddenException(ErrorMessages.UserDeactivated);
 
         var role = user.RoleEntity?.Name ?? user.Role.ToString();
-        if (role is not (Roles.Owner or Roles.SuperAdmin))
-            throw new ForbiddenException("Only the owner can switch branches.");
+        if (role is not (Roles.Owner or Roles.Manager or Roles.SuperAdmin))
+            throw new ForbiddenException("Only owners and managers can switch branches.");
 
         var activeBranchId = await ResolveActiveBranchAsync(user, request.BranchId, ct);
 
@@ -551,8 +551,9 @@ public class AuthService : IAuthService
     }
 
     /// <summary>
-    /// Picks the branch the session will operate in. Falls back to the user's home
-    /// branch, then to the restaurant's oldest active branch. Empty for the platform SuperAdmin.
+    /// Picks the branch the session will operate in. Managers are limited to their assigned
+    /// branches; everyone else falls back to their home branch and then to the restaurant's
+    /// oldest active branch. Owners can pick any active branch. Empty for the platform SuperAdmin.
     /// </summary>
     private async Task<Guid> ResolveActiveBranchAsync(User user, Guid? preferredBranchId, CancellationToken ct)
     {
@@ -570,18 +571,40 @@ public class AuthService : IAuthService
         if (!restaurantActive)
             throw new ForbiddenException("This restaurant is not active.");
 
+        var role = user.RoleEntity?.Name ?? user.Role.ToString();
+        HashSet<Guid>? assignedBranches = null;
+        if (string.Equals(role, Roles.Manager, StringComparison.OrdinalIgnoreCase))
+        {
+            assignedBranches = await AssignedBranchIdsAsync(user, ct);
+            if (preferredBranchId is { } requested && !assignedBranches.Contains(requested))
+                throw new ForbiddenException("This branch is not assigned to you.");
+        }
+
         var branchId = preferredBranchId ?? user.BranchId;
+        if (assignedBranches is not null && branchId is { } chosen && !assignedBranches.Contains(chosen))
+            branchId = null; // The manager's home branch moved out of their assignment.
+
         if (branchId is null)
         {
-            var fallback = await _dbContext.Branches
+            var activeBranches = await _dbContext.Branches
                 .IgnoreQueryFilters()
                 .AsNoTracking()
                 .Where(b => b.RestaurantId == restaurantId && b.IsActive)
                 .OrderBy(b => b.CreatedAt)
-                .Select(b => (Guid?)b.Id)
-                .FirstOrDefaultAsync(ct)
-                ?? throw new ForbiddenException("This restaurant has no active branch.");
-            return fallback;
+                .Select(b => b.Id)
+                .ToListAsync(ct);
+
+            if (assignedBranches is not null)
+            {
+                var fallback = activeBranches.FirstOrDefault(assignedBranches.Contains);
+                if (fallback == Guid.Empty)
+                    throw new ForbiddenException("No branch is assigned to your account.");
+                return fallback;
+            }
+
+            if (activeBranches.Count == 0)
+                throw new ForbiddenException("This restaurant has no active branch.");
+            return activeBranches[0];
         }
 
         var branchActive = await _dbContext.Branches
@@ -592,6 +615,22 @@ public class AuthService : IAuthService
             throw new ForbiddenException("This branch is not active.");
 
         return branchId.Value;
+    }
+
+    /// <summary>Branches a manager may work in: the assigned branches plus the home branch.</summary>
+    private async Task<HashSet<Guid>> AssignedBranchIdsAsync(User user, CancellationToken ct)
+    {
+        var ids = await _dbContext.UserBranches
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(ub => ub.UserId == user.Id)
+            .Select(ub => ub.BranchId)
+            .ToListAsync(ct);
+
+        var assigned = ids.ToHashSet();
+        if (user.BranchId is { } home)
+            assigned.Add(home);
+        return assigned;
     }
 
     /// <param name="sessionExpiresAt">Deadline of the session being continued (refresh, branch
