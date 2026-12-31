@@ -113,7 +113,7 @@ public class ShiftService : IShiftService
         BranchTargetRequest request,
         CancellationToken ct)
     {
-        var others = await BranchTargets.ResolveOthersAsync(_dbContext, _currentUserService, request, ct);
+        var others = await BranchTargets.ResolveOthersAsync(_dbContext, _currentUserService, request, Permissions.ShiftsConfigure, ct);
         if (others.Count == 0)
             return;
 

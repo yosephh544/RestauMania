@@ -24,7 +24,7 @@ public class InventoryStoreService : IInventoryStoreService
     public async Task<InventoryStoreSetupDto> GetAsync(CancellationToken ct = default)
     {
         // Everyone else sees only the stores and branches they work with.
-        var ownBranches = IsOwner ? null : await OwnBranchIdsAsync(ct);
+        var ownBranches = CanManageStores ? null : await OwnBranchIdsAsync(ct);
 
         var stores = await _db.InventoryLocations
             .AsNoTracking()
@@ -60,7 +60,7 @@ public class InventoryStoreService : IInventoryStoreService
 
         return new InventoryStoreSetupDto
         {
-            CanEdit = IsOwner,
+            CanEdit = CanManageStores,
             Stores = stores,
             Branches = branches.Select(b =>
             {
@@ -79,7 +79,7 @@ public class InventoryStoreService : IInventoryStoreService
 
     public async Task<InventoryStoreSetupDto> CreateAsync(SaveInventoryStoreRequest request, CancellationToken ct = default)
     {
-        EnsureOwner();
+        EnsureCanManageStores();
         var name = await RequireUniqueNameAsync(request.Name, null, ct);
         var branchIds = await ResolveBranchesAsync(request, [], ct);
 
@@ -91,7 +91,7 @@ public class InventoryStoreService : IInventoryStoreService
     public async Task<InventoryStoreSetupDto> UpdateAsync(
         Guid id, SaveInventoryStoreRequest request, CancellationToken ct = default)
     {
-        EnsureOwner();
+        EnsureCanManageStores();
         var store = await _db.InventoryLocations
             .Include(l => l.Branches)
             .FirstOrDefaultAsync(l => l.Id == id, ct)
@@ -123,7 +123,7 @@ public class InventoryStoreService : IInventoryStoreService
     public async Task<InventoryStoreSetupDto> SetBranchStoresAsync(
         Guid branchId, SetBranchStoresRequest request, CancellationToken ct = default)
     {
-        EnsureOwner();
+        EnsureCanManageStores();
         var branch = await _db.Branches
             .AsNoTracking()
             .Where(b => b.Id == branchId && b.IsActive)
@@ -190,7 +190,7 @@ public class InventoryStoreService : IInventoryStoreService
         return chosen;
     }
 
-    private bool IsOwner => _currentUser.Role is Roles.Owner or Roles.SuperAdmin;
+    private bool CanManageStores => _currentUser.HasPermission(Permissions.SettingsInventoryManage);
 
     /// <summary>The branch being worked in, plus every branch a manager is assigned to.</summary>
     private async Task<List<Guid>> OwnBranchIdsAsync(CancellationToken ct)
@@ -205,10 +205,10 @@ public class InventoryStoreService : IInventoryStoreService
         return ids;
     }
 
-    /// <summary>Stores reach across branches, so a manager limited to some branches cannot set them up.</summary>
-    private void EnsureOwner()
+    /// <summary>Stores reach across branches, so setting them up needs the store setup permission.</summary>
+    private void EnsureCanManageStores()
     {
-        if (!IsOwner)
-            throw new ForbiddenException("Only the owner can set up stores.");
+        if (!CanManageStores)
+            throw new ForbiddenException("You do not have permission to set up stores.");
     }
 }

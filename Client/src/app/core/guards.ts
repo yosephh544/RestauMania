@@ -27,6 +27,17 @@ export const roleGuard: CanActivateFn = (route) => {
   return router.createUrlTree([ROLE_HOME[user.role]]);
 };
 
+/** Allows entry when the user holds any of the route's permissions. */
+export const permissionGuard: CanActivateFn = (route, state) => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  const user = auth.user();
+  if (!user) return router.createUrlTree(['/login'], { queryParams: { redirect: state.url } });
+  const permissions = (route.data['permissions'] as string[] | undefined) ?? [];
+  if (permissions.length === 0 || permissions.some((permission) => auth.can(permission))) return true;
+  return router.createUrlTree([auth.home()]);
+};
+
 export const homeGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
   const router = inject(Router);

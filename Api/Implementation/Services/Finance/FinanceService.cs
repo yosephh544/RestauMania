@@ -344,7 +344,7 @@ public class FinanceService : IFinanceService
         SaveRecurringExpenseRequest request,
         CancellationToken ct)
     {
-        var others = await BranchTargets.ResolveOthersAsync(_db, _currentUser, request, ct);
+        var others = await BranchTargets.ResolveOthersAsync(_db, _currentUser, request, Permissions.FinanceConfigure, ct);
         if (others.Count == 0)
             return;
 
@@ -459,7 +459,7 @@ public class FinanceService : IFinanceService
             _db.RestaurantSettings.Add(settings);
         }
 
-        var others = await BranchTargets.ResolveOthersAsync(_db, _currentUser, request, ct);
+        var others = await BranchTargets.ResolveOthersAsync(_db, _currentUser, request, Permissions.FinanceConfigure, ct);
         foreach (var target in (await BranchTargets.LoadSettingsAsync(_db, others, ct)).Prepend(settings))
         {
             target.FinanceStockCostMethod = method;

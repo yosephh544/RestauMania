@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
-import { authGuard, roleGuard } from './core/guards';
+import { authGuard, permissionGuard, roleGuard } from './core/guards';
 import { financeGuard, financeHome, FinancePermissions, profitReportRedirect } from './core/finance';
+import { InventoryPermissions } from './core/inventory';
 import { Role, Station } from './core/models';
 import { Shell } from './layout/shell';
 import { Home } from './pages/home';
@@ -221,8 +222,8 @@ export const routes: Routes = [
       },
       {
         path: 'inventory',
-        canActivate: [roleGuard],
-        data: { roles: [Role.Manager, Role.Owner] },
+        canActivate: [permissionGuard],
+        data: { permissions: [InventoryPermissions.view] },
         children: [
           {
             path: 'items',
@@ -262,8 +263,6 @@ export const routes: Routes = [
       },
       {
         path: 'finance',
-        canActivate: [roleGuard],
-        data: { roles: [Role.Manager, Role.Owner] },
         children: [
           {
             path: 'report',
@@ -321,17 +320,26 @@ export const routes: Routes = [
       },
       {
         path: 'admin',
-        canActivate: [roleGuard],
-        data: { roles: [Role.Owner] },
         children: [
           {
             path: 'users',
             title: 'Users & roles',
+            canActivate: [permissionGuard],
+            data: { permissions: ['users.view'] },
             loadComponent: () => import('./pages/admin/users').then((m) => m.UsersPage),
           },
           {
             path: 'settings',
             title: 'Settings',
+            canActivate: [permissionGuard],
+            data: {
+              permissions: [
+                'settings.view',
+                'settings.manage',
+                'settings.payments.manage',
+                'settings.inventory.manage',
+              ],
+            },
             loadComponent: () => import('./pages/admin/settings').then((m) => m.SettingsPage),
           },
           { path: '', pathMatch: 'full', redirectTo: 'users' },

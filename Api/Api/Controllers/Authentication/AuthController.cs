@@ -102,10 +102,10 @@ public class AuthController : ApiControllerBase
     }
 
     /// <summary>
-    /// Re-issues tokens scoped to another branch of the same restaurant. Owners only.
+    /// Re-issues tokens scoped to another branch of the same restaurant. Owners and managers only.
     /// </summary>
     [HttpPost("switch-branch")]
-    [Authorize(Roles = Roles.Owner)]
+    [Authorize(Roles = Roles.Owner + "," + Roles.Manager)]
     [ProducesResponseType(typeof(Infrustructure.Common.Responses.ApiResponse<AuthResponse>), 200)]
     public async Task<IActionResult> SwitchBranch([FromBody] SwitchBranchRequest request, CancellationToken ct)
     {

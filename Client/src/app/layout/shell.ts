@@ -355,8 +355,19 @@ export class Shell implements OnDestroy {
   });
   protected readonly isPlatform = computed(() => this.user()?.role === Role.SuperAdmin);
   protected readonly inventoryActive = computed(() => this.settings().inventoryAllowed);
+  /** Number of items at or below their minimum level across the stores this person can see. */
+  protected readonly lowStockCount = computed(() =>
+    this.inventoryActive() && this.store.can(InventoryPermissions.view) ? this.store.inventoryLowStock().length : 0,
+  );
   /** Online ordering and booking are a SuperAdmin-controlled module, hidden like inventory while off. */
   protected readonly onlineServicesActive = computed(() => this.settings().onlineServicesAllowed);
+  protected readonly canOpenSettings = computed(
+    () =>
+      this.store.can('settings.view') ||
+      this.store.can('settings.manage') ||
+      this.store.can('settings.payments.manage') ||
+      this.store.can('settings.inventory.manage'),
+  );
 
   protected readonly today = computed(() =>
     new Date().toLocaleDateString(this.i18n.lang() === 'am' ? 'am-ET' : 'en-US', {
@@ -486,17 +497,17 @@ export class Shell implements OnDestroy {
         { label: t('My Performance'), path: '/waiter/reports', icon: 'chart' },
       ];
       if (this.onlineServicesActive()) waiterItems.splice(2, 0, { label: t('QR Orders'), path: '/qr-orders', icon: 'qr' });
-      return [{ label: t('Workspace'), items: waiterItems }];
+      return [{ label: t('Workspace'), items: this.withGranted(waiterItems) }];
     }
 
     if (role === Role.Kitchen) {
       return [
         {
           label: t('Workspace'),
-          items: [
+          items: this.withGranted([
             { label: t('Kitchen Board'), path: '/kitchen', icon: 'table', count: queue },
             { label: t('Kitchen Performance'), path: '/kitchen/reports', icon: 'chart' },
-          ],
+          ]),
         },
       ];
     }
@@ -505,10 +516,10 @@ export class Shell implements OnDestroy {
       return [
         {
           label: t('Workspace'),
-          items: [
+          items: this.withGranted([
             { label: t('Bar Board'), path: '/bar', icon: 'glass', count: this.store.barQueue().length },
             { label: t('Bar Performance'), path: '/bar/reports', icon: 'chart' },
-          ],
+          ]),
         },
       ];
     }
@@ -517,20 +528,19 @@ export class Shell implements OnDestroy {
       return [
         {
           label: t('Workspace'),
-          items: [
+          items: this.withGranted([
             { label: t('Open Bills'), path: '/cashier/bills', icon: 'bill', count: bills },
             { label: t('Payments'), path: '/cashier/payments', icon: 'card' },
             { label: t('Reports'), path: '/cashier/reports', icon: 'chart' },
             ...(this.onlineServicesActive() ? [{ label: t('Bookings'), path: '/bookings', icon: 'clock' as IconName }] : []),
-          ],
+          ]),
         },
       ];
     }
 
     if (role === Role.Storekeeper) {
-      // Inventory is restricted to the Owner and Manager until a dedicated
-      // store-manager role exists, so a leftover Storekeeper sees no workspaces.
-      return [];
+      const storeItems = this.withGranted([]);
+      return storeItems.length ? [{ label: t('Workspace'), items: storeItems }] : [];
     }
 
     if (role === Role.SuperAdmin) {
@@ -575,11 +585,28 @@ export class Shell implements OnDestroy {
       items.push({ label: t('Bookings'), path: '/bookings', icon: 'clock' });
     }
     if (this.inventoryActive() && this.store.can(InventoryPermissions.view))
-      items.push({ label: t('Inventory'), path: '/inventory/items', icon: 'bag' });
+      items.push({ label: t('Inventory'), path: '/inventory/items', icon: 'bag', count: this.lowStockCount() || undefined });
     const finance = this.financeSection();
     if (finance) items.push({ label: finance.label, path: finance.path, icon: finance.icon });
-    return [{ label: t('Workspace'), items }];
+    return [{ label: t('Workspace'), items: this.withGranted(items) }];
   });
+
+  /** Adds the workspaces a person was granted beyond their role's usual ones. */
+  private withGranted(items: NavItem[]): NavItem[] {
+    const t = (key: string) => this.i18n.t(key);
+    const result = [...items];
+    const add = (item: NavItem, covered?: (path: string) => boolean) => {
+      if (covered && result.some((existing) => covered(existing.path))) return;
+      if (!result.some((existing) => existing.path === item.path)) result.push(item);
+    };
+    const inventory = this.inventorySection();
+    if (inventory) add({ label: inventory.label, path: inventory.path, icon: inventory.icon, count: this.lowStockCount() || undefined }, (path) => path.startsWith('/inventory/'));
+    const finance = this.financeSection();
+    if (finance) add({ label: finance.label, path: finance.path, icon: finance.icon }, (path) => path.startsWith('/finance/'));
+    if (this.store.can('users.view')) add({ label: t('Users & Roles'), path: '/admin/users', icon: 'shield' });
+    if (this.canOpenSettings()) add({ label: t('Settings'), path: '/admin/settings', icon: 'settings' });
+    return result;
+  }
 
   protected readonly ownerSections = computed<NavSection[]>(() => {
     const t = (key: string) => this.i18n.t(key);
@@ -623,7 +650,7 @@ export class Shell implements OnDestroy {
         icon: 'bag',
         tabs: [
           { label: t('Items'), path: '/inventory/items', icon: 'bag' },
-          { label: t('Stock'), path: '/inventory/stock', icon: 'home' },
+          { label: t('Stock'), path: '/inventory/stock', icon: 'home', count: this.lowStockCount() || undefined },
           { label: t('Purchases'), path: '/inventory/purchases', icon: 'receipt' },
           { label: t('Transfers'), path: '/inventory/transfers', icon: 'transfer' },
           { label: t('Recipes'), path: '/inventory/recipes', icon: 'bill' },
@@ -658,7 +685,7 @@ export class Shell implements OnDestroy {
       icon: 'bag',
       tabs: [
         { label: t('Items'), path: '/inventory/items', icon: 'bag' },
-        { label: t('Stock'), path: '/inventory/stock', icon: 'home' },
+        { label: t('Stock'), path: '/inventory/stock', icon: 'home', count: this.lowStockCount() || undefined },
         { label: t('Purchases'), path: '/inventory/purchases', icon: 'receipt' },
         { label: t('Transfers'), path: '/inventory/transfers', icon: 'transfer' },
         { label: t('Recipes'), path: '/inventory/recipes', icon: 'bill' },
@@ -707,6 +734,7 @@ export class Shell implements OnDestroy {
   protected isSectionActive(item: NavItem): boolean {
     const role = this.user()?.role;
     if (item.path.startsWith('/finance/')) return this.currentUrl().startsWith('/finance');
+    if (item.path.startsWith('/inventory/')) return this.currentUrl().startsWith('/inventory');
     if (role !== Role.Owner) return this.matches(item.path);
     const section = this.ownerSections().find((entry) => (entry.tabs?.[0]?.path ?? entry.path) === item.path);
     if (!section) return this.matches(item.path);

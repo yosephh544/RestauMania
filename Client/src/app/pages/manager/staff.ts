@@ -21,7 +21,7 @@ import { Icon } from '../../shared/icon';
           <p class="page-sub">{{ 'Team status, tips and daily activity.' | t }}</p>
         </div>
         <div class="head-actions">
-          @if (isOwner()) {
+          @if (canViewUsers()) {
             <a class="btn btn-secondary" routerLink="/admin/users"><app-icon name="shield" /> {{ 'Users & roles' | t }}</a>
           }
           <div class="search">
@@ -156,7 +156,7 @@ export class StaffPage {
   protected readonly currentUserId = this.auth.user()?.id ?? '';
   protected readonly Role = Role;
 
-  protected readonly isOwner = computed(() => isAdminRole(this.auth.user()?.role));
+  protected readonly canViewUsers = computed(() => this.auth.can('users.view'));
 
   protected readonly stats = computed(() => {
     const today = dayKey(new Date().toISOString());

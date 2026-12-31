@@ -9,5 +9,6 @@ public enum StockReferenceType
     OpeningStock = 1,
     Purchase = 2,
     Transfer = 3,
-    OrderItem = 4
+    OrderItem = 4,
+    StockAdjustment = 5
 }

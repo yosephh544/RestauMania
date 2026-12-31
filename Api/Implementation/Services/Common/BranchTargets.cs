@@ -1,7 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using RestaurantManagement.Implementation.Dtos.Common;
 using RestaurantManagement.Implementation.Interfaces.Common;
-using RestaurantManagement.Infrustructure.Common.Constants;
 using RestaurantManagement.Infrustructure.Common.Exceptions;
 using RestaurantManagement.Infrustructure.Data;
 using RestaurantManagement.Infrustructure.Models.Configuration;
@@ -21,6 +20,7 @@ public static class BranchTargets
         RestaurantDbContext db,
         ICurrentUserService currentUser,
         BranchTargetRequest request,
+        string permission,
         CancellationToken ct)
     {
         var current = db.TenantBranchId;
@@ -28,9 +28,8 @@ public static class BranchTargets
         if (!request.AllBranches && chosen.Count == 0)
             return [];
 
-        // Everyone else works in a single branch and cannot reach the others.
-        if (currentUser.Role is not (Roles.Owner or Roles.SuperAdmin))
-            throw new ForbiddenException("Only the owner can change settings for other branches.");
+        if (!currentUser.HasPermission(permission))
+            throw new ForbiddenException("You do not have permission to change this for other branches.");
 
         var restaurantId = db.TenantRestaurantId;
         if (restaurantId == Guid.Empty || current == Guid.Empty)

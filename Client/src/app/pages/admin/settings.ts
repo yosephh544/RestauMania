@@ -27,27 +27,33 @@ import { Icon } from '../../shared/icon';
     <div class="page">
       <div class="page-head">
         <div>
-          <div class="eyebrow">{{ 'Owner administration' | t }}</div>
+          <div class="eyebrow">{{ 'Administration' | t }}</div>
           <h1 class="page-title">{{ 'Restaurant settings' | t }}</h1>
           <p class="page-sub">{{ 'Profile, billing rules, tables and payment methods used across the workspace.' | t }}</p>
         </div>
-        <div class="head-actions">
-          <button class="btn btn-primary" type="button" [disabled]="busy()" (click)="save()">
-            <app-icon name="check" /> {{ busy() ? ('Saving…' | t) : ('Save changes' | t) }}
-          </button>
-        </div>
-      </div>
-
-      <div class="apply">
-        <app-branch-picker [(value)]="target" />
-        @if (target().allBranches || target().branchIds.length) {
-          <div class="row small apply-parts">
-            <label class="row"><input type="checkbox" [(ngModel)]="applyBilling" /> {{ 'Billing rules' | t }}</label>
-            <label class="row"><input type="checkbox" [(ngModel)]="applyPayments" /> {{ 'Payment methods and accounts' | t }}</label>
+        @if (canManageSettings()) {
+          <div class="head-actions">
+            <button class="btn btn-primary" type="button" [disabled]="busy()" (click)="save()">
+              <app-icon name="check" /> {{ busy() ? ('Saving…' | t) : ('Save changes' | t) }}
+            </button>
           </div>
-          <p class="hint">{{ 'Branch name, phone and address always stay with their own branch. Tables and inventory are saved separately below.' | t }}</p>
         }
       </div>
+
+      @if (canManageSettings()) {
+        <div class="apply">
+          <app-branch-picker [(value)]="target" />
+          @if (target().allBranches || target().branchIds.length) {
+            <div class="row small apply-parts">
+              <label class="row"><input type="checkbox" [(ngModel)]="applyBilling" /> {{ 'Billing rules' | t }}</label>
+              @if (canManagePayments()) {
+                <label class="row"><input type="checkbox" [(ngModel)]="applyPayments" /> {{ 'Payment methods and accounts' | t }}</label>
+              }
+            </div>
+            <p class="hint">{{ 'Branch name, phone and address always stay with their own branch. Tables and inventory are saved separately below.' | t }}</p>
+          }
+        </div>
+      }
 
       <div class="split">
         <div class="stack">
@@ -59,24 +65,26 @@ import { Icon } from '../../shared/icon';
               </div>
             </div>
             <div class="card-pad">
-              <div class="grid grid-2" style="gap: 12px">
-                <div class="field">
-                  <label class="label" for="restaurant">{{ 'Restaurant name' | t }}</label>
-                  <input id="restaurant" class="input" [(ngModel)]="form.restaurant" maxlength="60" required />
+              <fieldset class="plain-set" [disabled]="!canManageSettings()">
+                <div class="grid grid-2" style="gap: 12px">
+                  <div class="field">
+                    <label class="label" for="restaurant">{{ 'Restaurant name' | t }}</label>
+                    <input id="restaurant" class="input" [(ngModel)]="form.restaurant" maxlength="60" required />
+                  </div>
+                  <div class="field">
+                    <label class="label" for="branch">{{ 'Branch' | t }}</label>
+                    <input id="branch" class="input" [(ngModel)]="form.branch" maxlength="60" />
+                  </div>
+                  <div class="field">
+                    <label class="label" for="phone">{{ 'Phone' | t }}</label>
+                    <input id="phone" class="input" [(ngModel)]="form.phone" type="tel" inputmode="tel" maxlength="13" minlength="9" data-format="phone" pattern="\+?[0-9]{9,12}" autocomplete="tel" placeholder="09xx xxx xxx" />
+                  </div>
+                  <div class="field">
+                    <label class="label" for="address">{{ 'Address' | t }}</label>
+                    <input id="address" class="input" [(ngModel)]="form.address" maxlength="160" />
+                  </div>
                 </div>
-                <div class="field">
-                  <label class="label" for="branch">{{ 'Branch' | t }}</label>
-                  <input id="branch" class="input" [(ngModel)]="form.branch" maxlength="60" />
-                </div>
-                <div class="field">
-                  <label class="label" for="phone">{{ 'Phone' | t }}</label>
-                  <input id="phone" class="input" [(ngModel)]="form.phone" type="tel" inputmode="tel" maxlength="13" minlength="9" data-format="phone" pattern="\+?[0-9]{9,12}" autocomplete="tel" placeholder="09xx xxx xxx" />
-                </div>
-                <div class="field">
-                  <label class="label" for="address">{{ 'Address' | t }}</label>
-                  <input id="address" class="input" [(ngModel)]="form.address" maxlength="160" />
-                </div>
-              </div>
+              </fieldset>
             </div>
           </div>
 
@@ -88,25 +96,27 @@ import { Icon } from '../../shared/icon';
               </div>
             </div>
             <div class="card-pad">
-              <div class="grid grid-2" style="gap: 12px">
-                <div class="field">
-                  <label class="label" for="tax">{{ 'VAT rate (%)' | t }}</label>
-                  <input id="tax" class="input" type="number" min="0" max="100" step="1" [(ngModel)]="form.taxRate" />
+              <fieldset class="plain-set" [disabled]="!canManageSettings()">
+                <div class="grid grid-2" style="gap: 12px">
+                  <div class="field">
+                    <label class="label" for="tax">{{ 'VAT rate (%)' | t }}</label>
+                    <input id="tax" class="input" type="number" min="0" max="100" step="1" [(ngModel)]="form.taxRate" />
+                  </div>
+                  <div class="field">
+                    <label class="label" for="takeaway-fee">{{ 'Takeaway packaging fee (ETB)' | t }}</label>
+                    <input id="takeaway-fee" class="input" type="number" min="0" step="0.01" [(ngModel)]="form.takeawayFee" />
+                    <span class="hint">{{ 'Added once to every takeaway bill. Dine-in bills are not affected.' | t }}</span>
+                  </div>
                 </div>
-                <div class="field">
-                  <label class="label" for="takeaway-fee">{{ 'Takeaway packaging fee (ETB)' | t }}</label>
-                  <input id="takeaway-fee" class="input" type="number" min="0" step="0.01" [(ngModel)]="form.takeawayFee" />
-                  <span class="hint">{{ 'Added once to every takeaway bill. Dine-in bills are not affected.' | t }}</span>
-                </div>
-              </div>
 
-              <div class="between" style="margin-top: 14px">
-                <span>
-                  <strong class="small">{{ 'Prices include tax' | t }}</strong>
-                  <span class="hint" style="display: block">{{ 'Menu prices already include tax. No tax is added to orders or bills.' | t }}</span>
-                </span>
-                <button class="switch" type="button" [class.on]="form.pricesIncludeTax" (click)="form.pricesIncludeTax = !form.pricesIncludeTax"><span></span></button>
-              </div>
+                <div class="between" style="margin-top: 14px">
+                  <span>
+                    <strong class="small">{{ 'Prices include tax' | t }}</strong>
+                    <span class="hint" style="display: block">{{ 'Menu prices already include tax. No tax is added to orders or bills.' | t }}</span>
+                  </span>
+                  <button class="switch" type="button" [class.on]="form.pricesIncludeTax" (click)="form.pricesIncludeTax = !form.pricesIncludeTax"><span></span></button>
+                </div>
+              </fieldset>
             </div>
           </div>
 
@@ -200,13 +210,15 @@ import { Icon } from '../../shared/icon';
                           </span>
                         </td>
                         <td>
-                          <div class="row" style="justify-content: flex-end; gap: 4px">
-                            <button class="btn btn-sm btn-ghost" type="button" (click)="editTable(table)">
-                              <app-icon name="edit" /> {{ 'Edit' | t }} </button>
-                            <button class="btn btn-sm btn-danger" type="button" (click)="askDeleteTable(table)">
-                              <app-icon name="trash" />
-                            </button>
-                          </div>
+                          @if (canManageTables()) {
+                            <div class="row" style="justify-content: flex-end; gap: 4px">
+                              <button class="btn btn-sm btn-ghost" type="button" (click)="editTable(table)">
+                                <app-icon name="edit" /> {{ 'Edit' | t }} </button>
+                              <button class="btn btn-sm btn-danger" type="button" (click)="askDeleteTable(table)">
+                                <app-icon name="trash" />
+                              </button>
+                            </div>
+                          }
                         </td>
                       </tr>
                     }
@@ -221,35 +233,37 @@ import { Icon } from '../../shared/icon';
               </div>
             }
 
-            <div class="card-pad" style="border-top: 1px solid var(--line)">
-              @if (editingTableId()) {
-                <p class="tiny muted" style="margin-bottom: 8px">{{ 'Editing table {number}' | t: { number: editingTableNumber() } }}</p>
-              }
-              <div class="grid grid-3" style="gap: 10px; align-items: end">
-                <div class="field">
-                  <label class="label" for="table-number">{{ 'Number' | t }}</label>
-                  <input id="table-number" class="input" [(ngModel)]="tableNumber" [attr.placeholder]="'e.g. 1' | t" maxlength="10" required />
-                </div>
-                <div class="field">
-                  <label class="label" for="table-name">{{ 'Name (optional)' | t }}</label>
-                  <input id="table-name" class="input" [(ngModel)]="tableName" [placeholder]="'e.g. Terrace' | t" maxlength="40" />
-                </div>
-                <div class="field">
-                  <label class="label" for="table-capacity">{{ 'Seats' | t }}</label>
-                  <div class="row" style="gap: 8px">
-                    <input id="table-capacity" class="input" type="number" min="1" step="1" [(ngModel)]="tableCapacity" max="50" />
-                    <button class="btn btn-secondary" type="button" [disabled]="tableBusy()" (click)="saveTable()">
-                      <app-icon [name]="editingTableId() ? 'check' : 'plus'" />
-                      {{ (editingTableId() ? 'Save' : 'Add') | t }}
-                    </button>
-                    @if (editingTableId()) {
-                      <button class="btn btn-ghost" type="button" (click)="cancelTableEdit()">{{ 'Cancel' | t }}</button>
-                    }
+            @if (canManageTables()) {
+              <div class="card-pad" style="border-top: 1px solid var(--line)">
+                @if (editingTableId()) {
+                  <p class="tiny muted" style="margin-bottom: 8px">{{ 'Editing table {number}' | t: { number: editingTableNumber() } }}</p>
+                }
+                <div class="grid grid-3" style="gap: 10px; align-items: end">
+                  <div class="field">
+                    <label class="label" for="table-number">{{ 'Number' | t }}</label>
+                    <input id="table-number" class="input" [(ngModel)]="tableNumber" [attr.placeholder]="'e.g. 1' | t" maxlength="10" required />
+                  </div>
+                  <div class="field">
+                    <label class="label" for="table-name">{{ 'Name (optional)' | t }}</label>
+                    <input id="table-name" class="input" [(ngModel)]="tableName" [placeholder]="'e.g. Terrace' | t" maxlength="40" />
+                  </div>
+                  <div class="field">
+                    <label class="label" for="table-capacity">{{ 'Seats' | t }}</label>
+                    <div class="row" style="gap: 8px">
+                      <input id="table-capacity" class="input" type="number" min="1" step="1" [(ngModel)]="tableCapacity" max="50" />
+                      <button class="btn btn-secondary" type="button" [disabled]="tableBusy()" (click)="saveTable()">
+                        <app-icon [name]="editingTableId() ? 'check' : 'plus'" />
+                        {{ (editingTableId() ? 'Save' : 'Add') | t }}
+                      </button>
+                      @if (editingTableId()) {
+                        <button class="btn btn-ghost" type="button" (click)="cancelTableEdit()">{{ 'Cancel' | t }}</button>
+                      }
+                    </div>
                   </div>
                 </div>
+                <div class="mt-3"><app-branch-picker [(value)]="tableTarget" /></div>
               </div>
-              <div class="mt-3"><app-branch-picker [(value)]="tableTarget" /></div>
-            </div>
+            }
           </div>
         </div>
 
@@ -261,34 +275,39 @@ import { Icon } from '../../shared/icon';
                 <div class="card-sub">{{ 'Customers transfer the bill here, then the waiter scans their receipt' | t }}</div>
               </div>
             </div>
-            <div class="card-pad stack">
-              <div class="between">
-                <span>
-                  <strong class="small">{{ 'Cash payments' | t }}</strong>
-                  <span class="tiny muted" style="display: block">{{ 'Tendered and change recorded' | t }}</span>
-                </span>
-                <button class="switch" type="button" [class.on]="form.cash" (click)="form.cash = !form.cash"><span></span></button>
-              </div>
+            <div class="card-pad">
+              <fieldset class="plain-set stack" [disabled]="!canEditPayments()">
+                <div class="between">
+                  <span>
+                    <strong class="small">{{ 'Cash payments' | t }}</strong>
+                    <span class="tiny muted" style="display: block">{{ 'Tendered and change recorded' | t }}</span>
+                  </span>
+                  <button class="switch" type="button" [class.on]="form.cash" (click)="form.cash = !form.cash"><span></span></button>
+                </div>
 
-              <div class="divider"></div>
+                <div class="divider"></div>
 
-              <div class="field">
-                <label class="label" for="telebirr">{{ 'Telebirr number' | t }}</label>
-                <input id="telebirr" class="input" [(ngModel)]="form.telebirr" inputmode="tel" placeholder="09xx xxx xxx" type="tel" data-format="phone" maxlength="13" pattern="\+?[0-9]{9,12}" autocomplete="off" />
-              </div>
-              <div class="field">
-                <label class="label" for="cbe">{{ 'CBE account number' | t }}</label>
-                <input id="cbe" class="input" [(ngModel)]="form.cbe" inputmode="numeric" placeholder="1000xxxxxxxxx" maxlength="13" data-format="digits" pattern="[0-9]{10,13}" />
-              </div>
-              <div class="field">
-                <label class="label" for="account-name">{{ 'Account holder name' | t }}</label>
-                <input id="account-name" class="input" [(ngModel)]="form.accountName" maxlength="80" />
-              </div>
-              <div class="field">
-                <label class="label" for="payment-qr">{{ 'Payment QR image link (optional)' | t }}</label>
-                <input id="payment-qr" class="input" [(ngModel)]="form.paymentQr" placeholder="https://…" maxlength="300" inputmode="url" />
-                <span class="hint">{{ 'Shown on the payment sheet so customers can scan the restaurant QR.' | t }}</span>
-              </div>
+                <div class="field">
+                  <label class="label" for="telebirr">{{ 'Telebirr number' | t }}</label>
+                  <input id="telebirr" class="input" [(ngModel)]="form.telebirr" inputmode="tel" placeholder="09xx xxx xxx" type="tel" data-format="phone" maxlength="13" pattern="\+?[0-9]{9,12}" autocomplete="off" />
+                </div>
+                <div class="field">
+                  <label class="label" for="cbe">{{ 'CBE account number' | t }}</label>
+                  <input id="cbe" class="input" [(ngModel)]="form.cbe" inputmode="numeric" placeholder="1000xxxxxxxxx" maxlength="13" data-format="digits" pattern="[0-9]{10,13}" />
+                </div>
+                <div class="field">
+                  <label class="label" for="account-name">{{ 'Account holder name' | t }}</label>
+                  <input id="account-name" class="input" [(ngModel)]="form.accountName" maxlength="80" />
+                </div>
+                <div class="field">
+                  <label class="label" for="payment-qr">{{ 'Payment QR image link (optional)' | t }}</label>
+                  <input id="payment-qr" class="input" [(ngModel)]="form.paymentQr" placeholder="https://…" maxlength="300" inputmode="url" />
+                  <span class="hint">{{ 'Shown on the payment sheet so customers can scan the restaurant QR.' | t }}</span>
+                </div>
+              </fieldset>
+              @if (!canEditPayments()) {
+                <span class="hint">{{ 'You do not have permission to change the payment accounts.' | t }}</span>
+              }
 
               <p class="tiny muted">{{ 'Receipts are verified with the bank when the waiter records a payment.' | t }}</p>
             </div>
@@ -356,6 +375,8 @@ import { Icon } from '../../shared/icon';
       .apply { max-width: 560px; margin-bottom: 18px; display: grid; gap: 8px; }
       .apply-parts { flex-wrap: wrap; gap: 8px 18px; }
       .apply-parts label { gap: 8px; cursor: pointer; }
+      .plain-set { border: 0; margin: 0; padding: 0; min-width: 0; }
+      .plain-set:disabled { opacity: 0.7; }
     `,
   ],
 })
@@ -374,6 +395,10 @@ export class SettingsPage {
   protected readonly bankCheck = signal<BankReachabilityResponse | null>(null);
   protected readonly bankCheckError = signal('');
   protected readonly isSuperAdmin = computed(() => this.auth.user()?.role === Role.SuperAdmin);
+  protected readonly canManageSettings = computed(() => this.store.can('settings.manage'));
+  protected readonly canManagePayments = computed(() => this.store.can('settings.payments.manage'));
+  protected readonly canEditPayments = computed(() => this.canManageSettings() && this.canManagePayments());
+  protected readonly canManageTables = computed(() => this.store.can('tables.manage'));
   protected readonly canManageInventory = computed(
     () => this.store.can(InventoryPermissions.settingsManage) && (this.isSuperAdmin() || this.store.settings().inventoryAllowed),
   );
@@ -411,6 +436,7 @@ export class SettingsPage {
   }
 
   protected async save(): Promise<void> {
+    if (!this.canManageSettings()) return;
     if (!isOptionalPhone(this.form.phone)) {
       this.toast.show(translate('Enter a valid phone number, or leave it blank.'), 'error');
       return;
@@ -434,7 +460,7 @@ export class SettingsPage {
       cbe: this.form.cbe.trim(),
       accountName: this.form.accountName.trim(),
       paymentQr: this.form.paymentQr.trim(),
-    }, { ...this.target(), applyBilling: this.applyBilling, applyPayments: this.applyPayments });
+    }, { ...this.target(), applyBilling: this.applyBilling, applyPayments: this.canManagePayments() && this.applyPayments });
     this.busy.set(false);
     if (!result.ok) {
       this.toast.show(result.error, 'error');
@@ -518,6 +544,7 @@ export class SettingsPage {
   }
 
   protected async saveTable(): Promise<void> {
+    if (!this.canManageTables()) return;
     const number = this.tableNumber.trim();
     if (!number) {
       this.toast.show(translate('Enter a table number'), 'error');

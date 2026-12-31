@@ -59,7 +59,7 @@ public class BillingService : IBillingService
         BranchTargetRequest request,
         CancellationToken ct)
     {
-        var others = await BranchTargets.ResolveOthersAsync(_db, _currentUser, request, ct);
+        var others = await BranchTargets.ResolveOthersAsync(_db, _currentUser, request, Permissions.TablesManage, ct);
         if (others.Count == 0)
             return;
 

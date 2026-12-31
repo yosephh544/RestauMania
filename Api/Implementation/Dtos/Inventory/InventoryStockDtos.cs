@@ -17,6 +17,20 @@ public class InventoryBalanceDto{
     public bool IsActive { get; init; }
 }
 
+/// <summary>An active item at or below its minimum level in one store.</summary>
+public class InventoryLowStockAlertDto
+{
+    public Guid LocationId { get; init; }
+    public string LocationName { get; init; } = string.Empty;
+    public Guid ItemId { get; init; }
+    public string ItemName { get; init; } = string.Empty;
+    public string? ItemNameAm { get; init; }
+    public string? Sku { get; init; }
+    public string BaseUnitCode { get; init; } = string.Empty;
+    public decimal Quantity { get; init; }
+    public decimal MinQuantity { get; init; }
+}
+
 public class InventoryStockQuery
 {
     public Guid LocationId { get; set; }

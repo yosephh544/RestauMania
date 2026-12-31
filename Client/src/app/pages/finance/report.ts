@@ -14,7 +14,7 @@ import {
   ProfitStatement,
 } from '../../core/finance';
 import { TranslatePipe, translate } from '../../core/i18n';
-import { dateFromKey, localDateKey, money, Role } from '../../core/models';
+import { dateFromKey, localDateKey, money } from '../../core/models';
 import { Store } from '../../core/store';
 import { ToastService } from '../../core/toast.service';
 import { Icon } from '../../shared/icon';
@@ -64,7 +64,7 @@ const STATEMENT: StatementLine[] = [
             <input class="input" type="date" [attr.aria-label]="'From date' | t" [ngModel]="from()" (ngModelChange)="from.set($event)" />
             <input class="input" type="date" [attr.aria-label]="'To date' | t" [ngModel]="to()" (ngModelChange)="to.set($event)" />
           }
-          @if (isOwner()) {
+          @if (canCombineBranches()) {
             <label class="row small" style="gap: 8px">
               <input type="checkbox" [ngModel]="allBranches()" (ngModelChange)="allBranches.set($event)" /> {{ 'All branches together' | t }}
             </label>
@@ -340,7 +340,7 @@ export class FinanceReportPanel {
   protected readonly loading = signal(false);
   protected readonly exporting = signal(false);
   protected readonly error = signal('');
-  protected readonly isOwner = computed(() => this.auth.user()?.role === Role.Owner);
+  protected readonly canCombineBranches = computed(() => this.auth.can(FinancePermissions.reports));
   protected readonly canView = this.api.can(FinancePermissions.view);
 
   protected readonly lines = computed(() => {

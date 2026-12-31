@@ -1,7 +1,7 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { ApiService, PaginationMeta } from './api.service';
 import { translate } from './i18n';
-import { INVENTORY_PAGE_SIZE } from './inventory';
+import { INVENTORY_PAGE_SIZE, InventoryPermissions } from './inventory';
 import {
   AuditEvent,
   Bill,
@@ -19,12 +19,16 @@ import {
   InventoryItem,
   InventoryItemInput,
   InventoryLocation,
+  InventoryLowStockAlert,
   InventoryUnit,
   ItemStatus,
   OpeningStockInput,
   PurchaseReceipt,
+  RecordCountCorrectionInput,
   RecordPurchaseInput,
+  RecordWasteInput,
   SaveRecipeInput,
+  StockAdjustment,
   StockTransfer,
   KitchenTicket,
   KitchenTurnaround,
@@ -442,6 +446,8 @@ export class Store {
   readonly inventoryLocations = signal<InventoryLocation[]>([]);
   readonly inventoryItems = signal<InventoryItem[]>([]);
   readonly inventoryStock = signal<InventoryBalance[]>([]);
+  readonly inventoryLowStock = signal<InventoryLowStockAlert[]>([]);
+  readonly inventoryAdjustments = signal<StockAdjustment[]>([]);
   readonly inventoryPurchases = signal<PurchaseReceipt[]>([]);
   readonly inventoryPurchaseMeta = signal<PaginationMeta | null>(null);
   readonly inventoryTransfers = signal<StockTransfer[]>([]);
@@ -555,6 +561,7 @@ export class Store {
         inventoryBlockNegativeStock: dto.inventoryBlockNegativeStock,
         inventoryAdjustmentApprovalThreshold: dto.inventoryAdjustmentApprovalThreshold,
       });
+      if (dto.inventoryAllowed && this.can(InventoryPermissions.view)) void this.loadInventoryLowStock();
     });
   }
 
@@ -612,6 +619,60 @@ export class Store {
   async postOpeningStock(input: OpeningStockInput): Promise<Result> {
     return await this.guard(async () => {
       await this.api.post<InventoryBalance>('/inventory/stock/opening', input);
+    });
+  }
+
+  async loadInventoryLowStock(): Promise<void> {
+    if (!this.can(InventoryPermissions.view)) return;
+    await this.guard(async () => {
+      const alerts = await this.api.get<InventoryLowStockAlert[]>('/inventory/stock/alerts');
+      this.inventoryLowStock.set(alerts);
+    });
+  }
+
+  async loadInventoryAdjustments(
+    options: { locationId?: string; pendingOnly?: boolean; pageSize?: number } = {},
+  ): Promise<void> {
+    await this.guard(async () => {
+      const result = await this.api.getPaged<StockAdjustment>('/inventory/adjustments', {
+        page: 1,
+        pageSize: options.pageSize ?? INVENTORY_PAGE_SIZE,
+        locationId: options.locationId,
+        pendingOnly: options.pendingOnly || undefined,
+      });
+      this.inventoryAdjustments.set(result.data);
+    });
+  }
+
+  async recordInventoryWaste(input: RecordWasteInput): Promise<Result<StockAdjustment>> {
+    return await this.guard(async () => {
+      const created = await this.api.post<StockAdjustment>('/inventory/adjustments/waste', input);
+      await this.loadInventoryLowStock();
+      return created;
+    });
+  }
+
+  async recordInventoryCountCorrection(input: RecordCountCorrectionInput): Promise<Result<StockAdjustment>> {
+    return await this.guard(async () => {
+      const created = await this.api.post<StockAdjustment>('/inventory/adjustments/count', input);
+      await this.loadInventoryLowStock();
+      return created;
+    });
+  }
+
+  async approveInventoryAdjustment(id: string): Promise<Result<StockAdjustment>> {
+    return await this.guard(async () => {
+      const approved = await this.api.post<StockAdjustment>(`/inventory/adjustments/${id}/approve`, {});
+      await this.loadInventoryLowStock();
+      return approved;
+    });
+  }
+
+  async rejectInventoryAdjustment(id: string): Promise<Result<StockAdjustment>> {
+    return await this.guard(async () => {
+      const rejected = await this.api.post<StockAdjustment>(`/inventory/adjustments/${id}/reject`, {});
+      await this.loadInventoryLowStock();
+      return rejected;
     });
   }
 
@@ -1599,6 +1660,8 @@ export class Store {
     this.inventoryLocations.set([]);
     this.inventoryItems.set([]);
     this.inventoryStock.set([]);
+    this.inventoryLowStock.set([]);
+    this.inventoryAdjustments.set([]);
     this.inventoryPurchases.set([]);
     this.inventoryPurchaseMeta.set(null);
     this.inventoryTransfers.set([]);

@@ -19,5 +19,6 @@ public interface IInventoryCatalogService
     Task<InventoryItemDto> UpdateItemAsync(Guid id, SaveInventoryItemRequest request, CancellationToken ct = default);
 
     Task<List<InventoryBalanceDto>> GetBalancesAsync(InventoryStockQuery query, CancellationToken ct = default);
+    Task<List<InventoryLowStockAlertDto>> GetLowStockAlertsAsync(CancellationToken ct = default);
     Task<InventoryBalanceDto> PostOpeningStockAsync(OpeningStockRequest request, CancellationToken ct = default);
 }

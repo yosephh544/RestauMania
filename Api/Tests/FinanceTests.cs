@@ -301,7 +301,7 @@ public sealed class FinanceTests
     }
 
     [Fact]
-    public async Task Report_CombinesOwnBranchesForTheOwnerOnly()
+    public async Task Report_CombinesAllBranchesWithPermission()
     {
         using var f = new Fixture();
         f.Sell(100m, Mid);
@@ -314,7 +314,10 @@ public sealed class FinanceTests
         Assert.Equal(300m, (await f.Reports.GetReportAsync(all)).Statement.NetSales);
 
         f.Actor.Role = Roles.Manager;
+        f.Actor.Denied.Add(Permissions.FinanceReports);
         await Assert.ThrowsAsync<ForbiddenException>(() => f.Reports.GetReportAsync(all));
+        f.Actor.Denied.Remove(Permissions.FinanceReports);
+        Assert.Equal(300m, (await f.Reports.GetReportAsync(all)).Statement.NetSales);
     }
 
     [Fact]

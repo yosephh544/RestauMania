@@ -376,6 +376,43 @@ public class InventoryCatalogService : IInventoryCatalogService
         return rows.Select(b => MapBalance(b, b.Item, location)).ToList();
     }
 
+    public async Task<List<InventoryLowStockAlertDto>> GetLowStockAlertsAsync(CancellationToken ct = default)
+    {
+        var stores = await BranchStores.Available(_db).AsNoTracking().ToListAsync(ct);
+        if (stores.Count == 0)
+            return [];
+
+        var storeIds = stores.Select(l => l.Id).ToList();
+        var rows = await _db.InventoryBalances
+            .AsNoTracking()
+            .Include(b => b.Item).ThenInclude(i => i.BaseUnit)
+            .Where(b => storeIds.Contains(b.LocationId)
+                && b.Item.IsActive
+                && b.Item.MinQuantity > 0
+                && b.Quantity <= b.Item.MinQuantity)
+            .ToListAsync(ct);
+
+        var storesById = stores.Select((store, index) => (store, index))
+            .ToDictionary(x => x.store.Id, x => (x.store.Name, x.index));
+
+        return rows
+            .OrderBy(b => storesById[b.LocationId].index)
+            .ThenBy(b => b.Item.Name)
+            .Select(b => new InventoryLowStockAlertDto
+            {
+                LocationId = b.LocationId,
+                LocationName = storesById[b.LocationId].Name,
+                ItemId = b.ItemId,
+                ItemName = b.Item.Name,
+                ItemNameAm = b.Item.NameAm,
+                Sku = b.Item.Sku,
+                BaseUnitCode = b.Item.BaseUnit?.Code ?? string.Empty,
+                Quantity = b.Quantity,
+                MinQuantity = b.Item.MinQuantity
+            })
+            .ToList();
+    }
+
     public async Task<InventoryBalanceDto> PostOpeningStockAsync(OpeningStockRequest request, CancellationToken ct = default)
     {
         if (request.Quantity <= 0)

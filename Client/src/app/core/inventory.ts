@@ -8,6 +8,8 @@ export const InventoryPermissions = {
   transfer: 'inventory.transfer',
   recipesManage: 'inventory.recipes.manage',
   adjust: 'inventory.adjust',
+  waste: 'inventory.waste',
+  approve: 'inventory.approve',
   settingsManage: 'settings.inventory.manage',
   marginView: 'inventory.margin.view',
 } as const;

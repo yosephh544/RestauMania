@@ -30,7 +30,8 @@ public sealed class BranchTargetTests
         public string? Role { get; set; } = Roles.Owner;
         public string? Phone => null;
         public bool IsAuthenticated => true;
-        public bool HasPermission(string permission) => true;
+        public HashSet<string> Denied { get; } = new();
+        public bool HasPermission(string permission) => !Denied.Contains(permission);
     }
 
     private sealed class Fixture : IDisposable
@@ -187,15 +188,27 @@ public sealed class BranchTargetTests
     }
 
     [Fact]
-    public async Task Managers_CanOnlyChangeTheirOwnBranch()
+    public async Task WithoutBranchTargetPermission_OtherBranchesAreRefused()
     {
         using var f = new Fixture();
         f.Actor.Role = Roles.Manager;
+        f.Actor.Denied.Add(Permissions.TablesManage);
         await Assert.ThrowsAsync<ForbiddenException>(() => f.Billing.CreateTableAsync(
             new CreateTableRequest { Number = "1", Capacity = 4, AllBranches = true }));
         f.Db.ChangeTracker.Clear(); // Each request has its own context.
         await f.Billing.CreateTableAsync(new CreateTableRequest { Number = "1", Capacity = 4, BranchIds = [f.Main] });
         Assert.Equal(1, await f.Db.RestaurantTables.IgnoreQueryFilters().CountAsync());
+    }
+
+    [Fact]
+    public async Task GrantedPermission_ChangesOtherBranchesToo()
+    {
+        using var f = new Fixture();
+        f.Actor.Role = Roles.Manager;
+        await f.Billing.CreateTableAsync(new CreateTableRequest { Number = "1", Capacity = 4, BranchIds = [f.Second] });
+        var tables = await f.Db.RestaurantTables.IgnoreQueryFilters().ToListAsync();
+        Assert.Equal(2, tables.Count);
+        Assert.Contains(tables, t => t.BranchId == f.Second);
     }
 
     [Fact]

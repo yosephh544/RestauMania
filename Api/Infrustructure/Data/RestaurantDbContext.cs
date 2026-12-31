@@ -93,6 +93,7 @@ public class RestaurantDbContext : DbContext
     public DbSet<InventoryLocationBranch> InventoryLocationBranches { get; set; }
     public DbSet<InventoryBalance> InventoryBalances { get; set; }
     public DbSet<StockTransaction> StockTransactions { get; set; }
+    public DbSet<StockAdjustment> StockAdjustments { get; set; }
     public DbSet<PurchaseReceipt> PurchaseReceipts { get; set; }
     public DbSet<PurchaseReceiptLine> PurchaseReceiptLines { get; set; }
     public DbSet<StockTransfer> StockTransfers { get; set; }
@@ -150,6 +151,7 @@ public class RestaurantDbContext : DbContext
         modelBuilder.Entity<InventoryLocationBranch>().ToTable("inventory_location_branches");
         modelBuilder.Entity<InventoryBalance>().ToTable("inventory_balances");
         modelBuilder.Entity<StockTransaction>().ToTable("stock_transactions");
+        modelBuilder.Entity<StockAdjustment>().ToTable("stock_adjustments");
         modelBuilder.Entity<PurchaseReceipt>().ToTable("purchase_receipts");
         modelBuilder.Entity<PurchaseReceiptLine>().ToTable("purchase_receipt_lines");
         modelBuilder.Entity<StockTransfer>().ToTable("stock_transfers");
@@ -365,6 +367,23 @@ public class RestaurantDbContext : DbContext
                 .HasForeignKey(t => t.ItemId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(t => t.Location).WithMany()
                 .HasForeignKey(t => t.LocationId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<StockAdjustment>(entity =>
+        {
+            entity.HasKey(a => a.Id);
+            entity.Property(a => a.Kind).HasConversion<string>().HasMaxLength(30);
+            entity.Property(a => a.Status).HasConversion<string>().HasMaxLength(20);
+            entity.Property(a => a.QuantityDelta).HasPrecision(18, 3);
+            entity.Property(a => a.UnitCost).HasPrecision(18, 4);
+            entity.Property(a => a.Value).HasPrecision(18, 2);
+            entity.Property(a => a.Note).HasMaxLength(300);
+            entity.HasIndex(a => new { a.LocationId, a.Status });
+            entity.HasIndex(a => new { a.ItemId, a.CreatedAt });
+            entity.HasOne(a => a.Item).WithMany()
+                .HasForeignKey(a => a.ItemId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(a => a.Location).WithMany()
+                .HasForeignKey(a => a.LocationId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<PurchaseReceipt>(entity =>

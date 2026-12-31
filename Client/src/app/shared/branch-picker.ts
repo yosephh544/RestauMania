@@ -2,7 +2,6 @@ import { Component, computed, effect, inject, input, model, signal, untracked } 
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { TranslatePipe } from '../core/i18n';
-import { Role } from '../core/models';
 
 /** Sent with a configuration change. The current branch is always included by the server. */
 export interface BranchTarget {
@@ -24,7 +23,7 @@ let nextId = 0;
 
 /**
  * "Apply to" choice for branch settings: this branch, some branches or all of them. Shows
- * nothing for staff who work in one branch, or when the restaurant has a single branch.
+ * nothing when the restaurant has a single branch or no other branches are available.
  */
 @Component({
   selector: 'app-branch-picker',
@@ -114,8 +113,7 @@ export class BranchPicker {
   }
 
   private async load(): Promise<void> {
-    const role = this.auth.user()?.role;
-    if (this.branches() || (role !== Role.Owner && role !== Role.SuperAdmin)) return;
+    if (this.branches()) return;
     try {
       this.loaded.set(await this.api.get<PickerBranch[]>('/branches'));
     } catch {

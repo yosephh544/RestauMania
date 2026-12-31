@@ -17,8 +17,8 @@ interface StoreDraft {
 }
 
 /**
- * The restaurant's stores and how each branch uses them. Owners and the SuperAdmin change it;
- * everyone else sees the stores of their own branches.
+ * The restaurant's stores and how each branch uses them. Anyone granted store setup permission
+ * changes it; everyone else sees the stores of their own branches.
  */
 @Component({
   selector: 'app-store-setup',
@@ -73,7 +73,7 @@ interface StoreDraft {
                       <button class="btn btn-secondary btn-sm" type="button" (click)="load()">{{ 'Try again' | t }}</button>
                     } @else if (setup(); as current) {
                       <strong>{{ 'No stores yet' | t }}</strong>
-                      <span>{{ (current.canEdit ? 'Add your first store to start keeping stock.' : 'The owner can add a store for this branch.') | t }}</span>
+                      <span>{{ (current.canEdit ? 'Add your first store to start keeping stock.' : 'Someone allowed to set up stores can add one for this branch.') | t }}</span>
                     } @else {
                       <span>{{ 'Loading…' | t }}</span>
                     }
@@ -136,7 +136,7 @@ interface StoreDraft {
           </table>
         </div>
         @if (!setup()?.canEdit) {
-          <div class="card-pad"><span class="hint">{{ 'Only the owner can change stores.' | t }}</span></div>
+          <div class="card-pad"><span class="hint">{{ 'You do not have permission to change stores.' | t }}</span></div>
         }
       </div>
     }

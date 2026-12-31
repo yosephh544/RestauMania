@@ -18,17 +18,20 @@ public class InventoryController : ApiControllerBase
     private readonly IInventoryStockService _stock;
     private readonly IInventoryRecipeService _recipes;
     private readonly IInventoryStoreService _stores;
+    private readonly IInventoryAdjustmentService _adjustments;
 
     public InventoryController(
         IInventoryCatalogService catalog,
         IInventoryStockService stock,
         IInventoryRecipeService recipes,
-        IInventoryStoreService stores)
+        IInventoryStoreService stores,
+        IInventoryAdjustmentService adjustments)
     {
         _catalog = catalog;
         _stock = stock;
         _recipes = recipes;
         _stores = stores;
+        _adjustments = adjustments;
     }
 
     [HttpGet("categories")]
@@ -110,6 +113,43 @@ public class InventoryController : ApiControllerBase
     [Permission(Permissions.InventoryAdjust)]
     public async Task<IActionResult> PostOpeningStock([FromBody] OpeningStockRequest request, CancellationToken ct)
         => CreatedResponse(await _catalog.PostOpeningStockAsync(request, ct), "Opening stock posted successfully.");
+
+    [HttpGet("stock/alerts")]
+    [Permission(Permissions.InventoryView)]
+    public async Task<IActionResult> GetStockAlerts(CancellationToken ct)
+        => OkResponse(await _catalog.GetLowStockAlertsAsync(ct));
+
+    [HttpGet("adjustments")]
+    [Permission(Permissions.InventoryView)]
+    public async Task<IActionResult> GetAdjustments([FromQuery] StockAdjustmentsQuery query, CancellationToken ct)
+        => PagedOkResponse(await _adjustments.GetAdjustmentsAsync(query, ct));
+
+    [HttpPost("adjustments/waste")]
+    [Permission(Permissions.InventoryWaste)]
+    public async Task<IActionResult> RecordWaste([FromBody] RecordWasteRequest request, CancellationToken ct)
+        => CreatedResponse(await _adjustments.RecordWasteAsync(request, ct), "Waste recorded successfully.");
+
+    [HttpPost("adjustments/count")]
+    [Permission(Permissions.InventoryAdjust)]
+    public async Task<IActionResult> RecordCountCorrection([FromBody] RecordCountCorrectionRequest request, CancellationToken ct)
+    {
+        var adjustment = await _adjustments.RecordCountCorrectionAsync(request, ct);
+        return CreatedResponse(
+            adjustment,
+            string.Equals(adjustment.Status, "PENDING", StringComparison.Ordinal)
+                ? "Count correction sent for approval."
+                : "Count correction posted successfully.");
+    }
+
+    [HttpPost("adjustments/{id:guid}/approve")]
+    [Permission(Permissions.InventoryApprove)]
+    public async Task<IActionResult> ApproveAdjustment(Guid id, CancellationToken ct)
+        => OkResponse(await _adjustments.ApproveAsync(id, ct), "Adjustment approved successfully.");
+
+    [HttpPost("adjustments/{id:guid}/reject")]
+    [Permission(Permissions.InventoryApprove)]
+    public async Task<IActionResult> RejectAdjustment(Guid id, CancellationToken ct)
+        => OkResponse(await _adjustments.RejectAsync(id, ct), "Adjustment rejected.");
 
     [HttpGet("purchases")]
     [Permission(Permissions.InventoryView)]

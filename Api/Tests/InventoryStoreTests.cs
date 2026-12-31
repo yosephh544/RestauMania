@@ -24,7 +24,8 @@ public sealed class InventoryStoreTests
         public string? Role { get; set; } = Roles.Owner;
         public string? Phone => null;
         public bool IsAuthenticated => true;
-        public bool HasPermission(string permission) => true;
+        public HashSet<string> Denied { get; } = new();
+        public bool HasPermission(string permission) => !Denied.Contains(permission);
     }
 
     private sealed class Numbers : IDailyNumberService
@@ -220,6 +221,7 @@ public sealed class InventoryStoreTests
         var bole = await f.AddAsync("Bole Store", f.Bole);
 
         f.Actor.Role = Roles.Manager;
+        f.Actor.Denied.Add(Permissions.SettingsInventoryManage);
         f.WorkIn(f.Bole);
         var setup = await f.Stores.GetAsync();
 
@@ -230,6 +232,27 @@ public sealed class InventoryStoreTests
         await Assert.ThrowsAsync<ForbiddenException>(() => f.Stores.UpdateAsync(bole.Id, Save(bole)));
         await Assert.ThrowsAsync<ForbiddenException>(() => f.Stores.SetBranchStoresAsync(f.Bole,
             new SetBranchStoresRequest { OrderStoreId = bole.Id, PurchaseStoreId = bole.Id }));
+    }
+
+    [Fact]
+    public async Task ManagerGrantedStoreSetup_SeesAllBranchesAndCanChangeStores()
+    {
+        using var f = new Fixture();
+        await f.AddAsync("Main Store", f.Main);
+        var bole = await f.AddAsync("Bole Store", f.Bole);
+
+        f.Actor.Role = Roles.Manager;
+        f.WorkIn(f.Bole);
+        var setup = await f.Stores.GetAsync();
+
+        Assert.True(setup.CanEdit);
+        Assert.Equal(2, setup.Stores.Count);
+        Assert.Equal(2, setup.Branches.Count);
+        var central = await f.AddAsync("Central");
+        await f.Stores.SetBranchStoresAsync(f.Bole, new SetBranchStoresRequest
+        {
+            OrderStoreId = central.Id, PurchaseStoreId = bole.Id
+        });
     }
 
     [Fact]

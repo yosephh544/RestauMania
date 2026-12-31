@@ -118,9 +118,8 @@ public class FinanceReportService : IFinanceReportService
         List<Guid> ids;
         if (allBranches)
         {
-            // Managers belong to one branch; only the Owner works across them.
-            if (!string.Equals(_currentUser.Role, Roles.Owner, StringComparison.OrdinalIgnoreCase))
-                throw new ForbiddenException("Only the Owner can combine all branches.");
+            if (!_currentUser.HasPermission(Permissions.FinanceReports))
+                throw new ForbiddenException("You do not have permission to combine all branches.");
             ids = await _db.Branches.AsNoTracking().IgnoreQueryFilters()
                 .Where(b => b.RestaurantId == _tenant.RestaurantId)
                 .Select(b => b.Id)

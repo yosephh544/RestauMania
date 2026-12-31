@@ -9,7 +9,7 @@ namespace RestaurantManagement.Implementation.Services.Inventory;
 public static class BranchStores
 {
     public const string MissingStoreMessage =
-        "This branch has no store yet. The owner can add one under Inventory, Stores.";
+        "This branch has no store yet. Someone allowed to set up stores can add one under Inventory, Stores.";
 
     /// <summary>Active stores of the current branch, in the order the owner added them.</summary>
     public static IQueryable<InventoryLocation> Available(RestaurantDbContext db)

@@ -33,7 +33,7 @@ interface UserDraft {
     <div class="page">
       <div class="page-head">
         <div>
-          <div class="eyebrow">{{ 'Owner administration' | t }}</div>
+          <div class="eyebrow">{{ 'Administration' | t }}</div>
           <h1 class="page-title">{{ 'Users & roles' | t }}</h1>
           <p class="page-sub">{{ 'Create staff accounts, assign roles and control who can sign in.' | t }}</p>
         </div>
@@ -42,7 +42,9 @@ interface UserDraft {
             <app-icon name="search" />
             <input type="search" [ngModel]="query()" (ngModelChange)="query.set($event)" maxlength="60" autocomplete="off" />
           </div>
-          <button class="btn btn-primary" type="button" (click)="openNew()"><app-icon name="plus" /> {{ 'New user' | t }}</button>
+          @if (canCreate()) {
+            <button class="btn btn-primary" type="button" (click)="openNew()"><app-icon name="plus" /> {{ 'New user' | t }}</button>
+          }
         </div>
       </div>
 
@@ -140,13 +142,13 @@ interface UserDraft {
                   <td class="muted num">{{ member.createdAt.slice(0, 10) }}</td>
                   <td>
                     <div class="row" style="gap: 4px; justify-content: flex-end">
-                      <button class="btn btn-sm btn-ghost" type="button" [disabled]="!canManage(member)" (click)="openEdit(member)"><app-icon name="edit" /> {{ 'Edit' | t }}</button>
+                      <button class="btn btn-sm btn-ghost" type="button" [disabled]="!canUpdate() || !canManage(member)" (click)="openEdit(member)"><app-icon name="edit" /> {{ 'Edit' | t }}</button>
                       <button
                         class="btn btn-sm"
                         [class.btn-danger]="member.active"
                         [class.btn-secondary]="!member.active"
                         type="button"
-                        [disabled]="!canManage(member)"
+                        [disabled]="!canManageStatus() || !canManage(member)"
                         (click)="toggle(member)"
                       >
                         {{ member.active ? ('Deactivate' | t) : ('Activate' | t) }}
@@ -342,6 +344,9 @@ export class UsersPage {
   protected readonly error = signal('');
   protected readonly busy = signal(false);
   protected readonly currentUserId = this.auth.user()?.id ?? '';
+  protected readonly canCreate = computed(() => this.store.can('users.create'));
+  protected readonly canUpdate = computed(() => this.store.can('users.update'));
+  protected readonly canManageStatus = computed(() => this.store.can('users.status.manage'));
   protected readonly activeShifts = computed(() => this.store.shifts().filter((shift) => shift.isActive));
 
   private readonly roleRank: Record<Role, number> = {
@@ -481,6 +486,7 @@ export class UsersPage {
   }
 
   protected async save(): Promise<void> {
+    if (this.editingId() ? !this.canUpdate() : !this.canCreate()) return;
     const name = this.draft.name.trim();
     const username = this.draft.username.trim().toLowerCase();
     const phone = this.draft.phone.trim();
@@ -570,7 +576,7 @@ export class UsersPage {
   }
 
   protected async toggle(member: StaffUser): Promise<void> {
-    if (!this.canManage(member)) {
+    if (!this.canManageStatus() || !this.canManage(member)) {
       this.toast.show(translate('This account cannot be deactivated'), 'error');
       return;
     }

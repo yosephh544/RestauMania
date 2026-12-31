@@ -88,20 +88,43 @@ public class SettingsService : ISettingsService
         // Branch name, phone and address describe one place, so they are never copied.
         var others = await BranchTargets.LoadSettingsAsync(
             _dbContext,
-            await BranchTargets.ResolveOthersAsync(_dbContext, _currentUserService, request, ct),
+            await BranchTargets.ResolveOthersAsync(_dbContext, _currentUserService, request, Permissions.SettingsManage, ct),
             ct);
 
         ApplyBilling(settings, request);
         foreach (var other in others.Where(_ => request.ApplyBilling))
             ApplyBilling(other, request);
 
-        await ApplyPaymentsAsync(
-            request.ApplyPayments ? others.Prepend(settings).ToList() : [settings],
-            request, webhookSecret, ct);
+        // Payout accounts need settings.payments.manage. Without it they stay as they
+        // are, and any attempt to change one the actor can see is refused.
+        if (_currentUserService.HasPermission(Permissions.SettingsPaymentsManage))
+        {
+            var paymentTargets = request.ApplyPayments
+                ? others.Prepend(settings).ToList()
+                : [settings];
+            await ApplyPaymentsAsync(paymentTargets, request, webhookSecret, ct);
+        }
+        else if (PaymentsDiffer(settings, request, includeSecret: _currentUserService.HasPermission(Permissions.SettingsView)))
+        {
+            throw new ForbiddenException("You do not have permission to change the payment accounts.");
+        }
 
         await _dbContext.SaveChangesAsync(ct);
         return Map(settings, branding, includeSensitive: true);
     }
+
+    private static bool PaymentsDiffer(RestaurantSettings current, UpdateRestaurantSettingsRequest request, bool includeSecret) =>
+        current.CashEnabled != request.Cash ||
+        current.QrEnabled != request.Qr ||
+        current.PhonePayEnabled != request.PhonePay ||
+        !SameValue(current.TelebirrNumber, request.Telebirr) ||
+        !SameValue(current.CbeAccountNumber, request.Cbe) ||
+        !SameValue(current.AccountHolderName, request.AccountName) ||
+        !SameValue(current.PaymentQrUrl, request.PaymentQr) ||
+        (includeSecret && !SameValue(current.WebhookSecret, request.WebhookSecret));
+
+    private static bool SameValue(string? current, string? requested) =>
+        string.Equals(current, requested.TrimToNull(), StringComparison.Ordinal);
 
     private static void ApplyBilling(RestaurantSettings settings, UpdateRestaurantSettingsRequest request)
     {
@@ -115,8 +138,8 @@ public class SettingsService : ISettingsService
 
     /// <summary>
     /// Payout accounts decide where customers' money goes and what receipt verification
-    /// accepts, so only the Owner (settings.payments.manage) may change them, and every
-    /// change is recorded in the branch it affects.
+    /// accepts, so every change is recorded in the branch it affects. The caller has
+    /// already checked settings.payments.manage.
     /// </summary>
     private async Task ApplyPaymentsAsync(
         List<RestaurantSettings> targets,
@@ -137,10 +160,6 @@ public class SettingsService : ISettingsService
 
         if (changes.Count > 0)
         {
-            var actorIsSuperAdmin = string.Equals(_currentUserService.Role, Roles.SuperAdmin, StringComparison.Ordinal);
-            if (!actorIsSuperAdmin && !_currentUserService.HasPermission(Permissions.SettingsPaymentsManage))
-                throw new ForbiddenException("Only the Owner can change the payment accounts.");
-
             var actorId = _currentUserService.RequireUserId();
             var actorName = await _dbContext.Users
                 .IgnoreQueryFilters()
@@ -220,7 +239,8 @@ public class SettingsService : ISettingsService
             });
         }
 
-        var others = await BranchTargets.ResolveOthersAsync(_dbContext, _currentUserService, request, ct);
+        var others = await BranchTargets.ResolveOthersAsync(
+            _dbContext, _currentUserService, request, Permissions.SettingsInventoryManage, ct);
         foreach (var target in (await BranchTargets.LoadSettingsAsync(_dbContext, others, ct)).Prepend(settings))
         {
             Track(target.BranchId, "inventory.blockNegativeStock",

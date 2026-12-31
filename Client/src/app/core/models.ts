@@ -991,6 +991,59 @@ export interface InventoryBalance {
   isActive: boolean;
 }
 
+export interface InventoryLowStockAlert {
+  locationId: string;
+  locationName: string;
+  itemId: string;
+  itemName: string;
+  itemNameAm?: string | null;
+  sku?: string | null;
+  baseUnitCode: string;
+  quantity: number;
+  minQuantity: number;
+}
+
+export type StockAdjustmentKind = 'WASTE' | 'COUNTCORRECTION';
+
+export type StockAdjustmentStatus = 'PENDING' | 'POSTED' | 'REJECTED';
+
+export interface StockAdjustment {
+  id: string;
+  locationId: string;
+  locationName: string;
+  itemId: string;
+  itemName: string;
+  baseUnitCode: string;
+  kind: StockAdjustmentKind;
+  status: StockAdjustmentStatus;
+  quantityDelta: number;
+  unitCost: number;
+  value: number;
+  note?: string | null;
+  createdByUserId?: string | null;
+  createdByName?: string | null;
+  createdAt: string;
+  decidedByUserId?: string | null;
+  decidedByName?: string | null;
+  decidedAt?: string | null;
+}
+
+export interface RecordWasteInput {
+  locationId: string;
+  itemId: string;
+  unitId: string;
+  quantity: number;
+  note?: string | null;
+}
+
+export interface RecordCountCorrectionInput {
+  locationId: string;
+  itemId: string;
+  unitId: string;
+  countedQuantity: number;
+  note?: string | null;
+}
+
 export interface InventoryCategoryInput {
   name: string;
   nameAm?: string | null;
