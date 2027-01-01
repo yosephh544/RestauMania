@@ -16,6 +16,12 @@ interface PaymentProvider {
   updatedAt: string;
 }
 
+/** Providers with a file in public/provider-logos, named after the lower-case code. */
+const PROVIDERS_WITH_LOGO = new Set([
+  'CBE', 'BOA', 'DASHEN', 'AWASH', 'ZEMEN', 'CBE_BIRR', 'SIINQEE', 'EBIRR', 'WEGAGEN',
+  'KAAFI', 'ABAY', 'AMHARA', 'BUNNA', 'ZAMZAM', 'HIJRA', 'TELEBIRR', 'ARIFPAY',
+]);
+
 interface ProviderGroup {
   key: 'receipt-verification' | 'payment-integrations';
   title: string;
@@ -113,7 +119,13 @@ const KIND_LABEL: Record<string, string> = {
                   @for (provider of group.providers; track provider.code) {
                     <div class="card provider" [class.hidden-provider]="!provider.isAvailable">
                       <div class="provider-row">
-                        <span class="provider-mark">{{ provider.code.slice(0, 2) }}</span>
+                        @if (logoFor(provider.code); as logo) {
+                          <span class="provider-mark has-logo">
+                            <img [src]="logo" alt="" width="32" height="32" (error)="logoFailed(provider.code)" />
+                          </span>
+                        } @else {
+                          <span class="provider-mark">{{ provider.code.slice(0, 2) }}</span>
+                        }
                         <div class="provider-id">
                           <strong>{{ provider.name }}</strong>
                           <span class="hint">{{ kindLabel(provider.kind) }}</span>
@@ -288,7 +300,7 @@ const KIND_LABEL: Record<string, string> = {
       }
       .provider-list {
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
         gap: 12px;
       }
       .provider {
@@ -326,6 +338,23 @@ const KIND_LABEL: Record<string, string> = {
         color: var(--brand-dark);
         border: 1px solid var(--brand-line);
         flex: none;
+      }
+      /* Logos are drawn for a white background, so the tile stays white in dark mode too. */
+      .provider-mark.has-logo,
+      .hidden-provider .provider-mark.has-logo {
+        width: 44px;
+        height: 44px;
+        overflow: hidden;
+        background: #fff;
+        border-color: var(--line);
+      }
+      .provider-mark img {
+        width: 34px;
+        height: 34px;
+        object-fit: contain;
+      }
+      .hidden-provider .provider-mark img {
+        opacity: 0.55;
       }
       .hidden-provider .provider-mark {
         background: var(--bg);
@@ -459,9 +488,6 @@ const KIND_LABEL: Record<string, string> = {
         margin: 16px 2px 0;
       }
       @media (max-width: 720px) {
-        .provider-list {
-          grid-template-columns: 1fr;
-        }
         .banner {
           align-items: flex-start;
           flex-wrap: wrap;
@@ -480,11 +506,6 @@ const KIND_LABEL: Record<string, string> = {
         }
         .switch-label {
           display: none;
-        }
-      }
-      @media (min-width: 721px) and (max-width: 1020px) {
-        .provider-list {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
         }
       }
     `,
@@ -518,6 +539,7 @@ export class PlatformPaymentsPage implements OnInit {
   protected readonly health = signal<BankReachabilityResponse | null>(null);
   protected readonly loading = signal(false);
   protected readonly checking = signal(false);
+  private readonly failedLogos = signal<ReadonlySet<string>>(new Set());
   protected readonly toggling = signal<string | null>(null);
 
   protected readonly offeredCount = computed(() => this.providers().filter((provider) => provider.isAvailable).length);
@@ -559,6 +581,17 @@ export class PlatformPaymentsPage implements OnInit {
 
   async ngOnInit(): Promise<void> {
     await this.loadProviders();
+  }
+
+  /** The provider's logo, or null to show its initials instead. */
+  protected logoFor(code: string): string | null {
+    return PROVIDERS_WITH_LOGO.has(code) && !this.failedLogos().has(code)
+      ? `provider-logos/${code.toLowerCase()}.svg`
+      : null;
+  }
+
+  protected logoFailed(code: string): void {
+    this.failedLogos.update((codes) => new Set(codes).add(code));
   }
 
   protected kindLabel(kind: string): string {

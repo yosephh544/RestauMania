@@ -28,3 +28,7 @@ SOFTWARE.
 
 The .NET receipt parsers also use AngleSharp (MIT) and PdfPig (Apache-2.0).
 Their license notices are included in the distributed NuGet packages.
+
+The bank and wallet logos in `Client/public/provider-logos` come from the
+`nidef-et-svg` npm package, version 1.1.0 (package code MIT). The logos are
+trademarks of their owners and are used only to identify each payment provider.
