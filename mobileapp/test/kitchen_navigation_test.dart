@@ -37,6 +37,7 @@ class _StationBackend {
   String status = 'PENDING';
   String? statusOnNextRead;
   bool failUpdate = false;
+  List<Json> stockWarnings = [];
   final List<RequestOptions> updates = [];
 
   Future<FakeReply> handle(RequestOptions request, String station) async {
@@ -52,7 +53,11 @@ class _StationBackend {
       }
       updates.add(request);
       status = jsonObject(request.data)['status'] as String;
-      return (status: 200, body: envelope(null));
+      return (
+        status: 200,
+        body: envelope(
+            stockWarnings.isEmpty ? null : {'stockWarnings': stockWarnings}),
+      );
     }
     if (request.method == 'GET' &&
         request.uri.path == '/api/v1/$station/queue') {
@@ -135,6 +140,35 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('#1042'), findsNothing);
       expect(tester.takeException(), isNull);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    }
+  });
+  testWidgets('starting a ticket warns about an ingredient that ran short',
+      (tester) async {
+    final backend = _StationBackend()
+      ..stockWarnings = [
+        {
+          'itemName': 'Rice',
+          'storeName': 'Kitchen store',
+          'unitCode': 'KG',
+          'available': -1,
+          'required': 2.5,
+          'minQuantity': 0,
+          'isShort': true,
+        }
+      ];
+    try {
+      await _pumpStation(tester, 'Kitchen', backend: backend);
+      await tester.ensureVisible(find.text('Start preparing'));
+      await tester.tap(find.text('Start preparing'));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(
+          find.textContaining(
+              'Rice: this ticket needs 2.5 KG, Kitchen store has 0 KG.'),
+          findsOneWidget);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();

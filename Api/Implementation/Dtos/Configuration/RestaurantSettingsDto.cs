@@ -29,6 +29,7 @@ public class RestaurantSettingsDto
     public string? WebhookSecret { get; init; }
     public string? Telebirr { get; init; }
     public string? Cbe { get; init; }
+    public Dictionary<string, string?> ProviderAccounts { get; init; } = new(StringComparer.Ordinal);
     public string? AccountName { get; init; }
     public string? PaymentQr { get; init; }
     /// <summary>Platform switch set by the SuperAdmin for the whole restaurant.</summary>
@@ -87,6 +88,8 @@ public class UpdateRestaurantSettingsRequest : BranchTargetRequest
 
     [MaxLength(30)]
     public string? Cbe { get; set; }
+
+    public Dictionary<string, string?>? ProviderAccounts { get; set; }
 
     [MaxLength(120)]
     public string? AccountName { get; set; }

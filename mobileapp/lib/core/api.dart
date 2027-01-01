@@ -368,14 +368,22 @@ class RestaurantApi {
         totalCount: tickets.length);
   }
 
-  Future<void> kitchenStatus(String id, String status,
+  /// Returns the ingredients the started ticket ran short of.
+  Future<List<Json>> kitchenStatus(String id, String status,
           {String station = 'kitchen'}) async =>
-      client.call('PATCH', '$station/orders/$id/status',
-          body: {'status': status});
-  Future<void> kitchenItemStatus(String id, String itemId, String status,
+      _stockWarnings(await client.call('PATCH', '$station/orders/$id/status',
+          body: {'status': status}));
+  Future<List<Json>> kitchenItemStatus(String id, String itemId, String status,
           {String station = 'kitchen'}) async =>
-      client.call('PATCH', '$station/orders/$id/items/$itemId/status',
-          body: {'status': status});
+      _stockWarnings(await client.call(
+          'PATCH', '$station/orders/$id/items/$itemId/status',
+          body: {'status': status}));
+  static List<Json> _stockWarnings(Json response) {
+    final order = response['data'];
+    final warnings = order is Map ? order['stockWarnings'] : null;
+    return warnings is List ? warnings.map(jsonObject).toList() : const [];
+  }
+
   Future<void> cancel(String id, String reason, String note,
           {String? itemId, String station = 'kitchen'}) async =>
       client.call('POST', '$station/orders/$id/cancel', body: {

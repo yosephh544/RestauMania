@@ -22,12 +22,19 @@ public sealed class PlatformPaymentTests
             new PaymentProviderSetting
             {
                 Id = Guid.NewGuid(), Code = WireFormat.BankCbe, Name = "Commercial Bank of Ethiopia",
-                Kind = "BANK", ProbeUrl = "https://mbreciept.cbe.com.et/{reference}", SortOrder = 20
+                Kind = "BANK", ProbeUrl = "https://mbreciept.cbe.com.et/{reference}", IsIntegrated = true,
+                IsAvailable = true, SortOrder = 20
             },
             new PaymentProviderSetting
             {
                 Id = Guid.NewGuid(), Code = WireFormat.BankTelebirr, Name = "Telebirr",
-                Kind = "WALLET", ProbeUrl = "https://transactioninfo.ethiotelecom.et/receipt/{reference}", SortOrder = 10
+                Kind = "WALLET", ProbeUrl = "https://transactioninfo.ethiotelecom.et/receipt/{reference}",
+                IsIntegrated = true, IsAvailable = true, SortOrder = 10
+            },
+            new PaymentProviderSetting
+            {
+                Id = Guid.NewGuid(), Code = "SKYPAY", Name = "SkyPay", Kind = "GATEWAY",
+                IsIntegrated = false, IsAvailable = false, SortOrder = 30
             });
         await db.SaveChangesAsync();
         return db;
@@ -41,8 +48,11 @@ public sealed class PlatformPaymentTests
 
         var providers = await service.GetProvidersAsync();
 
-        Assert.Equal(new[] { WireFormat.BankTelebirr, WireFormat.BankCbe }, providers.Select(p => p.Code));
-        Assert.All(providers, provider => Assert.True(provider.IsAvailable));
+        Assert.Equal(
+            new[] { WireFormat.BankTelebirr, WireFormat.BankCbe, "SKYPAY" },
+            providers.Select(provider => provider.Code));
+        Assert.All(providers.Where(provider => provider.IsIntegrated), provider => Assert.True(provider.IsAvailable));
+        Assert.False(providers.Single(provider => provider.Code == "SKYPAY").IsAvailable);
     }
 
     [Fact]
@@ -67,5 +77,18 @@ public sealed class PlatformPaymentTests
 
         await Assert.ThrowsAsync<NotFoundException>(() =>
             service.SetAvailabilityAsync(WireFormat.BankArifPay, false));
+    }
+
+    [Fact]
+    public async Task PlannedProviderCannotBeEnabled()
+    {
+        await using var db = await SeededAsync();
+        var service = new PlatformPaymentService(db);
+
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            service.SetAvailabilityAsync("SKYPAY", true));
+
+        var stored = await db.PaymentProviderSettings.AsNoTracking().SingleAsync(p => p.Code == "SKYPAY");
+        Assert.False(stored.IsAvailable);
     }
 }

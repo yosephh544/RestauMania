@@ -5,6 +5,7 @@ namespace RestaurantManagement.Implementation.Dtos.Payment;
 public sealed record BankReceipt
 {
     public required string Bank { get; init; }
+    public string? BankName { get; init; }
     public required string Reference { get; init; }
     public required string ReceiptUrl { get; init; }
     public required decimal Amount { get; init; }

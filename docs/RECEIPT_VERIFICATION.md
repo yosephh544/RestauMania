@@ -4,6 +4,8 @@ How the API confirms customer **Telebirr / CBE transfer receipts** before a bill
 
 Last updated: 2026-11-23 · Source of truth is the code under `Api/`. Where this document and the code disagree, the code wins.
 
+> **Current code status:** this walkthrough describes a former check.et client, which is not present in the current API. The registered verifier is `DirectBankReceiptVerifier`: it reads CBE and Telebirr receipts directly and sends BOA, Dashen, Awash, Zemen, CBE Birr, Siinqee, eBirr, Wegagen, KAAFI, Abay, Amhara, Bunna, ZamZam and Hijra receipts to the shared Cheki verifier (`https://cheki.et/api/verify`). Each of those needs the restaurant's receiving account in Settings. SkyPay is planned and unavailable. ArifPay is the payment gateway.
+
 ## Contents
 
 1. [What it does](#1-what-it-does)

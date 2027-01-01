@@ -7,9 +7,8 @@ using RestaurantManagement.Infrustructure.Models.Common;
 namespace RestaurantManagement.Infrustructure.Models.Billing;
 
 /// <summary>
-/// Manages end-to-end ArifPay gateway integration supporting Phone Push and Dynamic QR
-/// checkout sessions. Allows multiple payment attempts per order if an earlier push expires.
-/// Cleanly separates base food amount from customer tip amount in the ArifPay payload.
+/// Stores ArifPay checkout attempts and confirmed bank or wallet receipt settlements.
+/// Separates base food amount from tips and retains receipt verification details.
 /// </summary>
 public class Payment : BranchScopedEntity
 {

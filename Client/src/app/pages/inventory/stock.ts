@@ -24,12 +24,26 @@ interface WasteDraft {
   note: string;
 }
 
+type CorrectionMode = 'count' | 'add' | 'remove';
+
 interface CountDraft {
+  /** What the quantity means: the amount counted, or an amount to add or remove. */
+  mode: CorrectionMode;
   itemId: string;
   unitId: string;
-  countedQuantity: number | null;
+  quantity: number | null;
   note: string;
 }
+
+interface SheetLine {
+  itemId: string;
+  unitId: string;
+  counted: number | null;
+}
+
+const round3 = (value: number): number => Math.round(value * 1000) / 1000;
+
+const isFilled = (value: number | null | undefined): value is number => `${value ?? ''}`.trim() !== '';
 
 @Component({
   selector: 'app-inventory-stock',
@@ -127,7 +141,10 @@ interface CountDraft {
           }
           @if (canAdjust()) {
             <button class="btn btn-secondary" type="button" (click)="openCount()" [disabled]="!activeItems().length || !location()">
-              <app-icon name="edit" /> {{ 'Count correction' | t }}
+              <app-icon name="edit" /> {{ 'Correct stock' | t }}
+            </button>
+            <button class="btn btn-secondary" type="button" (click)="openSheet()" [disabled]="!activeItems().length || !location()">
+              <app-icon name="check-circle" /> {{ 'Stock count' | t }}
             </button>
             <button class="btn btn-primary" type="button" (click)="openOpening()" [disabled]="!store.inventoryItems().length || !location()">
               <app-icon name="plus" /> {{ 'Opening stock' | t }}
@@ -248,7 +265,7 @@ interface CountDraft {
               @if (threshold() > 0) {
                 <strong>{{ money(threshold()) }} ETB</strong>
               } @else {
-                <strong>{{ 'Every count correction needs approval' | t }}</strong>
+                <strong>{{ 'All waste, counts and corrections need approval' | t }}</strong>
               }
               @if (pendingCount()) {
                 · <span class="pill no-dot pill-amber">{{ pendingCount() }} {{ 'waiting approval' | t }}</span>
@@ -338,8 +355,8 @@ interface CountDraft {
                 <tr>
                   <td colspan="8">
                     <div class="empty">
-                      <strong>{{ 'No waste or count corrections yet' | t }}</strong>
-                      <span>{{ 'Waste you record and count corrections for this store appear here.' | t }}</span>
+                      <strong>{{ 'No waste, counts or corrections yet' | t }}</strong>
+                      <span>{{ 'Waste, counts and corrections recorded for this store appear here.' | t }}</span>
                     </div>
                   </td>
                 </tr>
@@ -419,7 +436,7 @@ interface CountDraft {
           <div class="modal-head">
             <div>
               <h3 id="waste-title">{{ 'Record waste' | t }}</h3>
-              <p>{{ 'Spoiled, damaged or lost stock is removed from this store immediately.' | t }}</p>
+              <p>{{ 'Spoiled, damaged or lost stock is removed from this store.' | t }}</p>
             </div>
             <button class="modal-close" type="button" [attr.aria-label]="'Close' | t" (click)="closeWaste()">
               <app-icon name="x" />
@@ -457,6 +474,16 @@ interface CountDraft {
                 <input id="waste-note" class="input" [(ngModel)]="wasteDraft.note" maxlength="300" [placeholder]="'Spoiled, damaged, lost…' | t" />
               </div>
               <span class="hint">{{ 'On hand at' | t }} {{ location()?.name }}: {{ onHand(wasteDraft.itemId) }}</span>
+              @if (planFor('remove', wasteDraft.itemId, wasteDraft.unitId, wasteDraft.quantity); as plan) {
+                @if (plan.deltaBase !== 0) {
+                  <span class="hint">
+                    @if (plan.value > 0) {
+                      {{ 'Value' | t }}: {{ money(plan.value) }} ETB ·
+                    }
+                    {{ (plan.waits ? 'This will be sent for approval before stock changes.' : 'This waste will be posted immediately.') | t }}
+                  </span>
+                }
+              }
             </div>
           </div>
           <div class="modal-foot">
@@ -474,8 +501,10 @@ interface CountDraft {
         <div class="modal" role="dialog" aria-modal="true" aria-labelledby="count-title" (click)="$event.stopPropagation()">
           <div class="modal-head">
             <div>
-              <h3 id="count-title">{{ 'Count correction' | t }}</h3>
-              <p>{{ 'Enter what you actually counted. The difference adjusts the stock.' | t }}</p>
+              <h3 id="count-title">{{ 'Correct stock' | t }}</h3>
+              <p>
+                {{ (countDraft.mode === 'count' ? 'Enter what you actually counted. The difference adjusts the stock.' : 'Enter how much to add or remove, and say why.') | t }}
+              </p>
             </div>
             <button class="modal-close" type="button" [attr.aria-label]="'Close' | t" (click)="closeCount()">
               <app-icon name="x" />
@@ -486,6 +515,16 @@ interface CountDraft {
               @if (countError()) {
                 <p class="error-text" role="alert">{{ countError() }}</p>
               }
+              <div class="seg" role="group" [attr.aria-label]="'Type of correction' | t">
+                @for (mode of correctionModes; track mode.value) {
+                  <button
+                    type="button"
+                    [class.active]="countDraft.mode === mode.value"
+                    [attr.aria-pressed]="countDraft.mode === mode.value"
+                    (click)="countDraft.mode = mode.value"
+                  >{{ mode.label | t }}</button>
+                }
+              </div>
               <div class="field">
                 <label class="label" for="count-item">{{ 'Item' | t }}</label>
                 <select id="count-item" class="select" [(ngModel)]="countDraft.itemId" (ngModelChange)="onCountItemChange()">
@@ -504,12 +543,12 @@ interface CountDraft {
                   </select>
                 </div>
                 <div class="field">
-                  <label class="label" for="count-qty">{{ 'Counted quantity' | t }}</label>
-                  <input id="count-qty" class="input" type="number" min="0" step="0.001" [(ngModel)]="countDraft.countedQuantity" />
+                  <label class="label" for="count-qty">{{ (countDraft.mode === 'count' ? 'Counted quantity' : 'Quantity') | t }}</label>
+                  <input id="count-qty" class="input" type="number" min="0" step="0.001" [(ngModel)]="countDraft.quantity" />
                 </div>
               </div>
               <div class="field">
-                <label class="label" for="count-note">{{ 'Reason or note (optional)' | t }}</label>
+                <label class="label" for="count-note">{{ (countDraft.mode === 'count' ? 'Reason or note (optional)' : 'Reason') | t }}</label>
                 <input id="count-note" class="input" [(ngModel)]="countDraft.note" maxlength="300" [placeholder]="'Monthly count, spillage…' | t" />
               </div>
               <span class="hint">{{ 'On hand at' | t }} {{ location()?.name }}: {{ onHand(countDraft.itemId) }}</span>
@@ -531,7 +570,91 @@ interface CountDraft {
           <div class="modal-foot">
             <button class="btn btn-ghost" type="button" (click)="closeCount()">{{ 'Cancel' | t }}</button>
             <button class="btn btn-primary" type="button" [disabled]="countBusy()" (click)="saveCount()">
-              <app-icon name="check" /> {{ countBusy() ? ('Saving…' | t) : ('Save count' | t) }}
+              <app-icon name="check" /> {{ countBusy() ? ('Saving…' | t) : ('Save correction' | t) }}
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+
+    @if (sheetOpen()) {
+      <div class="modal-backdrop">
+        <div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+          <div class="modal-head">
+            <div>
+              <h3 id="sheet-title">{{ 'Stock count' | t }} · {{ location()?.name }}</h3>
+              <p>{{ 'Fill in what you counted. Items left empty are not changed.' | t }}</p>
+            </div>
+            <button class="modal-close" type="button" [attr.aria-label]="'Close' | t" (click)="closeSheet()">
+              <app-icon name="x" />
+            </button>
+          </div>
+          <div class="modal-body">
+            <div class="stack">
+              @if (sheetError()) {
+                <p class="error-text" role="alert">{{ sheetError() }}</p>
+              }
+              <div class="table-wrap">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th>{{ 'Item' | t }}</th>
+                      <th class="t-right">{{ 'On hand' | t }}</th>
+                      <th>{{ 'Counted quantity' | t }}</th>
+                      <th class="t-right">{{ 'Difference' | t }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (line of sheet; track line.itemId) {
+                      <tr>
+                        <td><strong>{{ itemName(line.itemId) }}</strong></td>
+                        <td class="t-right">{{ onHandQuantity(line.itemId) }} {{ baseUnit(line.itemId) }}</td>
+                        <td>
+                          <div class="row" style="gap: 6px">
+                            <input
+                              class="input"
+                              style="width: 110px"
+                              type="number"
+                              min="0"
+                              step="0.001"
+                              [attr.aria-label]="('Counted quantity' | t) + ': ' + itemName(line.itemId)"
+                              [(ngModel)]="line.counted"
+                            />
+                            <select
+                              class="select"
+                              style="width: auto"
+                              [attr.aria-label]="('Unit' | t) + ': ' + itemName(line.itemId)"
+                              [(ngModel)]="line.unitId"
+                            >
+                              @for (unit of draftUnits(line.itemId); track unit.unitId) {
+                                <option [ngValue]="unit.unitId">{{ unit.code }}</option>
+                              }
+                            </select>
+                          </div>
+                        </td>
+                        <td class="t-right">
+                          @if (planFor('count', line.itemId, line.unitId, line.counted); as plan) {
+                            <strong>{{ plan.deltaBase > 0 ? '+' : '' }}{{ plan.deltaBase }} {{ plan.baseUnitCode }}</strong>
+                            @if (plan.waits && plan.deltaBase !== 0) {
+                              <div class="tiny muted">{{ 'Needs approval' | t }}</div>
+                            }
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              <div class="field">
+                <label class="label" for="sheet-note">{{ 'Reason or note (optional)' | t }}</label>
+                <input id="sheet-note" class="input" [(ngModel)]="sheetNote" maxlength="300" [placeholder]="'Monthly count, spillage…' | t" />
+              </div>
+            </div>
+          </div>
+          <div class="modal-foot">
+            <button class="btn btn-ghost" type="button" (click)="closeSheet()">{{ 'Cancel' | t }}</button>
+            <button class="btn btn-primary" type="button" [disabled]="sheetBusy()" (click)="saveSheet()">
+              <app-icon name="check" /> {{ sheetBusy() ? ('Saving…' | t) : ('Save count' | t) }}
             </button>
           </div>
         </div>
@@ -544,7 +667,7 @@ interface CountDraft {
           <div class="modal-head">
             <div>
               <h3 id="threshold-title">{{ 'Adjustment approval threshold (ETB)' | t }}</h3>
-              <p>{{ 'Count corrections above this value wait for approval. Waste is always recorded immediately.' | t }}</p>
+              <p>{{ 'Waste, counts and corrections above this value wait for approval.' | t }}</p>
             </div>
             <button class="modal-close" type="button" [attr.aria-label]="'Close' | t" (click)="closeThreshold()">
               <app-icon name="x" />
@@ -559,7 +682,7 @@ interface CountDraft {
                 <label class="label" for="threshold-value">{{ 'Threshold (ETB)' | t }}</label>
                 <input id="threshold-value" class="input" type="number" min="0" step="0.01" [(ngModel)]="thresholdDraft" />
                 <span class="hint">
-                  {{ 'Zero means every count correction waits for approval. People with the approval permission can still post and approve corrections.' | t }}
+                  {{ 'Zero means all waste, counts and corrections wait for approval. What people with the approval permission record themselves is posted immediately.' | t }}
                 </span>
               </div>
             </div>
@@ -597,7 +720,18 @@ export class InventoryStockPage implements OnInit {
   protected readonly countOpen = signal(false);
   protected readonly countBusy = signal(false);
   protected readonly countError = signal('');
-  protected countDraft: CountDraft = { itemId: '', unitId: '', countedQuantity: null, note: '' };
+  protected countDraft: CountDraft = { mode: 'count', itemId: '', unitId: '', quantity: null, note: '' };
+  protected readonly correctionModes: { value: CorrectionMode; label: string }[] = [
+    { value: 'count', label: 'I counted it' },
+    { value: 'add', label: 'Add stock' },
+    { value: 'remove', label: 'Remove stock' },
+  ];
+
+  protected readonly sheetOpen = signal(false);
+  protected readonly sheetBusy = signal(false);
+  protected readonly sheetError = signal('');
+  protected sheet: SheetLine[] = [];
+  protected sheetNote = '';
 
   protected readonly thresholdOpen = signal(false);
   protected readonly thresholdBusy = signal(false);
@@ -620,7 +754,7 @@ export class InventoryStockPage implements OnInit {
     return this.fullStock().filter((row) => {
       if (term && !`${row.itemName} ${row.itemNameAm ?? ''} ${row.sku ?? ''}`.toLowerCase().includes(term)) return false;
       if (hideZero && row.quantity === 0) return false;
-      if (lowOnly && !(row.minQuantity > 0 && row.quantity <= row.minQuantity)) return false;
+      if (lowOnly && !row.isLow) return false;
       return true;
     });
   });
@@ -667,7 +801,8 @@ export class InventoryStockPage implements OnInit {
   }
 
   protected kindLabel(row: StockAdjustment): string {
-    return row.kind === 'WASTE' ? translate('Waste') : translate('Count correction');
+    if (row.kind === 'WASTE') return translate('Waste');
+    return translate(row.kind === 'CORRECTION' ? 'Correction' : 'Count');
   }
 
   protected when(value: string): string {
@@ -848,16 +983,17 @@ export class InventoryStockPage implements OnInit {
     }
 
     this.closeWaste();
-    this.toast.show(translate('Waste recorded'));
+    this.toast.show(translate(result.data.status === 'PENDING' ? 'Waste sent for approval' : 'Waste recorded'));
     await this.reload();
   }
 
   protected openCount(): void {
     const item = this.activeItems()[0] ?? this.store.inventoryItems()[0];
     this.countDraft = {
+      mode: 'count',
       itemId: item?.id ?? '',
       unitId: defaultUnitId(item?.units),
-      countedQuantity: null,
+      quantity: null,
       note: '',
     };
     this.countError.set('');
@@ -874,43 +1010,60 @@ export class InventoryStockPage implements OnInit {
     this.countDraft.unitId = defaultUnitId(item?.units);
   }
 
-  protected countPlan(): { deltaBase: number; value: number; baseUnitCode: string; waits: boolean } | null {
+  protected countPlan() {
     const draft = this.countDraft;
-    if (draft.countedQuantity === null || draft.countedQuantity === undefined || `${draft.countedQuantity}`.trim() === '') {
-      return null;
-    }
-    const item = this.store.inventoryItems().find((i) => i.id === draft.itemId);
-    const unit = item?.units.find((u) => u.unitId === draft.unitId);
-    const counted = Number(draft.countedQuantity);
-    if (!item || !unit || Number.isNaN(counted) || counted < 0) return null;
+    return this.planFor(draft.mode, draft.itemId, draft.unitId, draft.quantity);
+  }
 
-    const countedBase = Math.round(counted * unit.factorToBase * 1000) / 1000;
-    const row = this.fullStock().find((r) => r.itemId === draft.itemId);
-    const onHandBase = row?.quantity ?? 0;
-    const deltaBase = Math.round((countedBase - onHandBase) * 1000) / 1000;
-    const value = Math.round(Math.abs(deltaBase) * (row?.averageCost ?? 0) * 100) / 100;
+  /** What saving would do, by the same rule as the API. */
+  protected planFor(
+    mode: CorrectionMode,
+    itemId: string,
+    unitId: string,
+    entered: number | null,
+  ): { deltaBase: number; value: number; baseUnitCode: string; waits: boolean } | null {
+    if (!isFilled(entered)) return null;
+    const item = this.store.inventoryItems().find((i) => i.id === itemId);
+    const unit = item?.units.find((u) => u.unitId === unitId);
+    const quantity = Number(entered);
+    if (!item || !unit || Number.isNaN(quantity) || quantity < 0) return null;
+
+    const base = round3(quantity * unit.factorToBase);
+    const row = this.fullStock().find((r) => r.itemId === itemId);
+    const deltaBase = mode === 'count' ? round3(base - (row?.quantity ?? 0)) : mode === 'add' ? base : -base;
+    const unitCost = row?.averageCost ?? 0;
+    const value = Math.round(Math.abs(deltaBase) * unitCost * 100) / 100;
     const threshold = this.threshold();
-    const needsApproval = threshold <= 0 || value > threshold;
+    const needsApproval = threshold <= 0 || unitCost <= 0 || value > threshold;
     return { deltaBase, value, baseUnitCode: item.baseUnitCode, waits: needsApproval && !this.canApprove() };
   }
 
   protected async saveCount(): Promise<void> {
     if (this.countBusy()) return;
 
-    const draft = this.countDraft;
+    const { mode, itemId, unitId, ...draft } = this.countDraft;
     const location = this.location();
-    const counted = Number(draft.countedQuantity);
+    const quantity = Number(draft.quantity);
+    const note = draft.note.trim();
 
     if (!location) {
       this.countError.set(translate('This inventory location is unavailable.'));
       return;
     }
-    if (!draft.itemId || !draft.unitId) {
+    if (!itemId || !unitId) {
       this.countError.set(translate('Choose an item and a unit.'));
       return;
     }
-    if (draft.countedQuantity === null || draft.countedQuantity === undefined || Number.isNaN(counted) || counted < 0) {
+    if (mode === 'count' && (!isFilled(draft.quantity) || !(quantity >= 0))) {
       this.countError.set(translate('Enter the counted quantity.'));
+      return;
+    }
+    if (mode !== 'count' && !(quantity > 0)) {
+      this.countError.set(translate('Enter a quantity greater than zero.'));
+      return;
+    }
+    if (mode !== 'count' && !note) {
+      this.countError.set(translate('Say why the stock is being corrected.'));
       return;
     }
     if (this.countPlan()?.deltaBase === 0) {
@@ -920,13 +1073,15 @@ export class InventoryStockPage implements OnInit {
 
     this.countError.set('');
     this.countBusy.set(true);
-    const result = await this.store.recordInventoryCountCorrection({
-      locationId: location.id,
-      itemId: draft.itemId,
-      unitId: draft.unitId,
-      countedQuantity: counted,
-      note: draft.note.trim() || null,
-    });
+    const target = { locationId: location.id, itemId, unitId };
+    const result =
+      mode === 'count'
+        ? await this.store.recordInventoryCountCorrection({ ...target, countedQuantity: quantity, note: note || null })
+        : await this.store.recordInventoryCorrection({
+            ...target,
+            quantityChange: mode === 'add' ? quantity : -quantity,
+            note,
+          });
     this.countBusy.set(false);
 
     if (!result.ok) {
@@ -935,12 +1090,75 @@ export class InventoryStockPage implements OnInit {
     }
 
     this.closeCount();
+    this.toast.show(translate(result.data.status === 'PENDING' ? 'Correction sent for approval' : 'Correction posted'));
+    await this.reload();
+  }
+
+  protected openSheet(): void {
+    this.sheet = this.activeItems().map((item) => ({ itemId: item.id, unitId: defaultUnitId(item.units), counted: null }));
+    this.sheetNote = '';
+    this.sheetError.set('');
+    this.sheetOpen.set(true);
+  }
+
+  protected closeSheet(): void {
+    this.sheetOpen.set(false);
+    this.sheetError.set('');
+  }
+
+  protected async saveSheet(): Promise<void> {
+    const location = this.location();
+    if (this.sheetBusy() || !location) return;
+
+    const counted = this.sheet.filter((line) => isFilled(line.counted));
+    if (!counted.length) {
+      this.sheetError.set(translate('Enter at least one counted quantity.'));
+      return;
+    }
+    if (counted.some((line) => !(Number(line.counted) >= 0))) {
+      this.sheetError.set(translate('Enter an amount of zero or more.'));
+      return;
+    }
+    if (counted.every((line) => this.planFor('count', line.itemId, line.unitId, line.counted)?.deltaBase === 0)) {
+      this.closeSheet();
+      this.toast.show(translate('Everything you counted matches the stock.'));
+      return;
+    }
+
+    this.sheetError.set('');
+    this.sheetBusy.set(true);
+    const result = await this.store.recordInventoryStockCount({
+      locationId: location.id,
+      note: this.sheetNote.trim() || null,
+      lines: counted.map((line) => ({ itemId: line.itemId, unitId: line.unitId, countedQuantity: Number(line.counted) })),
+    });
+    this.sheetBusy.set(false);
+
+    if (!result.ok) {
+      this.sheetError.set(result.error);
+      return;
+    }
+
+    this.closeSheet();
+    const waiting = result.data.filter((row) => row.status === 'PENDING').length;
     this.toast.show(
-      result.data.status === 'PENDING'
-        ? translate('Count correction sent for approval')
-        : translate('Count correction posted'),
+      waiting
+        ? translate('Count saved. {count} differences wait for approval.', { count: waiting })
+        : translate('Count saved and stock updated'),
     );
     await this.reload();
+  }
+
+  protected itemName(itemId: string): string {
+    return this.store.inventoryItems().find((i) => i.id === itemId)?.name ?? '';
+  }
+
+  protected baseUnit(itemId: string): string {
+    return this.store.inventoryItems().find((i) => i.id === itemId)?.baseUnitCode ?? '';
+  }
+
+  protected onHandQuantity(itemId: string): number {
+    return this.fullStock().find((r) => r.itemId === itemId)?.quantity ?? 0;
   }
 
   protected async approveAdjustment(row: StockAdjustment): Promise<void> {
@@ -1012,6 +1230,7 @@ export class InventoryStockPage implements OnInit {
     if (this.openingOpen()) this.closeOpening();
     else if (this.wasteOpen()) this.closeWaste();
     else if (this.countOpen()) this.closeCount();
+    else if (this.sheetOpen()) this.closeSheet();
     else if (this.thresholdOpen()) this.closeThreshold();
   }
 

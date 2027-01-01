@@ -455,6 +455,7 @@ public class PlatformService : IPlatformService
             target.WebhookSecret = source.WebhookSecret;
             target.TelebirrNumber = source.TelebirrNumber;
             target.CbeAccountNumber = source.CbeAccountNumber;
+            target.ProviderAccountsJson = source.ProviderAccountsJson;
             target.AccountHolderName = source.AccountHolderName;
             target.PaymentQrUrl = source.PaymentQrUrl;
             target.InventoryBlockNegativeStock = source.InventoryBlockNegativeStock;

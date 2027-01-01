@@ -242,6 +242,7 @@ public class RestaurantDbContext : DbContext
             entity.Property(s => s.WebhookSecret).HasMaxLength(250);
             entity.Property(s => s.TelebirrNumber).HasMaxLength(30);
             entity.Property(s => s.CbeAccountNumber).HasMaxLength(30);
+            entity.Property(s => s.ProviderAccountsJson).IsRequired().HasMaxLength(1000).HasDefaultValue("{}");
             entity.Property(s => s.AccountHolderName).HasMaxLength(120);
             entity.Property(s => s.PaymentQrUrl).HasMaxLength(400);
             entity.Property(s => s.InventoryAdjustmentApprovalThreshold).HasPrecision(18, 2);
@@ -268,6 +269,7 @@ public class RestaurantDbContext : DbContext
             entity.Property(p => p.Name).IsRequired().HasMaxLength(80);
             entity.Property(p => p.Kind).IsRequired().HasMaxLength(20);
             entity.Property(p => p.ProbeUrl).HasMaxLength(400);
+            entity.Property(p => p.IsIntegrated).HasDefaultValue(false);
             entity.Property(p => p.IsAvailable).HasDefaultValue(true);
             entity.HasIndex(p => p.Code).IsUnique();
         });
@@ -373,7 +375,7 @@ public class RestaurantDbContext : DbContext
         {
             entity.HasKey(a => a.Id);
             entity.Property(a => a.Kind).HasConversion<string>().HasMaxLength(30);
-            entity.Property(a => a.Status).HasConversion<string>().HasMaxLength(20);
+            entity.Property(a => a.Status).HasConversion<string>().HasMaxLength(20).IsConcurrencyToken();
             entity.Property(a => a.QuantityDelta).HasPrecision(18, 3);
             entity.Property(a => a.UnitCost).HasPrecision(18, 4);
             entity.Property(a => a.Value).HasPrecision(18, 2);

@@ -56,6 +56,12 @@ public class PaymentService : IPaymentService
         _logger = logger;
     }
 
+    private static void EnsureRestaurantAccountConfigured(string bank, string? expectedAccount)
+    {
+        if (ChekiBankCodes.TryGetApiCode(bank, out _) && string.IsNullOrWhiteSpace(expectedAccount))
+            throw new ServiceUnavailableException(bank, "the restaurant's receiving account is not configured.");
+    }
+
     public async Task<PaymentResponse> InitiatePaymentAsync(InitiatePaymentRequest request, CancellationToken ct = default)
     {
         var initiatorId = _currentUserService.RequireUserId();
@@ -245,6 +251,52 @@ public class PaymentService : IPaymentService
         ? parsed
         : throw new ValidationException("Method", "Method must be CASH, QR_SCAN, PHONE_PUSH, or USSD.");
 
+    private static PaymentMethod MethodForBank(string bank)
+    {
+        if (bank == WireFormat.BankCbe) return PaymentMethod.Cbe;
+        if (bank == WireFormat.BankTelebirr) return PaymentMethod.Telebirr;
+        return ChekiBankCodes.TryGetPaymentMethod(bank, out var method)
+            ? method
+            : throw new ValidationException("Method", "Select a supported bank or wallet.");
+    }
+
+    private static string BankName(string bank) => bank switch
+    {
+        WireFormat.BankCbe => "Commercial Bank of Ethiopia",
+        WireFormat.BankTelebirr => "Telebirr",
+        "BOA" => "Bank of Abyssinia",
+        "DASHEN" => "Dashen Bank",
+        "AWASH" => "Awash Bank",
+        "ZEMEN" => "Zemen Bank",
+        "CBE_BIRR" => "CBE Birr",
+        "SIINQEE" => "Siinqee Bank",
+        "EBIRR" => "eBirr",
+        "WEGAGEN" => "Wegagen Bank",
+        "KAAFI" => "KAAFI",
+        "ABAY" => "Abay Bank",
+        "AMHARA" => "Amhara Bank",
+        "BUNNA" => "Bunna International Bank",
+        "ZAMZAM" => "ZamZam Bank",
+        "HIJRA" => "Hijra Bank",
+        _ => bank
+    };
+
+    private static void RequireReceiptTimestamp(BankReceipt receipt)
+    {
+        if (ChekiBankCodes.TryGetApiCode(receipt.Bank, out _) && receipt.TransactionDate is null)
+            throw new ConflictException("Cheki did not provide a precise payment date and time. This receipt cannot be safely settled.");
+    }
+
+    private async Task EnsureReceiptProviderAvailableAsync(string code, CancellationToken ct)
+    {
+        var provider = await _dbContext.PaymentProviderSettings.AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Code == code, ct);
+        if (provider is null && !ChekiBankCodes.TryGetApiCode(code, out _))
+            return;
+        if (provider is not { IsIntegrated: true, IsAvailable: true })
+            throw new ValidationException("Method", $"{provider?.Name ?? code} receipt payments are not enabled by the platform administrator.");
+    }
+
     // QR and phone push settle through Arif Pay, so they follow that registry entry.
     // Methods without a row (cash) keep working so a missing seed cannot break the till.
     private async Task EnsureProviderAvailableAsync(PaymentMethod method, CancellationToken ct)
@@ -310,16 +362,25 @@ public class PaymentService : IPaymentService
         {
             Method = request.Method,
             ReceiptUrl = request.ReceiptUrl,
-            // Older preview clients may send both; the captured receipt link wins.
-            TransactionNumber = string.IsNullOrWhiteSpace(request.ReceiptUrl) ? request.TransactionNumber : null
+            QrData = request.QrData,
+            AccountNumber = request.AccountNumber,
+            PhoneNumber = request.PhoneNumber,
+            // Older preview clients may send both; a captured QR or receipt link wins.
+            TransactionNumber = string.IsNullOrWhiteSpace(request.ReceiptUrl) && string.IsNullOrWhiteSpace(request.QrData)
+                ? request.TransactionNumber : null
         };
         var input = BankReceiptInput.Resolve(bankRequest);
         var settings = await _dbContext.RestaurantSettings.AsNoTracking().FirstOrDefaultAsync(ct);
+        await EnsureReceiptProviderAvailableAsync(input.Bank, ct);
+        var expectedAccount = ReceiptRecipient.ExpectedAccount(input.Bank, settings);
+        EnsureRestaurantAccountConfigured(input.Bank, expectedAccount);
+        bankRequest.AccountNumber ??= expectedAccount;
         var receipt = await _bankReceiptVerifier.VerifyAsync(bankRequest, settings?.CbeAccountNumber, ct);
         if (receipt.Bank != input.Bank) throw new ConflictException("The bank returned a receipt for a different payment method.");
         BankReceiptParser.Validate(receipt, requireStatus: receipt.Bank == WireFormat.BankTelebirr);
+        RequireReceiptTimestamp(receipt);
         ReceiptRecipient.Validate(receipt, settings);
-        var method = receipt.Bank == WireFormat.BankCbe ? PaymentMethod.Cbe : PaymentMethod.Telebirr;
+        var method = MethodForBank(receipt.Bank);
         var duplicate = await _dbContext.Payments.AsNoTracking().AnyAsync(p => p.Method == method
             && (p.ReceiptReference == receipt.Reference || p.ReceiptUrl == receipt.ReceiptUrl)
             && (p.Status == PaymentGatewayStatus.Paid || p.Status == PaymentGatewayStatus.Refunded || p.Status == PaymentGatewayStatus.Transferred), ct);
@@ -333,7 +394,7 @@ public class PaymentService : IPaymentService
             Currency = receipt.Currency,
             PayerName = receipt.PayerName,
             Bank = receipt.Bank,
-            BankName = receipt.Bank == WireFormat.BankCbe ? "Commercial Bank of Ethiopia" : "Telebirr",
+            BankName = receipt.BankName ?? BankName(receipt.Bank),
             ReceiptStatus = receipt.Status,
             TransactionDate = receipt.TransactionDate,
             Message = duplicate ? "This bank receipt has already been used for another payment."
@@ -356,8 +417,10 @@ public class PaymentService : IPaymentService
             Method = request.Method,
             QrData = request.QrData,
             ReceiptUrl = request.ReceiptUrl,
-            TransactionNumber = string.IsNullOrWhiteSpace(request.QrData) && !string.IsNullOrWhiteSpace(request.ReceiptUrl)
-                ? null : request.TransactionNumber
+            AccountNumber = request.AccountNumber,
+            PhoneNumber = request.PhoneNumber,
+            TransactionNumber = string.IsNullOrWhiteSpace(request.QrData) && string.IsNullOrWhiteSpace(request.ReceiptUrl)
+                ? request.TransactionNumber : null
         };
         var input = BankReceiptInput.Resolve(bankRequest);
         Bill bill;
@@ -425,17 +488,24 @@ public class PaymentService : IPaymentService
         if (!WaiterMayCollect(session, bill, session.Orders.ToList(), initiatorId))
             throw new ForbiddenException("You can only collect payment for your own orders or table sessions.");
         var settings = await _dbContext.RestaurantSettings.AsNoTracking().FirstOrDefaultAsync(ct);
-        var method = input.Bank == WireFormat.BankCbe ? PaymentMethod.Cbe : PaymentMethod.Telebirr;
+        var method = MethodForBank(input.Bank);
+        await EnsureReceiptProviderAvailableAsync(input.Bank, ct);
+        var expectedAccount = ReceiptRecipient.ExpectedAccount(input.Bank, settings);
+        EnsureRestaurantAccountConfigured(input.Bank, expectedAccount);
+        bankRequest.AccountNumber ??= expectedAccount;
+        if (input.Bank == "CBE_BIRR" && string.IsNullOrWhiteSpace(bankRequest.PhoneNumber))
+            throw new ValidationException("PhoneNumber", "The payer's phone number is required to verify a CBE Birr receipt.");
         var suffix = input.AccountSuffix ?? new string((settings?.CbeAccountNumber ?? "").Where(char.IsAsciiDigit).TakeLast(8).ToArray());
         var sourceUrl = input.Bank == WireFormat.BankTelebirr ? $"https://transactioninfo.ethiotelecom.et/receipt/{Uri.EscapeDataString(input.Reference)}"
             : input.Legacy ? $"https://apps.cbe.com.et:100/?id={Uri.EscapeDataString(input.Reference)}{suffix}"
-            : $"https://mbreciept.cbe.com.et/{Uri.EscapeDataString(input.Reference)}";
+            : input.Bank == WireFormat.BankCbe ? $"https://mbreciept.cbe.com.et/{Uri.EscapeDataString(input.Reference)}"
+            : null;
         if (bill.Status == BillStatus.Paid)
         {
             var repeated = await _dbContext.Payments.Include(p => p.Order).AsNoTracking()
                 .FirstOrDefaultAsync(p => p.BillId == bill.Id && p.Method == method && p.Status == PaymentGatewayStatus.Paid
                     && p.VerificationStatus == PaymentVerificationStatus.Verified
-                    && (p.ReceiptReference == input.Reference || p.ReceiptUrl == sourceUrl), ct);
+                    && (p.ReceiptReference == input.Reference || (sourceUrl != null && p.ReceiptUrl == sourceUrl)), ct);
             if (repeated is not null) return MapPaymentToResponse(repeated, repeated.Order.OrderNumber);
         }
         if (bill.Status is BillStatus.Paid or BillStatus.Refunded or BillStatus.Voided
@@ -445,6 +515,7 @@ public class PaymentService : IPaymentService
         var receipt = await _bankReceiptVerifier.VerifyAsync(bankRequest, settings?.CbeAccountNumber, ct);
         if (receipt.Bank != input.Bank) throw new ConflictException("The bank returned a receipt for a different payment method.");
         BankReceiptParser.Validate(receipt, requireStatus: receipt.Bank == WireFormat.BankTelebirr);
+        RequireReceiptTimestamp(receipt);
         ReceiptRecipient.Validate(receipt, settings);
         // Payment can precede bill generation. SQL stores these existing timestamps in UTC.
         var startedAtUtc = billOrders.Select(o => o.CreatedAt).Append(session.OpenedAt).Min();

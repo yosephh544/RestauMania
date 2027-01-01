@@ -55,6 +55,7 @@ public static class WireFormat
         PaymentMethod.PhonePush => PaymentPhonePush,
         PaymentMethod.Telebirr => BankTelebirr,
         PaymentMethod.Cbe => BankCbe,
+        PaymentMethod.CbeBirr => "CBE_BIRR",
         _ => value.ToString().ToUpperInvariant()
     };
 

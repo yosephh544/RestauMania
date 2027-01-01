@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using RestaurantManagement.Implementation.Dtos.Payment;
 using RestaurantManagement.Infrustructure.Common.Exceptions;
@@ -11,14 +12,25 @@ public static class ReceiptRecipient
 {
     public static void Validate(BankReceipt receipt, RestaurantSettings? settings)
     {
-        var expected = receipt.Bank == WireFormat.BankCbe ? settings?.CbeAccountNumber : settings?.TelebirrNumber;
+        var expected = ExpectedAccount(receipt.Bank, settings);
         if (string.IsNullOrWhiteSpace(expected))
             throw new ServiceUnavailableException(receipt.Bank, "the restaurant's receiving account is not configured.");
-        var matches = Matches(receipt.ReceiverAccount, expected, receipt.ReceiverName, settings?.AccountHolderName, receipt.Bank == WireFormat.BankTelebirr);
+        var phone = receipt.Bank is WireFormat.BankTelebirr or "CBE_BIRR";
+        var matches = Matches(receipt.ReceiverAccount, expected, receipt.ReceiverName, settings?.AccountHolderName, phone);
         if (!matches && receipt.Bank == WireFormat.BankTelebirr && !string.IsNullOrWhiteSpace(settings?.CbeAccountNumber))
             matches = Matches(receipt.ReceiverBankAccount, settings.CbeAccountNumber, receipt.ReceiverBankAccountName, settings.AccountHolderName);
         if (!matches)
             throw new ConflictException("The bank receipt does not identify the restaurant's receiving account. Check the recipient and use a receipt that shows the receiving account.");
+    }
+
+    public static string? ExpectedAccount(string bank, RestaurantSettings? settings)
+    {
+        if (settings is null) return null;
+        if (bank == WireFormat.BankCbe) return settings.CbeAccountNumber;
+        if (bank == WireFormat.BankTelebirr) return settings.TelebirrNumber;
+        if (!ChekiBankCodes.TryGetApiCode(bank, out _)) return null;
+        var accounts = JsonSerializer.Deserialize<Dictionary<string, string?>>(settings.ProviderAccountsJson);
+        return accounts?.GetValueOrDefault(bank);
     }
 
     public static bool Matches(string? actual, string expected, string? actualName, string? expectedName, bool phone = false)

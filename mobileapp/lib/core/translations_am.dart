@@ -538,4 +538,9 @@ const amharicTranslations = <String, String>{
   'Unavailable': 'አይገኝም',
   'Unpaid': 'ያልተከፈለ',
   'Username': 'የተጠቃሚ ስም',
+  'Low stock': 'ዝቅተኛ ክምችት',
+  '{item}: this ticket needs {required}, {store} has {available}.':
+      '{item}፦ ይህ ትኬት {required} ይፈልጋል፣ በ{store} ያለው {available} ነው።',
+  '{item}: {left} left in {store}, minimum {minimum}.':
+      '{item}፦ በ{store} {left} ቀርቷል፣ ዝቅተኛው {minimum} ነው።',
 };

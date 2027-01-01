@@ -142,14 +142,16 @@ public class StationService : IStationService
 
         // Inventory owns recipe deduction; staging shares this unit of work so the
         // ticket and its consumption commit (or fail) together.
-        await _inventory.StageConsumptionAsync(order, startedItems, ct);
+        var stockWarnings = await _inventory.StageConsumptionAsync(order, startedItems, ct);
 
         OrderStatusRules.Recalculate(order, now);
 
         order.UpdatedAt = now;
         await SaveTicketAsync(ct);
 
-        return await _orderService.GetOrderByIdAsync(orderId, ct);
+        var response = await _orderService.GetOrderByIdAsync(orderId, ct);
+        response.StockWarnings = stockWarnings;
+        return response;
     }
 
     public async Task<OrderResponse> UpdateItemStatusAsync(PreparationStation station, Guid orderId, Guid itemId, UpdateStationOrderStatusRequest request, CancellationToken ct = default)
@@ -186,15 +188,18 @@ public class StationService : IStationService
 
         item.UpdatedAt = now;
 
+        List<StockWarningDto> stockWarnings = [];
         if (startedNow)
-            await _inventory.StageConsumptionAsync(order, new[] { item }, ct);
+            stockWarnings = await _inventory.StageConsumptionAsync(order, new[] { item }, ct);
 
         OrderStatusRules.Recalculate(order, now);
         order.UpdatedAt = now;
 
         await SaveTicketAsync(ct);
 
-        return await _orderService.GetOrderByIdAsync(orderId, ct);
+        var response = await _orderService.GetOrderByIdAsync(orderId, ct);
+        response.StockWarnings = stockWarnings;
+        return response;
     }
 
     public async Task CancelOrderAsync(PreparationStation station, Guid orderId, CancelOrderRequest request, CancellationToken ct = default)

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using RestaurantManagement.Implementation.Dtos.Orders;
 using RestaurantManagement.Implementation.Interfaces.Common;
 using RestaurantManagement.Implementation.Interfaces.Inventory;
 using RestaurantManagement.Infrustructure.Common.Exceptions;
@@ -29,7 +30,7 @@ public class InventoryConsumptionService : IOrderInventoryService
         _currentUserService = currentUserService;
     }
 
-    public async Task StageConsumptionAsync(
+    public async Task<List<StockWarningDto>> StageConsumptionAsync(
         Order order,
         IReadOnlyCollection<OrderItem> startedItems,
         CancellationToken ct = default)
@@ -39,14 +40,14 @@ public class InventoryConsumptionService : IOrderInventoryService
             .ToList();
 
         if (lines.Count == 0)
-            return;
+            return [];
 
         var settings = await _db.RestaurantSettings
             .AsNoTracking()
             .FirstOrDefaultAsync(ct);
 
         if (settings is null)
-            return;
+            return [];
 
         var allowed = await _db.Branches
             .IgnoreQueryFilters()
@@ -59,7 +60,7 @@ public class InventoryConsumptionService : IOrderInventoryService
             .FirstOrDefaultAsync(ct);
 
         if (!allowed)
-            return;
+            return [];
 
         var menuItemIds = lines.Select(i => i.MenuItemId).Distinct().ToList();
         var recipe = await _db.MenuItemRecipeLines
@@ -69,7 +70,7 @@ public class InventoryConsumptionService : IOrderInventoryService
             .ToListAsync(ct);
 
         if (recipe.Count == 0)
-            return;
+            return [];
 
         var startedIds = lines.Select(i => i.Id).ToList();
         var alreadyConsumed = await _db.StockTransactions
@@ -83,7 +84,7 @@ public class InventoryConsumptionService : IOrderInventoryService
 
         var pending = lines.Where(i => !alreadyConsumed.Contains(i.Id)).ToList();
         if (pending.Count == 0)
-            return;
+            return [];
 
         var recipeByMenu = recipe.ToLookup(l => l.MenuItemId);
         var requirements = pending
@@ -93,7 +94,7 @@ public class InventoryConsumptionService : IOrderInventoryService
             .ToList();
 
         if (requirements.Count == 0)
-            return;
+            return [];
 
         var store = await BranchStores.ForOrdersAsync(_db, ct)
             ?? throw new ConflictException(BranchStores.MissingStoreMessage);
@@ -107,21 +108,39 @@ public class InventoryConsumptionService : IOrderInventoryService
             .GroupBy(r => r.Line.InventoryItemId)
             .ToDictionary(g => g.Key, g => g.Sum(x => x.Quantity));
 
-        if (settings.InventoryBlockNegativeStock)
+        var warnings = new List<StockWarningDto>();
+        foreach (var (itemId, required) in totals)
         {
-            foreach (var (itemId, required) in totals)
+            var available = balances.TryGetValue(itemId, out var onHand) ? onHand.Quantity : 0m;
+            var item = requirements.First(r => r.Line.InventoryItemId == itemId).Line.InventoryItem;
+            var isShort = available < required;
+
+            if (isShort && settings.InventoryBlockNegativeStock)
             {
-                var available = balances.TryGetValue(itemId, out var balance) ? balance.Quantity : 0m;
-                if (available < required)
-                {
-                    var line = requirements.First(r => r.Line.InventoryItemId == itemId).Line;
-                    var name = line.InventoryItem?.Name ?? "Ingredient";
-                    var unit = line.InventoryItem?.BaseUnit?.Code ?? string.Empty;
-                    throw new ValidationException(
-                        "Stock",
-                        $"Not enough {name} in {store.Name}: available {available:0.###} {unit}, required {required:0.###} {unit}.");
-                }
+                var name = item?.Name ?? "Ingredient";
+                var unit = item?.BaseUnit?.Code ?? string.Empty;
+                throw new ValidationException(
+                    "Stock",
+                    $"Not enough {name} in {store.Name}: available {available:0.###} {unit}, required {required:0.###} {unit}.");
             }
+
+            // The minimum is announced once, by the ticket that reaches it.
+            var minimum = item?.MinQuantity ?? 0m;
+            var reachedMinimum = minimum > 0 && available > minimum && available - required <= minimum;
+            if (!isShort && !reachedMinimum)
+                continue;
+
+            warnings.Add(new StockWarningDto
+            {
+                ItemName = item?.Name ?? "Ingredient",
+                ItemNameAm = item?.NameAm,
+                StoreName = store.Name,
+                UnitCode = item?.BaseUnit?.Code ?? string.Empty,
+                Available = available,
+                Required = required,
+                MinQuantity = minimum,
+                IsShort = isShort
+            });
         }
 
         var now = DateTime.UtcNow;
@@ -166,5 +185,7 @@ public class InventoryConsumptionService : IOrderInventoryService
                 });
             }
         }
+
+        return warnings;
     }
 }

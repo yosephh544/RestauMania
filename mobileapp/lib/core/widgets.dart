@@ -516,6 +516,33 @@ void showError(BuildContext context, Object error) {
       content: AppText('$error'), duration: const Duration(seconds: 6)));
 }
 
+/// The ticket went ahead; this only tells the station what is running out.
+void showStockWarnings(BuildContext context, List<Json> warnings) {
+  if (warnings.isEmpty) return;
+  String amount(num value, Json warning) =>
+      '${NumberFormat('0.###').format(value)} ${warning['unitCode']}';
+  final lines = warnings.map((w) {
+    final available = w['available'] as num;
+    final required = w['required'] as num;
+    return context.t(
+        w['isShort'] == true
+            ? '{item}: this ticket needs {required}, {store} has {available}.'
+            : '{item}: {left} left in {store}, minimum {minimum}.',
+        parameters: {
+          'item': context.menuName(
+              '${w['itemName']}', w['itemNameAm'] as String? ?? ''),
+          'store': '${w['storeName']}',
+          'available': amount(available < 0 ? 0 : available, w),
+          'required': amount(required, w),
+          'left': amount(available - required, w),
+          'minimum': amount(w['minQuantity'] as num, w),
+        });
+  });
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text([context.t('Low stock'), ...lines].join('\n')),
+      duration: const Duration(seconds: 10)));
+}
+
 Future<bool> confirmAction(
         BuildContext context, String title, String message) async =>
     await showDialog<bool>(

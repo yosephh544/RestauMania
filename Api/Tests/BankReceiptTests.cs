@@ -44,6 +44,153 @@ public class BankReceiptTests
     }
 
     [Theory]
+    [InlineData("BOA", "boa")]
+    [InlineData("DASHEN", "dashen")]
+    [InlineData("CBE_BIRR", "cbebirr")]
+    [InlineData("HIJRA", "hijra")]
+    public void ResolvesChekiProviderCodes(string method, string chekiCode)
+    {
+        Assert.True(ChekiBankCodes.TryGetApiCode(method, out var actual));
+        Assert.Equal(chekiCode, actual);
+        Assert.Equal(method, BankReceiptInput.Resolve(new() { Method = method, TransactionNumber = "AB12345678" }).Bank);
+    }
+
+    [Fact]
+    public void ChekiReceiptUrlsMustBelongToTheSelectedBank()
+    {
+        var input = BankReceiptInput.Resolve(new()
+        {
+            Method = "BOA",
+            ReceiptUrl = "https://cs.bankofabyssinia.com/api/onlineSlip/getDetails/?id=AB12345678"
+        });
+        Assert.Equal("BOA", input.Bank);
+        Assert.Throws<ValidationException>(() => BankReceiptInput.Resolve(new()
+        {
+            Method = "BOA",
+            ReceiptUrl = "https://example.com/receipt/AB12345678"
+        }));
+        Assert.Throws<ValidationException>(() => BankReceiptInput.Resolve(new()
+        {
+            Method = "BOA",
+            ReceiptUrl = "https://cs.bankofabyssinia.com.evil.example/receipt/AB12345678"
+        }));
+    }
+
+    [Fact]
+    public async Task ChekiVerifiesSelectedBankAndUsesConfiguredBoaAccountSuffix()
+    {
+        string? submitted = null;
+        var responseBody = JsonSerializer.Serialize(new
+        {
+            success = true,
+            verified = true,
+            bank = "Bank of Abyssinia",
+            reference = "AB12345678",
+            amount = 100m,
+            currency = "ETB",
+            receiverName = "MAJETE CORNER",
+            receiverAccount = "1****6171",
+            date = "2026-11-23T12:00:00+03:00",
+            sourceUrl = "https://cheki.et/banks/boa"
+        });
+        var verifier = Verifier(new Handler(async (request, ct) =>
+        {
+            Assert.Equal("https://cheki.et/api/verify", request.RequestUri!.AbsoluteUri);
+            submitted = await request.Content!.ReadAsStringAsync(ct);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(responseBody) };
+        }));
+
+        var receipt = await verifier.VerifyAsync(new()
+        {
+            Method = "BOA",
+            TransactionNumber = "AB12345678",
+            AccountNumber = "1000000006171"
+        }, null);
+
+        using var payload = JsonDocument.Parse(submitted!);
+        Assert.Equal("boa", payload.RootElement.GetProperty("bank").GetString());
+        Assert.Equal("AB12345678", payload.RootElement.GetProperty("reference").GetString());
+        Assert.Equal("06171", payload.RootElement.GetProperty("accountNumber").GetString());
+        Assert.Equal("BOA", receipt.Bank);
+        Assert.Equal("Bank of Abyssinia", receipt.BankName);
+        Assert.Equal(100m, receipt.Amount);
+        Assert.Equal(new DateTime(2026, 11, 23, 9, 0, 0, DateTimeKind.Utc), receipt.TransactionDate);
+    }
+
+    [Fact]
+    public void ChekiMaskedReceiverMustMatchConfiguredProviderAccountAndHolder()
+    {
+        var receipt = new BankReceipt
+        {
+            Bank = "BOA",
+            Reference = "AB12345678",
+            ReceiptUrl = "https://cheki.et/banks/boa",
+            Amount = 100,
+            ReceiverName = "MAJETE CORNER",
+            ReceiverAccount = "1****6171"
+        };
+        var settings = new RestaurantSettings
+        {
+            ProviderAccountsJson = """{"BOA":"1000000006171"}""",
+            AccountHolderName = "MAJETE CORNER"
+        };
+
+        ReceiptRecipient.Validate(receipt, settings);
+        Assert.Throws<ConflictException>(() => ReceiptRecipient.Validate(receipt, new RestaurantSettings
+        {
+            ProviderAccountsJson = """{"BOA":"1000000006172"}""",
+            AccountHolderName = "MAJETE CORNER"
+        }));
+    }
+
+    [Fact]
+    public async Task ChekiDoesNotTreatDecodedOnlyReceiptsAsVerified()
+    {
+        var verifier = Verifier(new Handler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""{"success":true,"verified":false,"decodedOnly":true}""")
+        })));
+
+        await Assert.ThrowsAsync<ConflictException>(() => verifier.VerifyAsync(new()
+        {
+            Method = "BOA",
+            TransactionNumber = "AB12345678",
+            AccountNumber = "1000000006171"
+        }, null));
+    }
+
+    [Fact]
+    public async Task ChekiDateOnlyResponsesCannotPassReceiptFreshnessChecks()
+    {
+        var verifier = Verifier(new Handler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""{"success":true,"verified":true,"reference":"AB12345678","amount":100,"currency":"ETB","date":"2026-11-23"}""")
+        })));
+
+        var receipt = await verifier.VerifyAsync(new() { Method = "BOA", TransactionNumber = "AB12345678" }, null);
+
+        Assert.Null(receipt.TransactionDate);
+        Assert.Throws<ConflictException>(() =>
+            ReceiptTiming.Validate(receipt, new DateTime(2026, 11, 23, 8, 0, 0, DateTimeKind.Utc), new DateTime(2026, 11, 23, 9, 0, 0, DateTimeKind.Utc)));
+    }
+
+    [Fact]
+    public async Task ChekiRateLimitsAreReportedWithoutSettling()
+    {
+        var verifier = Verifier(new Handler((_, _) => Task.FromResult(new HttpResponseMessage((HttpStatusCode)429)
+        {
+            Content = new StringContent("""{"success":false}""")
+        })));
+
+        await Assert.ThrowsAsync<ServiceUnavailableException>(() => verifier.VerifyAsync(new()
+        {
+            Method = "BOA",
+            TransactionNumber = "AB12345678",
+            AccountNumber = "1000000006171"
+        }, null));
+    }
+
+    [Theory]
     [InlineData("https://example.com/?bank=ethiotelecom")]
     [InlineData("https://transactioninfo.ethiotelecom.et.evil.example/receipt/DET0SAMPLE")]
     [InlineData("https://user@mbreciept.cbe.com.et/v2-aB3dEfGh4JkLmN5pQrSt")]

@@ -493,6 +493,11 @@ namespace RestaurantManagement.Api.Migrations
                         .HasColumnType("bit")
                         .HasDefaultValue(true);
 
+                    b.Property<bool>("IsIntegrated")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -588,6 +593,13 @@ namespace RestaurantManagement.Api.Migrations
 
                     b.Property<bool>("PricesIncludeTax")
                         .HasColumnType("bit");
+
+                    b.Property<string>("ProviderAccountsJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasDefaultValue("{}");
 
                     b.Property<bool>("QrEnabled")
                         .HasColumnType("bit");
@@ -1777,6 +1789,7 @@ namespace RestaurantManagement.Api.Migrations
                         .HasColumnType("decimal(18,3)");
 
                     b.Property<string>("Status")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -25,6 +26,9 @@ public sealed class DirectBankReceiptVerifier(HttpClient http, IConfiguration co
     public async Task<BankReceipt> VerifyAsync(RecordDigitalPaymentRequest request, string? cbeAccount, CancellationToken ct = default)
     {
         var input = BankReceiptInput.Resolve(request);
+        if (ChekiBankCodes.TryGetApiCode(input.Bank, out var chekiBank))
+            return await VerifyWithChekiAsync(request, input, chekiBank, ct);
+
         // A legacy link's suffix is a bank lookup key for either the payer or receiver.
         // Restaurant ownership is checked against the receiver in the returned PDF.
         var suffix = input.AccountSuffix ?? new string((cbeAccount ?? "").Where(char.IsAsciiDigit).TakeLast(8).ToArray());
@@ -59,6 +63,127 @@ public sealed class DirectBankReceiptVerifier(HttpClient http, IConfiguration co
         catch (JsonException) { throw Unavailable(input); }
         catch (Exception error) when (error is not AppException && error is not OperationCanceledException)
         { throw Unavailable(input); }
+    }
+
+    private async Task<BankReceipt> VerifyWithChekiAsync(
+        RecordDigitalPaymentRequest request,
+        BankReceiptInput input,
+        string chekiBank,
+        CancellationToken ct)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(65));
+
+        var payload = new Dictionary<string, string> { ["bank"] = chekiBank };
+        if (!string.IsNullOrWhiteSpace(request.QrData))
+            payload["qrData"] = request.QrData.Trim();
+        else
+            payload["reference"] = input.Reference;
+        if (!string.IsNullOrWhiteSpace(request.AccountNumber))
+        {
+            var accountNumber = string.Concat(request.AccountNumber.Where(char.IsAsciiDigit));
+            if (input.Bank == "BOA")
+            {
+                if (accountNumber.Length < 5)
+                    throw new ValidationException("AccountNumber", "A BOA receiving account with at least five digits is required.");
+                accountNumber = accountNumber[^5..];
+            }
+            payload["accountNumber"] = accountNumber;
+        }
+        if (!string.IsNullOrWhiteSpace(request.PhoneNumber))
+            payload["phoneNumber"] = request.PhoneNumber.Trim();
+
+        try
+        {
+            using var message = new HttpRequestMessage(HttpMethod.Post, ChekiBankCodes.VerificationUrl)
+            {
+                Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
+            };
+            using var response = await http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+            if (response.Content.Headers.ContentLength is { } contentLength && contentLength > 32_768)
+                throw new ServiceUnavailableException("Cheki", "the verification response was too large.");
+
+            var body = await response.Content.ReadAsStringAsync(deadline.Token);
+            if (body.Length > 32_768)
+                throw new ServiceUnavailableException("Cheki", "the verification response was too large.");
+
+            if (!response.IsSuccessStatusCode)
+            {
+                if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.NotFound or HttpStatusCode.UnprocessableEntity)
+                    throw new ConflictException("Cheki could not verify this receipt. Check the provider, reference, and any required receipt details.");
+                if ((int)response.StatusCode == 429)
+                    throw new ServiceUnavailableException("Cheki", "the rate limit was reached. Wait briefly and try again.");
+                throw new ServiceUnavailableException("Cheki", $"verification returned HTTP {(int)response.StatusCode}.");
+            }
+
+            var result = JsonSerializer.Deserialize<ChekiVerificationResponse>(
+                body,
+                new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            if (result is null || !result.Success || !result.Verified)
+                throw new ConflictException("Cheki could not confirm this receipt with the provider.");
+            if (result.BankCode is not null && !result.BankCode.Equals(chekiBank, StringComparison.OrdinalIgnoreCase))
+                throw new ConflictException("Cheki returned a receipt for a different payment provider.");
+            if (result.Bank is not null && ChekiBankCodes.TryGetBankName(input.Bank, out var expectedBank) &&
+                !result.Bank.Equals(expectedBank, StringComparison.OrdinalIgnoreCase))
+                throw new ConflictException("Cheki returned a receipt for a different payment provider.");
+            if (string.IsNullOrWhiteSpace(result.Reference) || result.Amount is null)
+                throw new ServiceUnavailableException("Cheki", "the verified response was missing required receipt details.");
+
+            return new BankReceipt
+            {
+                Bank = input.Bank,
+                BankName = result.Bank ?? (ChekiBankCodes.TryGetBankName(input.Bank, out var bankName) ? bankName : input.Bank),
+                Reference = result.Reference,
+                ReceiptUrl = result.SourceUrl ?? $"https://cheki.et/banks/{chekiBank}",
+                Amount = result.Amount.Value,
+                Currency = result.Currency ?? "ETB",
+                PayerName = result.SenderName,
+                ReceiverName = result.ReceiverName,
+                ReceiverAccount = result.ReceiverAccount,
+                Status = result.TransactionStatus,
+                TransactionDate = ParseChekiDate(result.Date)
+            };
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new ServiceUnavailableException("Cheki", "verification timed out. The receipt has not been recorded.");
+        }
+        catch (HttpRequestException error)
+        {
+            throw new ServiceUnavailableException("Cheki", error.Message);
+        }
+        catch (JsonException error)
+        {
+            throw new ServiceUnavailableException("Cheki", $"the verification response was invalid: {error.Message}");
+        }
+    }
+
+    private static DateTime? ParseChekiDate(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value) ||
+            !System.Text.RegularExpressions.Regex.IsMatch(value, @"\d{1,2}:\d{2}", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromMilliseconds(200)) ||
+            !DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+            return null;
+        if (System.Text.RegularExpressions.Regex.IsMatch(value, @"(?:[Zz]|[+-]\d{2}:?\d{2})$", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromMilliseconds(200)))
+            return date.UtcDateTime;
+        return new DateTimeOffset(DateTime.SpecifyKind(date.DateTime, DateTimeKind.Unspecified), TimeSpan.FromHours(3)).UtcDateTime;
+    }
+
+    private sealed class ChekiVerificationResponse
+    {
+        public bool Success { get; init; }
+        public bool Verified { get; init; }
+        public string? BankCode { get; init; }
+        public string? Bank { get; init; }
+        public string? Reference { get; init; }
+        public decimal? Amount { get; init; }
+        public string? Currency { get; init; }
+        public string? SenderName { get; init; }
+        public string? ReceiverName { get; init; }
+        public string? ReceiverAccount { get; init; }
+        public string? TransactionStatus { get; init; }
+        public string? Date { get; init; }
+        public string? SourceUrl { get; init; }
     }
 
     private async Task<byte[]> Download(string endpoint, BankReceiptInput input, CancellationToken deadline, CancellationToken caller)

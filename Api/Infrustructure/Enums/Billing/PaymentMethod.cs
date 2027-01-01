@@ -10,5 +10,19 @@ public enum PaymentMethod
     Telebirr,
 
     /// <summary>Customer-to-restaurant CBE transfer confirmed with a bank receipt.</summary>
-    Cbe
+    Cbe,
+    Boa,
+    Dashen,
+    Awash,
+    Zemen,
+    CbeBirr,
+    Siinqee,
+    Ebirr,
+    Wegagen,
+    Kaafi,
+    Abay,
+    Amhara,
+    Bunna,
+    Zamzam,
+    Hijra
 }

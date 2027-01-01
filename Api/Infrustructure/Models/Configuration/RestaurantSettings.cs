@@ -30,6 +30,9 @@ public class RestaurantSettings : BranchScopedEntity
     /// <summary>CBE account number customers transfer the bill amount to.</summary>
     public string? CbeAccountNumber { get; set; }
 
+    /// <summary>Receiving account numbers for Cheki-verified banks and wallets, keyed by provider code.</summary>
+    public string ProviderAccountsJson { get; set; } = "{}";
+
     /// <summary>Name the restaurant account is registered under, shown with the numbers.</summary>
     public string? AccountHolderName { get; set; }
 
@@ -44,7 +47,7 @@ public class RestaurantSettings : BranchScopedEntity
 
     /// <summary>
     /// Adjustment or count-variance value (quantity x unit cost) above which manager approval is required.
-    /// Zero means every manual adjustment needs approval. Waste is always posted immediately.
+    /// Zero means every one needs approval. Waste, counts and corrections all follow it.
     /// </summary>
     public decimal InventoryAdjustmentApprovalThreshold { get; set; }
 

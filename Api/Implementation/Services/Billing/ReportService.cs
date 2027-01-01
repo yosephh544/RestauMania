@@ -19,6 +19,12 @@ public class ReportService : IReportService
 {
     private readonly RestaurantDbContext _dbContext;
     private readonly ICurrentUserService _currentUserService;
+    private static readonly PaymentMethod[] ChekiBankMethods =
+    [
+        PaymentMethod.Boa, PaymentMethod.Dashen, PaymentMethod.Awash, PaymentMethod.Zemen, PaymentMethod.CbeBirr,
+        PaymentMethod.Siinqee, PaymentMethod.Ebirr, PaymentMethod.Wegagen, PaymentMethod.Kaafi, PaymentMethod.Abay,
+        PaymentMethod.Amhara, PaymentMethod.Bunna, PaymentMethod.Zamzam, PaymentMethod.Hijra
+    ];
 
     public ReportService(RestaurantDbContext dbContext, ICurrentUserService currentUserService)
     {
@@ -239,11 +245,13 @@ public class ReportService : IReportService
             CashAmount = Math.Round(settledPayments.Where(p => p.Method == PaymentMethod.Cash).Sum(p => p.BaseAmount), 2),
             TelebirrAmount = Math.Round(settledPayments.Where(p => p.Method == PaymentMethod.Telebirr).Sum(p => p.BaseAmount), 2),
             CbeAmount = Math.Round(settledPayments.Where(p => p.Method == PaymentMethod.Cbe).Sum(p => p.BaseAmount), 2),
+            OtherBankAmount = Math.Round(settledPayments.Where(p => ChekiBankMethods.Contains(p.Method)).Sum(p => p.BaseAmount), 2),
             PhonePushVolume = settledPayments.Count(p => p.Method == PaymentMethod.PhonePush),
             QrScanVolume = settledPayments.Count(p => p.Method == PaymentMethod.QrScan),
             CashVolume = settledPayments.Count(p => p.Method == PaymentMethod.Cash),
             TelebirrVolume = settledPayments.Count(p => p.Method == PaymentMethod.Telebirr),
             CbeVolume = settledPayments.Count(p => p.Method == PaymentMethod.Cbe),
+            OtherBankVolume = settledPayments.Count(p => ChekiBankMethods.Contains(p.Method)),
             Daily = dailyPoints,
             PeriodFrom = request.From,
             PeriodTo = request.To

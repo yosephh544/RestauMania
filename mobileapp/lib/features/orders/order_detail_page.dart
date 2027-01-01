@@ -175,8 +175,10 @@ class _OrderDetailPageState extends ConsumerState<OrderDetailPage> {
             throw const ApiException(
                 'This item is no longer eligible for preparation.');
           }
-          await api.kitchenItemStatus(order.id, item.id, action,
+          final warnings = await api.kitchenItemStatus(
+              order.id, item.id, action,
               station: staff.station);
+          if (mounted) showStockWarnings(context, warnings);
         }
       }, refresh);
 
@@ -196,9 +198,10 @@ class _OrderDetailPageState extends ConsumerState<OrderDetailPage> {
           throw const ApiException(
               'This ticket changed. Check its current status before continuing.');
         }
-        await ref
+        final warnings = await ref
             .read(restaurantApiProvider)
             .kitchenStatus(order.id, next, station: staff.station);
+        if (mounted) showStockWarnings(context, warnings);
       }, refresh);
 
   Future<List<PaymentSession>> _payments(

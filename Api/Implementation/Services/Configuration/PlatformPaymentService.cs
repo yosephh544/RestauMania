@@ -33,6 +33,9 @@ public sealed class PlatformPaymentService : IPlatformPaymentService
             .FirstOrDefaultAsync(p => p.Code == normalized, ct)
             ?? throw new NotFoundException("Payment provider", code);
 
+        if (isAvailable && !provider.IsIntegrated)
+            throw new ValidationException("IsAvailable", $"{provider.Name} is planned but not integrated yet.");
+
         provider.IsAvailable = isAvailable;
         provider.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
@@ -45,6 +48,7 @@ public sealed class PlatformPaymentService : IPlatformPaymentService
         Name = provider.Name,
         Kind = provider.Kind,
         ProbeUrl = provider.ProbeUrl,
+        IsIntegrated = provider.IsIntegrated,
         IsAvailable = provider.IsAvailable,
         SortOrder = provider.SortOrder,
         UpdatedAt = provider.UpdatedAt

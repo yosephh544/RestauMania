@@ -7,6 +7,7 @@ public sealed class PaymentProviderDto
     public string Name { get; init; } = "";
     public string Kind { get; init; } = "";
     public string? ProbeUrl { get; init; }
+    public bool IsIntegrated { get; init; }
     public bool IsAvailable { get; init; }
     public int SortOrder { get; init; }
     public DateTime UpdatedAt { get; init; }

@@ -255,7 +255,38 @@ export const METHOD_LABEL: Record<PayMethod, string> = {
   [PayMethod.PhonePush]: 'Phone push',
   [PayMethod.Telebirr]: 'Telebirr',
   [PayMethod.Cbe]: 'CBE',
+  [PayMethod.Boa]: 'BOA',
+  [PayMethod.Dashen]: 'Dashen',
+  [PayMethod.Awash]: 'Awash',
+  [PayMethod.Zemen]: 'Zemen',
+  [PayMethod.CbeBirr]: 'CBE Birr',
+  [PayMethod.Siinqee]: 'Siinqee',
+  [PayMethod.Ebirr]: 'eBirr',
+  [PayMethod.Wegagen]: 'Wegagen',
+  [PayMethod.Kaafi]: 'KAAFI',
+  [PayMethod.Abay]: 'Abay',
+  [PayMethod.Amhara]: 'Amhara',
+  [PayMethod.Bunna]: 'Bunna',
+  [PayMethod.Zamzam]: 'ZamZam',
+  [PayMethod.Hijra]: 'Hijra',
 };
+
+export const CHEKI_PAYMENT_METHODS: { code: PayMethod; label: string; mark: string }[] = [
+  { code: PayMethod.Boa, label: METHOD_LABEL[PayMethod.Boa], mark: 'BOA' },
+  { code: PayMethod.Dashen, label: METHOD_LABEL[PayMethod.Dashen], mark: 'DB' },
+  { code: PayMethod.Awash, label: METHOD_LABEL[PayMethod.Awash], mark: 'AW' },
+  { code: PayMethod.Zemen, label: METHOD_LABEL[PayMethod.Zemen], mark: 'ZB' },
+  { code: PayMethod.CbeBirr, label: METHOD_LABEL[PayMethod.CbeBirr], mark: 'CBE' },
+  { code: PayMethod.Siinqee, label: METHOD_LABEL[PayMethod.Siinqee], mark: 'SQ' },
+  { code: PayMethod.Ebirr, label: METHOD_LABEL[PayMethod.Ebirr], mark: 'eB' },
+  { code: PayMethod.Wegagen, label: METHOD_LABEL[PayMethod.Wegagen], mark: 'WB' },
+  { code: PayMethod.Kaafi, label: METHOD_LABEL[PayMethod.Kaafi], mark: 'KF' },
+  { code: PayMethod.Abay, label: METHOD_LABEL[PayMethod.Abay], mark: 'AB' },
+  { code: PayMethod.Amhara, label: METHOD_LABEL[PayMethod.Amhara], mark: 'AM' },
+  { code: PayMethod.Bunna, label: METHOD_LABEL[PayMethod.Bunna], mark: 'BI' },
+  { code: PayMethod.Zamzam, label: METHOD_LABEL[PayMethod.Zamzam], mark: 'ZZ' },
+  { code: PayMethod.Hijra, label: METHOD_LABEL[PayMethod.Hijra], mark: 'HB' },
+];
 
 export const VERIFICATION_LABEL: Record<VerificationState, string> = {
   [VerificationState.NotRequired]: 'Not required',
@@ -498,6 +529,7 @@ export interface Settings {
   webhookSecret: string;
   telebirr: string;
   cbe: string;
+  providerAccounts: Record<string, string>;
   accountName: string;
   paymentQr: string;
   inventoryAllowed: boolean;
@@ -558,6 +590,7 @@ export const DEFAULT_SETTINGS: Settings = {
   webhookSecret: '',
   telebirr: '',
   cbe: '',
+  providerAccounts: {},
   accountName: '',
   paymentQr: '',
   inventoryAllowed: true,
@@ -597,11 +630,13 @@ export interface SalesSummary {
   cashAmount: number;
   telebirrAmount: number;
   cbeAmount: number;
+  otherBankAmount: number;
   phonePushVolume: number;
   qrScanVolume: number;
   cashVolume: number;
   telebirrVolume: number;
   cbeVolume: number;
+  otherBankVolume: number;
   daily: FinancialDailyPoint[];
   periodFrom?: string;
   periodTo?: string;
@@ -1052,7 +1087,7 @@ export interface InventoryLowStockAlert {
   minQuantity: number;
 }
 
-export type StockAdjustmentKind = 'WASTE' | 'COUNTCORRECTION';
+export type StockAdjustmentKind = 'WASTE' | 'COUNTCORRECTION' | 'CORRECTION';
 
 export type StockAdjustmentStatus = 'PENDING' | 'POSTED' | 'REJECTED';
 
@@ -1091,6 +1126,33 @@ export interface RecordCountCorrectionInput {
   unitId: string;
   countedQuantity: number;
   note?: string | null;
+}
+
+export interface RecordCorrectionInput {
+  locationId: string;
+  itemId: string;
+  unitId: string;
+  /** Positive adds stock, negative removes it. */
+  quantityChange: number;
+  note: string;
+}
+
+export interface RecordStockCountInput {
+  locationId: string;
+  note?: string | null;
+  lines: { itemId: string; unitId: string; countedQuantity: number }[];
+}
+
+/** An ingredient that ran short, or reached its minimum, because a ticket started. */
+export interface StockWarning {
+  itemName: string;
+  itemNameAm?: string | null;
+  storeName: string;
+  unitCode: string;
+  available: number;
+  required: number;
+  minQuantity: number;
+  isShort: boolean;
 }
 
 export interface InventoryCategoryInput {

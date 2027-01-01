@@ -16,6 +16,17 @@ public sealed record BankReceiptInput(string Bank, string Reference, bool Legacy
         if (inputs.Length != 1 || inputs[0].Length > 4096)
             throw new ValidationException("QrData", "Provide one receipt QR, receipt link, or transaction reference.");
         var value = inputs[0];
+        var selectedMethod = request.Method?.Trim().ToUpperInvariant();
+        if (selectedMethod is not (WireFormat.BankCbe or WireFormat.BankTelebirr) &&
+            selectedMethod is not null &&
+            ChekiBankCodes.TryGetApiCode(selectedMethod, out _))
+        {
+            if (Uri.TryCreate(value, UriKind.Absolute, out var receiptUri) &&
+                !ChekiBankCodes.IsAllowedReceiptUrl(selectedMethod, receiptUri))
+                throw Invalid();
+            return new(selectedMethod, value);
+        }
+
         BankReceiptInput result;
         if (Uri.TryCreate(value, UriKind.Absolute, out var uri))
         {
@@ -50,7 +61,7 @@ public sealed record BankReceiptInput(string Bank, string Reference, bool Legacy
         else if (request.Method?.Trim().Equals(WireFormat.BankCbe, StringComparison.OrdinalIgnoreCase) == true)
             result = Cbe(value);
         else throw Invalid();
-        if (!string.IsNullOrWhiteSpace(request.Method) && !result.Bank.Equals(request.Method.Trim(), StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrWhiteSpace(selectedMethod) && !result.Bank.Equals(selectedMethod, StringComparison.OrdinalIgnoreCase))
             throw new ValidationException("Method", "The selected bank does not match this receipt.");
         return result;
     }
@@ -61,5 +72,5 @@ public sealed record BankReceiptInput(string Bank, string Reference, bool Legacy
         if (!Token.IsMatch(reference)) throw Invalid();
         return new(WireFormat.BankCbe, reference);
     }
-    private static ValidationException Invalid() => new("QrData", "This is not a supported CBE or Telebirr receipt. Scan or paste the customer's transaction receipt.");
+    private static ValidationException Invalid() => new("QrData", "This is not a supported bank receipt. Scan or paste the customer's transaction receipt.");
 }

@@ -68,6 +68,20 @@ export enum PayMethod {
   PhonePush = 'PHONE_PUSH',
   Telebirr = 'TELEBIRR',
   Cbe = 'CBE',
+  Boa = 'BOA',
+  Dashen = 'DASHEN',
+  Awash = 'AWASH',
+  Zemen = 'ZEMEN',
+  CbeBirr = 'CBE_BIRR',
+  Siinqee = 'SIINQEE',
+  Ebirr = 'EBIRR',
+  Wegagen = 'WEGAGEN',
+  Kaafi = 'KAAFI',
+  Abay = 'ABAY',
+  Amhara = 'AMHARA',
+  Bunna = 'BUNNA',
+  Zamzam = 'ZAMZAM',
+  Hijra = 'HIJRA',
 }
 
 /** Mirrors RestaurantManagement.Infrustructure.Enums.Billing.PaymentGatewayStatus. */

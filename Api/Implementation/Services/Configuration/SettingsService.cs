@@ -1,7 +1,9 @@
 using System.Globalization;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using RestaurantManagement.Implementation.Dtos.Common;
 using RestaurantManagement.Implementation.Services.Common;
+using RestaurantManagement.Implementation.Services.Payment;
 using RestaurantManagement.Implementation.Dtos.Configuration;
 using RestaurantManagement.Implementation.Interfaces.Common;
 using RestaurantManagement.Implementation.Interfaces.Configuration;
@@ -43,6 +45,7 @@ public class SettingsService : ISettingsService
     {
         if (request.TipPresets.Count > 8 || request.TipPresets.Any(p => p < 0 || p > 100))
             throw new ValidationException("TipPresets", "Provide at most 8 tip presets between 0 and 100.");
+        var providerAccounts = NormalizeProviderAccounts(request.ProviderAccounts);
 
         if (!string.IsNullOrWhiteSpace(request.PaymentQr) &&
             (!Uri.TryCreate(request.PaymentQr.Trim(), UriKind.Absolute, out var qrUri) ||
@@ -102,9 +105,9 @@ public class SettingsService : ISettingsService
             var paymentTargets = request.ApplyPayments
                 ? others.Prepend(settings).ToList()
                 : [settings];
-            await ApplyPaymentsAsync(paymentTargets, request, webhookSecret, ct);
+            await ApplyPaymentsAsync(paymentTargets, request, providerAccounts, webhookSecret, ct);
         }
-        else if (PaymentsDiffer(settings, request, includeSecret: _currentUserService.HasPermission(Permissions.SettingsView)))
+        else if (PaymentsDiffer(settings, request, providerAccounts, includeSecret: _currentUserService.HasPermission(Permissions.SettingsView)))
         {
             throw new ForbiddenException("You do not have permission to change the payment accounts.");
         }
@@ -113,12 +116,18 @@ public class SettingsService : ISettingsService
         return Map(settings, branding, includeSensitive: true);
     }
 
-    private static bool PaymentsDiffer(RestaurantSettings current, UpdateRestaurantSettingsRequest request, bool includeSecret) =>
+    private static bool PaymentsDiffer(
+        RestaurantSettings current,
+        UpdateRestaurantSettingsRequest request,
+        Dictionary<string, string?>? providerAccounts,
+        bool includeSecret) =>
         current.CashEnabled != request.Cash ||
         current.QrEnabled != request.Qr ||
         current.PhonePayEnabled != request.PhonePay ||
         !SameValue(current.TelebirrNumber, request.Telebirr) ||
         !SameValue(current.CbeAccountNumber, request.Cbe) ||
+        providerAccounts is not null && !ReadProviderAccounts(current).OrderBy(a => a.Key)
+            .SequenceEqual(providerAccounts.OrderBy(a => a.Key)) ||
         !SameValue(current.AccountHolderName, request.AccountName) ||
         !SameValue(current.PaymentQrUrl, request.PaymentQr) ||
         (includeSecret && !SameValue(current.WebhookSecret, request.WebhookSecret));
@@ -144,17 +153,26 @@ public class SettingsService : ISettingsService
     private async Task ApplyPaymentsAsync(
         List<RestaurantSettings> targets,
         UpdateRestaurantSettingsRequest request,
+        Dictionary<string, string?>? providerAccounts,
         string? webhookSecret,
         CancellationToken ct)
     {
-        var changes = targets.SelectMany(settings => new (RestaurantSettings Settings, string Key, string? Old, string? New, bool Secret)[]
+        var changes = targets.SelectMany(settings =>
+        {
+            var oldAccounts = ReadProviderAccounts(settings);
+            var newAccounts = providerAccounts ?? oldAccounts;
+            var bankChanges = newAccounts.Keys.Union(oldAccounts.Keys, StringComparer.Ordinal)
+                .Select(code => (Settings: settings, Key: $"payments.{code.ToLowerInvariant()}",
+                    Old: oldAccounts.GetValueOrDefault(code), New: newAccounts.GetValueOrDefault(code), Secret: false));
+            return new (RestaurantSettings Settings, string Key, string? Old, string? New, bool Secret)[]
             {
                 (settings, "payments.telebirr", settings.TelebirrNumber, request.Telebirr.TrimToNull(), false),
                 (settings, "payments.cbe", settings.CbeAccountNumber, request.Cbe.TrimToNull(), false),
                 (settings, "payments.account_name", settings.AccountHolderName, request.AccountName.TrimToNull(), false),
                 (settings, "payments.qr_url", settings.PaymentQrUrl, request.PaymentQr.TrimToNull(), false),
                 (settings, "payments.webhook_secret", settings.WebhookSecret, webhookSecret, true)
-            })
+            }.Concat(bankChanges);
+        })
             .Where(c => !string.Equals(c.Old, c.New, StringComparison.Ordinal))
             .ToList();
 
@@ -193,6 +211,8 @@ public class SettingsService : ISettingsService
             settings.WebhookSecret = webhookSecret;
             settings.TelebirrNumber = request.Telebirr.TrimToNull();
             settings.CbeAccountNumber = request.Cbe.TrimToNull();
+            if (providerAccounts is not null)
+                settings.ProviderAccountsJson = JsonSerializer.Serialize(providerAccounts);
             settings.AccountHolderName = request.AccountName.TrimToNull();
             settings.PaymentQrUrl = request.PaymentQr.TrimToNull();
             settings.UpdatedAt = DateTime.UtcNow;
@@ -318,6 +338,7 @@ public class SettingsService : ISettingsService
         WebhookSecret = includeSensitive ? settings.WebhookSecret : null,
         Telebirr = settings.TelebirrNumber,
         Cbe = settings.CbeAccountNumber,
+        ProviderAccounts = ReadProviderAccounts(settings),
         AccountName = settings.AccountHolderName,
         PaymentQr = settings.PaymentQrUrl,
         InventoryAllowed = branding.Restaurant?.InventoryAllowed ?? true,
@@ -326,4 +347,28 @@ public class SettingsService : ISettingsService
         InventoryBlockNegativeStock = settings.InventoryBlockNegativeStock,
         InventoryAdjustmentApprovalThreshold = settings.InventoryAdjustmentApprovalThreshold
     };
+
+    private static Dictionary<string, string?>? NormalizeProviderAccounts(Dictionary<string, string?>? accounts)
+    {
+        if (accounts is null) return null;
+        var supported = ChekiBankCodes.PaymentCodes.ToHashSet(StringComparer.Ordinal);
+        var normalized = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var (key, value) in accounts)
+        {
+            var code = key.Trim().ToUpperInvariant();
+            if (!supported.Contains(code))
+                throw new ValidationException("ProviderAccounts", $"'{key}' is not a supported bank or wallet.");
+            var account = value.TrimToNull();
+            if (account is { Length: > 30 })
+                throw new ValidationException("ProviderAccounts", $"{code} account numbers cannot exceed 30 characters.");
+            normalized[code] = account;
+        }
+        return normalized;
+    }
+
+    private static Dictionary<string, string?> ReadProviderAccounts(RestaurantSettings settings)
+        => string.IsNullOrWhiteSpace(settings.ProviderAccountsJson)
+            ? new(StringComparer.Ordinal)
+            : JsonSerializer.Deserialize<Dictionary<string, string?>>(settings.ProviderAccountsJson)
+                ?? new(StringComparer.Ordinal);
 }

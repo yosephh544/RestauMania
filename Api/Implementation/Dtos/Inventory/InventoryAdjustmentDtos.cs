@@ -33,6 +33,40 @@ public class RecordCountCorrectionRequest
     public string? Note { get; set; }
 }
 
+public class RecordCorrectionRequest
+{
+    public Guid LocationId { get; set; }
+    public Guid ItemId { get; set; }
+
+    /// <summary>Unit the change is expressed in; must be configured for the item.</summary>
+    public Guid UnitId { get; set; }
+
+    /// <summary>Signed change: positive adds stock, negative removes it.</summary>
+    public decimal QuantityChange { get; set; }
+
+    /// <summary>Why the stock is being corrected; required so an approver can judge it.</summary>
+    [MaxLength(300)]
+    public string? Note { get; set; }
+}
+
+public class RecordStockCountRequest
+{
+    public Guid LocationId { get; set; }
+
+    [MaxLength(300)]
+    public string? Note { get; set; }
+
+    /// <summary>Only the items that were counted; anything left out is not changed.</summary>
+    public List<StockCountLineInput> Lines { get; set; } = new();
+}
+
+public class StockCountLineInput
+{
+    public Guid ItemId { get; set; }
+    public Guid UnitId { get; set; }
+    public decimal CountedQuantity { get; set; }
+}
+
 public class StockAdjustmentsQuery : PagedRequest
 {
     public Guid? LocationId { get; set; }

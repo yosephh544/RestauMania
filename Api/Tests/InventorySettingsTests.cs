@@ -120,4 +120,43 @@ public sealed class InventorySettingsTests
                 ApprovalThreshold = -1m
             }));
     }
+
+    [Fact]
+    public async Task SavesChekiReceivingAccountsAndAuditsTheAccountChange()
+    {
+        var admin = new User { Id = Guid.NewGuid(), FullName = "Admin", Username = "superadmin" };
+        await using var db = Database("ChekiAccounts_" + Guid.NewGuid().ToString("N"));
+        db.Users.Add(admin);
+        db.RestaurantSettings.Add(new RestaurantSettings { Id = Guid.NewGuid() });
+        await db.SaveChangesAsync();
+
+        var service = new SettingsService(db, new Actor(admin.Id));
+        var saved = await service.UpdateAsync(new UpdateRestaurantSettingsRequest
+        {
+            Restaurant = "Restaurant",
+            Branch = "Main",
+            TipPresets = [],
+            ProviderAccounts = new Dictionary<string, string?> { ["boa"] = "1000000006171" }
+        });
+
+        Assert.Equal("1000000006171", saved.ProviderAccounts["BOA"]);
+        var audit = Assert.Single(await db.InventorySettingAudits.ToListAsync());
+        Assert.Equal("payments.boa", audit.SettingKey);
+        Assert.Equal("1000000006171", audit.NewValue);
+    }
+
+    [Fact]
+    public async Task RejectsUnknownProviderAccountKeys()
+    {
+        await using var db = Database("InvalidChekiAccount_" + Guid.NewGuid().ToString("N"));
+        var service = new SettingsService(db, new Actor(Guid.NewGuid()));
+
+        await Assert.ThrowsAsync<ValidationException>(() => service.UpdateAsync(new UpdateRestaurantSettingsRequest
+        {
+            Restaurant = "Restaurant",
+            Branch = "Main",
+            TipPresets = [],
+            ProviderAccounts = new Dictionary<string, string?> { ["SKYPAY"] = "12345" }
+        }));
+    }
 }

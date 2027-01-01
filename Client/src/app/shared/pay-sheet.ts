@@ -13,7 +13,7 @@ import {
 import { TranslatePipe, translate } from '../core/i18n';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { Bill, METHOD_LABEL, money, PayMethod, PayState, Payment, payStateLabel, VerificationState } from '../core/models';
+import { Bill, CHEKI_PAYMENT_METHODS, METHOD_LABEL, money, PayMethod, PayState, Payment, payStateLabel, VerificationState } from '../core/models';
 import { Store } from '../core/store';
 import { ToastService } from '../core/toast.service';
 import { Icon } from './icon';
@@ -184,12 +184,17 @@ import { Icon } from './icon';
             <div class="field mt-3">
               <span class="label">{{ 'Payment method' | t }}</span>
               <div class="method-grid">
-                <button class="method-btn" type="button" [class.active]="method() === PayMethod.Cash" [disabled]="!settings().cash" (click)="method.set(PayMethod.Cash)">
+                <button class="method-btn" type="button" [class.active]="method() === PayMethod.Cash" [disabled]="!settings().cash" (click)="selectMethod(PayMethod.Cash)">
                   <app-icon name="cash" /> {{ 'Cash' | t }} </button>
-                <button class="method-btn" type="button" [class.active]="method() === PayMethod.Telebirr" (click)="method.set(PayMethod.Telebirr)">
-                  <app-icon name="phone" /> {{ 'Telebirr' | t }} </button>
-                <button class="method-btn" type="button" [class.active]="method() === PayMethod.Cbe" (click)="method.set(PayMethod.Cbe)">
-                  <app-icon name="card" /> {{ 'CBE' | t }} </button>
+                <button class="method-btn" type="button" [class.active]="method() === PayMethod.Telebirr" (click)="selectMethod(PayMethod.Telebirr)">
+                  <span class="provider-mark" aria-hidden="true">TB</span> {{ 'Telebirr' | t }} </button>
+                <button class="method-btn" type="button" [class.active]="method() === PayMethod.Cbe" (click)="selectMethod(PayMethod.Cbe)">
+                  <span class="provider-mark" aria-hidden="true">CBE</span> {{ 'CBE' | t }} </button>
+                @for (provider of availableBankMethods(); track provider.code) {
+                  <button class="method-btn" type="button" [class.active]="method() === provider.code" (click)="selectMethod(provider.code)">
+                    <span class="provider-mark" aria-hidden="true">{{ provider.mark }}</span> {{ provider.label | t }}
+                  </button>
+                }
               </div>
             </div>
 
@@ -308,15 +313,21 @@ import { Icon } from './icon';
                 <span class="hint">{{ 'Scan the transaction QR on the customer phone after they pay; the link is stored with the payment.' | t }}</span>
               </div>
 
-              @if (method() === PayMethod.Cbe) {
+              @if (method() !== PayMethod.Telebirr) {
                 <div class="field mt-3">
-                  <label class="label" for="txn">{{ 'Transaction number' | t }}</label>
+                  <label class="label" for="txn">{{ method() === PayMethod.Cbe ? ('Transaction number' | t) : ('Transaction number or receipt reference' | t) }}</label>
                   <input
                     id="txn"
                     class="input"
                     [ngModel]="transactionNumber()"
                     (ngModelChange)="transactionNumber.set($event)"
                     [attr.placeholder]="'Optional when the receipt link is available' | t" maxlength="40" autocomplete="off" spellcheck="false" />
+                </div>
+              }
+              @if (method() === PayMethod.CbeBirr) {
+                <div class="field mt-3">
+                  <label class="label" for="payer-phone">{{ 'Payer phone number' | t }}</label>
+                  <input id="payer-phone" class="input" type="tel" inputmode="tel" [(ngModel)]="providerPhone" maxlength="30" autocomplete="off" />
                 </div>
               }
 
@@ -377,6 +388,9 @@ export class PaySheet implements OnInit {
   protected readonly VerificationState = VerificationState;
   protected readonly payStateLabel = payStateLabel;
   protected readonly settings = this.store.settings;
+  protected readonly availableBankMethods = computed(() =>
+    CHEKI_PAYMENT_METHODS.filter((provider) => !!this.settings().providerAccounts[provider.code]?.trim()),
+  );
 
   protected readonly method = signal<PayMethod>(PayMethod.Cash);
   protected readonly transferred = signal<number | null>(null);
@@ -385,6 +399,7 @@ export class PaySheet implements OnInit {
   protected phone = '';
   protected readonly receiptUrl = signal('');
   protected readonly transactionNumber = signal('');
+  protected providerPhone = '';
   protected readonly scanning = signal(false);
   protected readonly error = signal('');
   protected readonly busy = signal(false);
@@ -424,13 +439,15 @@ export class PaySheet implements OnInit {
   );
 
   protected readonly isDigital = computed(
-    () => this.method() === PayMethod.Telebirr || this.method() === PayMethod.Cbe,
+    () => this.method() === PayMethod.Telebirr || this.method() === PayMethod.Cbe ||
+      CHEKI_PAYMENT_METHODS.some((provider) => provider.code === this.method() && !!this.settings().providerAccounts[provider.code]?.trim()),
   );
 
   protected readonly isTakeawayRef = computed(() => this.tableNumber().toLowerCase() === 'takeaway');
 
   protected readonly accountNumber = computed(() =>
-    this.method() === PayMethod.Telebirr ? this.settings().telebirr : this.method() === PayMethod.Cbe ? this.settings().cbe : '',
+    this.method() === PayMethod.Telebirr ? this.settings().telebirr : this.method() === PayMethod.Cbe ? this.settings().cbe :
+      this.settings().providerAccounts[this.method()] ?? '',
   );
 
   constructor() {
@@ -449,7 +466,16 @@ export class PaySheet implements OnInit {
   }
 
   protected isDigitalMethod(method: PayMethod | string): boolean {
-    return method === PayMethod.Telebirr || method === PayMethod.Cbe;
+    return method === PayMethod.Telebirr || method === PayMethod.Cbe || CHEKI_PAYMENT_METHODS.some((provider) => provider.code === method);
+  }
+
+  protected selectMethod(method: PayMethod): void {
+    if (method !== this.method()) {
+      this.receiptUrl.set('');
+      this.transactionNumber.set('');
+      this.providerPhone = '';
+    }
+    this.method.set(method);
   }
 
   protected setTransferred(value: number | string | null): void {
@@ -485,8 +511,12 @@ export class PaySheet implements OnInit {
         this.error.set(translate("Scan the customer's Telebirr receipt QR before recording the payment."));
         return;
       }
-      if (this.method() === PayMethod.Cbe && !receipt && !transaction) {
-        this.error.set(translate("Scan the CBE receipt or enter its transaction number."));
+      if (this.method() !== PayMethod.Telebirr && !receipt && !transaction) {
+        this.error.set(translate('Scan the customer receipt QR or enter its transaction reference.'));
+        return;
+      }
+      if (this.method() === PayMethod.CbeBirr && !this.providerPhone.trim()) {
+        this.error.set(translate("Enter the payer's phone number to verify the CBE Birr receipt."));
         return;
       }
     }
@@ -497,8 +527,10 @@ export class PaySheet implements OnInit {
           billId: bill.id,
           method: this.method(),
           amountPaid: this.transferred() ?? undefined,
-          receiptUrl: this.receiptUrl().trim() || undefined,
-          transactionNumber: this.transactionNumber().trim() || undefined,
+          receiptUrl: /^https?:\/\//i.test(this.receiptUrl().trim()) ? this.receiptUrl().trim() : undefined,
+          qrData: this.receiptUrl().trim() && !/^https?:\/\//i.test(this.receiptUrl().trim()) ? this.receiptUrl().trim() : undefined,
+          transactionNumber: this.receiptUrl().trim() ? undefined : this.transactionNumber().trim() || undefined,
+          phoneNumber: this.method() === PayMethod.CbeBirr ? this.providerPhone.trim() : undefined,
         })
       : await this.store.initiatePayment({
           billId: bill.id,

@@ -1,4 +1,5 @@
 using System.Data;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using RestaurantManagement.Implementation.Dtos.Inventory;
 using RestaurantManagement.Implementation.Interfaces.Common;
@@ -16,9 +17,9 @@ using RestaurantManagement.Infrustructure.Models.Inventory;
 namespace RestaurantManagement.Implementation.Services.Inventory;
 
 /// <summary>
-/// Manual stock changes: waste (spoiled, damaged, lost) is always posted immediately.
-/// A count correction within the restaurant's approval threshold is also posted at once;
-/// above it, the correction waits as Pending unless the person recording it may approve.
+/// Manual stock changes: waste (spoiled, damaged, lost), counts and corrections.
+/// A change within the restaurant's approval threshold is posted at once;
+/// above it, or when the stock has no cost to compare, it waits as Pending unless the person recording it may approve.
 /// Posted changes move the balance and write an immutable stock movement in the same
 /// transaction. Rejected corrections leave stock untouched.
 /// </summary>
@@ -45,139 +46,174 @@ public class InventoryAdjustmentService : IInventoryAdjustmentService
         var item = await LoadItemAsync(request.ItemId, ct);
         var baseQuantity = ToBaseQuantity(item, request.UnitId, request.Quantity);
 
-        var now = DateTime.UtcNow;
-        var actorId = _currentUserService.UserId;
-
-        await using var transaction = _db.Database.IsRelational()
-            ? await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct)
-            : null;
-        try
-        {
-            var balance = await _db.InventoryBalances
-                .FirstOrDefaultAsync(b => b.ItemId == item.Id && b.LocationId == location.Id, ct);
-            var available = balance?.Quantity ?? 0m;
-
-            if (available < baseQuantity)
-            {
-                var unit = item.BaseUnit?.Code ?? string.Empty;
-                throw new ValidationException(
-                    "Quantity",
-                    $"Not enough {item.Name} at {location.Name}: available {available:0.###} {unit}, requested {baseQuantity:0.###} {unit}.");
-            }
-
-            var adjustment = new StockAdjustment
-            {
-                Id = Guid.NewGuid(),
-                LocationId = location.Id,
-                Location = location,
-                ItemId = item.Id,
-                Item = item,
-                Kind = StockAdjustmentKind.Waste,
-                QuantityDelta = -baseQuantity,
-                UnitCost = balance!.AverageCost,
-                Value = Math.Round(baseQuantity * balance.AverageCost, 2),
-                Note = request.Note.TrimToNull(),
-                Status = StockAdjustmentStatus.Posted,
-                CreatedByUserId = actorId,
-                CreatedAt = now,
-                DecidedByUserId = actorId,
-                DecidedAt = now
-            };
-
-            ApplyToBalance(balance, adjustment, now);
-            _db.StockAdjustments.Add(adjustment);
-            _db.StockTransactions.Add(Movement(adjustment, now));
-
-            await _db.SaveChangesAsync(ct);
-            if (transaction is not null) await transaction.CommitAsync(ct);
-
-            return await MapAsync(adjustment, ct);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            if (transaction is not null) await transaction.RollbackAsync(ct);
-            throw new ConflictException("Stock changed while recording the waste. Reload and try again.");
-        }
+        return await ChangeByAsync(location, StockAdjustmentKind.Waste, request.Note, item, -baseQuantity, ct);
     }
 
     public async Task<StockAdjustmentDto> RecordCountCorrectionAsync(
         RecordCountCorrectionRequest request, CancellationToken ct = default)
+        => (await RecordStockCountAsync(new RecordStockCountRequest
+        {
+            LocationId = request.LocationId,
+            Note = request.Note,
+            Lines = [new() { ItemId = request.ItemId, UnitId = request.UnitId, CountedQuantity = request.CountedQuantity }]
+        }, ct)).Single();
+
+    public async Task<List<StockAdjustmentDto>> RecordStockCountAsync(
+        RecordStockCountRequest request, CancellationToken ct = default)
     {
-        if (request.CountedQuantity < 0)
+        if (request.Lines.Count == 0)
+            throw new ValidationException("Lines", "Enter at least one counted quantity.");
+        if (request.Lines.Any(l => l.CountedQuantity < 0))
             throw new ValidationException("CountedQuantity", "The counted quantity cannot be negative.");
+        if (request.Lines.Select(l => l.ItemId).Distinct().Count() != request.Lines.Count)
+            throw new ValidationException("Lines", "Each item can be counted only once.");
+
+        var location = await FindLocationAsync(request.LocationId, ct)
+            ?? throw new NotFoundException("InventoryLocation", request.LocationId);
+
+        var itemIds = request.Lines.Select(l => l.ItemId).ToList();
+        var items = await _db.InventoryItems
+            .Include(i => i.BaseUnit)
+            .Include(i => i.Units)
+            .Where(i => itemIds.Contains(i.Id))
+            .ToDictionaryAsync(i => i.Id, ct);
+
+        var counted = request.Lines
+            .Select(line =>
+            {
+                var item = items.GetValueOrDefault(line.ItemId)
+                    ?? throw new NotFoundException("InventoryItem", line.ItemId);
+                return (Item: item, Base: ConvertToBase(item, line.UnitId, line.CountedQuantity));
+            })
+            .ToList();
+
+        return await PostOrHoldAsync(
+            location,
+            StockAdjustmentKind.CountCorrection,
+            request.Note,
+            counted.Select(c => c.Item).ToList(),
+            (item, onHand) => counted.First(c => c.Item.Id == item.Id).Base - onHand,
+            "The counted quantity matches the current balance.",
+            ct);
+    }
+
+    public async Task<StockAdjustmentDto> RecordCorrectionAsync(
+        RecordCorrectionRequest request, CancellationToken ct = default)
+    {
+        if (request.QuantityChange == 0)
+            throw new ValidationException("QuantityChange", "Enter the quantity to add or remove.");
+        if (request.Note.TrimToNull() is null)
+            throw new ValidationException("Note", "Say why the stock is being corrected.");
 
         var location = await FindLocationAsync(request.LocationId, ct)
             ?? throw new NotFoundException("InventoryLocation", request.LocationId);
         var item = await LoadItemAsync(request.ItemId, ct);
-        var countedBase = ToBaseQuantity(item, request.UnitId, request.CountedQuantity);
+        var change = Math.Sign(request.QuantityChange)
+            * ToBaseQuantity(item, request.UnitId, Math.Abs(request.QuantityChange));
 
+        return await ChangeByAsync(location, StockAdjustmentKind.Correction, request.Note, item, change, ct);
+    }
+
+    /// <summary>Adds or removes a known quantity; never more than the store has.</summary>
+    private async Task<StockAdjustmentDto> ChangeByAsync(
+        InventoryLocation location, StockAdjustmentKind kind, string? note,
+        InventoryItem item, decimal change, CancellationToken ct)
+        => (await PostOrHoldAsync(
+            location,
+            kind,
+            note,
+            [item],
+            (_, onHand) => change < 0 && onHand + change < 0
+                ? throw NotEnough(item, location, onHand, -change)
+                : change,
+            "Enter the quantity to add or remove.",
+            ct)).Single();
+
+    /// <summary>
+    /// Stores one adjustment per item whose stock would change, all or nothing. Each is posted
+    /// at once when it is within the threshold or the actor may approve, and held otherwise.
+    /// </summary>
+    private async Task<List<StockAdjustmentDto>> PostOrHoldAsync(
+        InventoryLocation location,
+        StockAdjustmentKind kind,
+        string? note,
+        List<InventoryItem> items,
+        Func<InventoryItem, decimal, decimal> changeFor,
+        string nothingChanged,
+        CancellationToken ct)
+    {
         var now = DateTime.UtcNow;
         var actorId = _currentUserService.UserId;
         var actorCanApprove = _currentUserService.HasPermission(Permissions.InventoryApprove);
-
         var settings = await _db.RestaurantSettings.AsNoTracking().FirstOrDefaultAsync(ct);
         var threshold = settings?.InventoryAdjustmentApprovalThreshold ?? 0m;
+        var itemIds = items.Select(i => i.Id).ToList();
 
         await using var transaction = _db.Database.IsRelational()
             ? await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct)
             : null;
         try
         {
-            var balance = await _db.InventoryBalances
-                .FirstOrDefaultAsync(b => b.ItemId == item.Id && b.LocationId == location.Id, ct);
-            var delta = countedBase - (balance?.Quantity ?? 0m);
-            if (delta == 0m)
-                throw new ValidationException("CountedQuantity", "The counted quantity matches the current balance.");
+            var balances = await _db.InventoryBalances
+                .Where(b => b.LocationId == location.Id && itemIds.Contains(b.ItemId))
+                .ToDictionaryAsync(b => b.ItemId, ct);
+            var adjustments = new List<StockAdjustment>();
 
-            if (balance is null)
+            foreach (var item in items)
             {
-                balance = new InventoryBalance
+                var balance = balances.GetValueOrDefault(item.Id);
+                var delta = changeFor(item, balance?.Quantity ?? 0m);
+                if (delta == 0m)
+                    continue;
+
+                var unitCost = balance?.AverageCost ?? 0m;
+                var value = Math.Round(Math.Abs(delta) * unitCost, 2);
+
+                // Stock without a cost has no value to compare, so it cannot slip under the threshold.
+                var needsApproval = threshold <= 0m || unitCost <= 0m || value > threshold;
+
+                var adjustment = new StockAdjustment
                 {
                     Id = Guid.NewGuid(),
+                    LocationId = location.Id,
+                    Location = location,
                     ItemId = item.Id,
-                    LocationId = location.Id
+                    Item = item,
+                    Kind = kind,
+                    QuantityDelta = delta,
+                    UnitCost = unitCost,
+                    Value = value,
+                    Note = note.TrimToNull(),
+                    Status = needsApproval && !actorCanApprove ? StockAdjustmentStatus.Pending : StockAdjustmentStatus.Posted,
+                    CreatedByUserId = actorId,
+                    CreatedAt = now
                 };
-                _db.InventoryBalances.Add(balance);
+
+                if (adjustment.Status == StockAdjustmentStatus.Posted)
+                {
+                    balance ??= AddBalance(item.Id, location.Id);
+                    adjustment.DecidedByUserId = actorId;
+                    adjustment.DecidedAt = now;
+                    ApplyToBalance(balance, adjustment, now);
+                    _db.StockTransactions.Add(Movement(adjustment, now));
+                }
+
+                _db.StockAdjustments.Add(adjustment);
+                adjustments.Add(adjustment);
             }
 
-            var value = Math.Round(Math.Abs(delta) * balance.AverageCost, 2);
-            var needsApproval = threshold <= 0m || value > threshold;
+            if (adjustments.Count == 0)
+                throw new ValidationException("CountedQuantity", nothingChanged);
 
-            var adjustment = new StockAdjustment
-            {
-                Id = Guid.NewGuid(),
-                LocationId = location.Id,
-                Location = location,
-                ItemId = item.Id,
-                Item = item,
-                Kind = StockAdjustmentKind.CountCorrection,
-                QuantityDelta = delta,
-                UnitCost = balance.AverageCost,
-                Value = value,
-                Note = request.Note.TrimToNull(),
-                Status = needsApproval && !actorCanApprove ? StockAdjustmentStatus.Pending : StockAdjustmentStatus.Posted,
-                CreatedByUserId = actorId,
-                CreatedAt = now
-            };
-
-            if (adjustment.Status == StockAdjustmentStatus.Posted)
-            {
-                adjustment.DecidedByUserId = actorId;
-                adjustment.DecidedAt = now;
-                ApplyToBalance(balance, adjustment, now);
-                _db.StockTransactions.Add(Movement(adjustment, now));
-            }
-
-            _db.StockAdjustments.Add(adjustment);
             await _db.SaveChangesAsync(ct);
             if (transaction is not null) await transaction.CommitAsync(ct);
 
-            return await MapAsync(adjustment, ct);
+            var names = await UserNamesAsync(adjustments, ct);
+            return adjustments.Select(a => Map(a, names)).ToList();
         }
-        catch (DbUpdateConcurrencyException)
+        catch (Exception ex) when (LostToAnotherChange(ex))
         {
-            if (transaction is not null) await transaction.RollbackAsync(ct);
-            throw new ConflictException("Stock changed while recording the correction. Reload and try again.");
+            throw new ConflictException("Stock changed while you were saving. Reload and try again.");
         }
     }
 
@@ -234,7 +270,7 @@ public class InventoryAdjustmentService : IInventoryAdjustmentService
             var balance = await _db.InventoryBalances
                 .FirstOrDefaultAsync(b => b.ItemId == adjustment.ItemId && b.LocationId == adjustment.LocationId, ct);
             var current = balance?.Quantity ?? 0m;
-            if (current + adjustment.QuantityDelta < 0m)
+            if (adjustment.QuantityDelta < 0m && current + adjustment.QuantityDelta < 0m)
             {
                 var unit = adjustment.Item.BaseUnit?.Code ?? string.Empty;
                 throw new ValidationException(
@@ -242,16 +278,7 @@ public class InventoryAdjustmentService : IInventoryAdjustmentService
                     $"Not enough {adjustment.Item.Name} at {location.Name}: on hand {current:0.###} {unit}, the correction removes {-adjustment.QuantityDelta:0.###} {unit}. Reject it or recount first.");
             }
 
-            if (balance is null)
-            {
-                balance = new InventoryBalance
-                {
-                    Id = Guid.NewGuid(),
-                    ItemId = adjustment.ItemId,
-                    LocationId = adjustment.LocationId
-                };
-                _db.InventoryBalances.Add(balance);
-            }
+            balance ??= AddBalance(adjustment.ItemId, adjustment.LocationId);
 
             adjustment.Status = StockAdjustmentStatus.Posted;
             adjustment.DecidedByUserId = actorId;
@@ -265,10 +292,9 @@ public class InventoryAdjustmentService : IInventoryAdjustmentService
 
             return await MapAsync(adjustment, ct);
         }
-        catch (DbUpdateConcurrencyException)
+        catch (Exception ex) when (LostToAnotherChange(ex))
         {
-            if (transaction is not null) await transaction.RollbackAsync(ct);
-            throw new ConflictException("Stock changed while approving the adjustment. Reload and try again.");
+            throw new ConflictException("This adjustment or its stock changed while you were approving it. Reload and try again.");
         }
     }
 
@@ -285,7 +311,15 @@ public class InventoryAdjustmentService : IInventoryAdjustmentService
         adjustment.DecidedByUserId = _currentUserService.RequireUserId();
         adjustment.DecidedAt = DateTime.UtcNow;
 
-        await _db.SaveChangesAsync(ct);
+        try
+        {
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new ConflictException("This adjustment has already been decided.");
+        }
+
         return await MapAsync(adjustment, ct);
     }
 
@@ -303,9 +337,12 @@ public class InventoryAdjustmentService : IInventoryAdjustmentService
         Id = Guid.NewGuid(),
         ItemId = adjustment.ItemId,
         LocationId = adjustment.LocationId,
-        Type = adjustment.Kind == StockAdjustmentKind.Waste
-            ? StockTransactionType.Waste
-            : StockTransactionType.CountCorrection,
+        Type = adjustment.Kind switch
+        {
+            StockAdjustmentKind.Waste => StockTransactionType.Waste,
+            StockAdjustmentKind.Correction => StockTransactionType.Adjustment,
+            _ => StockTransactionType.CountCorrection
+        },
         QuantityDelta = adjustment.QuantityDelta,
         UnitCost = adjustment.UnitCost,
         ReferenceType = AdjustmentReference,
@@ -315,12 +352,39 @@ public class InventoryAdjustmentService : IInventoryAdjustmentService
         CreatedAt = now
     };
 
-    private static decimal ToBaseQuantity(InventoryItem item, Guid unitId, decimal quantity)
+    // Two people changing the same stock at once: the row moved on, or SQL Server broke the
+    // tie by ending one of the transactions (1205), which also rolled it back.
+    private static bool LostToAnotherChange(Exception ex)
+        => ex is DbUpdateConcurrencyException
+            || ex.GetBaseException() is SqlException { Number: 1205 };
+
+    private InventoryBalance AddBalance(Guid itemId, Guid locationId)
+    {
+        var balance = new InventoryBalance { Id = Guid.NewGuid(), ItemId = itemId, LocationId = locationId };
+        _db.InventoryBalances.Add(balance);
+        return balance;
+    }
+
+    private static ValidationException NotEnough(
+        InventoryItem item, InventoryLocation location, decimal available, decimal requested)
+    {
+        var unit = item.BaseUnit?.Code ?? string.Empty;
+        return new ValidationException(
+            "Quantity",
+            $"Not enough {item.Name} at {location.Name}: available {available:0.###} {unit}, requested {requested:0.###} {unit}.");
+    }
+
+    private static decimal ConvertToBase(InventoryItem item, Guid unitId, decimal quantity)
     {
         var itemUnit = item.Units.FirstOrDefault(u => u.UnitId == unitId)
             ?? throw new ValidationException("UnitId", "The selected unit is not configured for this item.");
 
-        var baseQuantity = Math.Round(quantity * itemUnit.FactorToBase, 3);
+        return Math.Round(quantity * itemUnit.FactorToBase, 3);
+    }
+
+    private static decimal ToBaseQuantity(InventoryItem item, Guid unitId, decimal quantity)
+    {
+        var baseQuantity = ConvertToBase(item, unitId, quantity);
         if (baseQuantity <= 0)
             throw new ValidationException("Quantity", "The converted quantity must be greater than zero.");
 

@@ -1,6 +1,7 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { ApiService, PaginationMeta } from './api.service';
-import { translate } from './i18n';
+import { currentLang, translate } from './i18n';
+import { ToastService } from './toast.service';
 import { INVENTORY_PAGE_SIZE, InventoryPermissions } from './inventory';
 import {
   AuditEvent,
@@ -24,12 +25,15 @@ import {
   ItemStatus,
   OpeningStockInput,
   PurchaseReceipt,
+  RecordCorrectionInput,
   RecordCountCorrectionInput,
+  RecordStockCountInput,
   RecordPurchaseInput,
   RecordWasteInput,
   SaveRecipeInput,
   StockAdjustment,
   StockTransfer,
+  StockWarning,
   KitchenTicket,
   KitchenTurnaround,
   MenuCategory,
@@ -91,7 +95,10 @@ export interface PaymentRequest {
   customerPhone?: string;
   amountTendered?: number;
   receiptUrl?: string;
+  qrData?: string;
   transactionNumber?: string;
+  accountNumber?: string;
+  phoneNumber?: string;
   amountPaid?: number;
   payerName?: string;
 }
@@ -413,6 +420,7 @@ interface SettingsDto {
   webhookSecret?: string | null;
   telebirr?: string | null;
   cbe?: string | null;
+  providerAccounts?: Record<string, string | null>;
   accountName?: string | null;
   paymentQr?: string | null;
   inventoryAllowed: boolean;
@@ -426,6 +434,7 @@ interface SettingsDto {
 export class Store {
   private readonly api = inject(ApiService);
   private readonly session = inject(SessionService);
+  private readonly toast = inject(ToastService);
 
   readonly settings = signal<Settings>(DEFAULT_SETTINGS);
   readonly tables = signal<Table[]>([]);
@@ -556,6 +565,7 @@ export class Store {
         webhookSecret: dto.webhookSecret ?? '',
         telebirr: dto.telebirr ?? '',
         cbe: dto.cbe ?? '',
+        providerAccounts: Object.fromEntries(Object.entries(dto.providerAccounts ?? {}).map(([code, value]) => [code, value ?? ''])),
         accountName: dto.accountName ?? '',
         paymentQr: dto.paymentQr ?? '',
         inventoryAllowed: dto.inventoryAllowed,
@@ -658,6 +668,22 @@ export class Store {
   async recordInventoryCountCorrection(input: RecordCountCorrectionInput): Promise<Result<StockAdjustment>> {
     return await this.guard(async () => {
       const created = await this.api.post<StockAdjustment>('/inventory/adjustments/count', input);
+      await this.loadInventoryLowStock();
+      return created;
+    });
+  }
+
+  async recordInventoryCorrection(input: RecordCorrectionInput): Promise<Result<StockAdjustment>> {
+    return await this.guard(async () => {
+      const created = await this.api.post<StockAdjustment>('/inventory/adjustments/correction', input);
+      await this.loadInventoryLowStock();
+      return created;
+    });
+  }
+
+  async recordInventoryStockCount(input: RecordStockCountInput): Promise<Result<StockAdjustment[]>> {
+    return await this.guard(async () => {
+      const created = await this.api.post<StockAdjustment[]>('/inventory/adjustments/stock-count', input);
       await this.loadInventoryLowStock();
       return created;
     });
@@ -1256,9 +1282,31 @@ export class Store {
   /* Stations (kitchen + bar)                                            */
   /* ------------------------------------------------------------------ */
 
+  /** The ticket went ahead; this only tells the station what is running out. */
+  private warnLowStock(warnings: StockWarning[] | undefined): void {
+    if (!warnings?.length) return;
+    const message = warnings
+      .map((w) => {
+        const params = {
+          item: (currentLang() === 'am' && w.itemNameAm) || w.itemName,
+          store: w.storeName,
+          available: `${Math.max(0, w.available)} ${w.unitCode}`,
+          required: `${w.required} ${w.unitCode}`,
+          left: `${Math.round((w.available - w.required) * 1000) / 1000} ${w.unitCode}`,
+          minimum: `${w.minQuantity} ${w.unitCode}`,
+        };
+        return w.isShort
+          ? translate('{item}: this ticket needs {required}, {store} has {available}.', params)
+          : translate('{item}: {left} left in {store}, minimum {minimum}.', params);
+      })
+      .join('\n');
+    this.toast.notify({ title: translate('Low stock'), message, tone: 'warning' });
+  }
+
   async kitchenStatus(orderId: string, status: OrderStatus): Promise<Result> {
     return await this.guard(async () => {
-      await this.api.patch(`/kitchen/orders/${orderId}/status`, { status });
+      const order = await this.api.patch<{ stockWarnings?: StockWarning[] }>(`/kitchen/orders/${orderId}/status`, { status });
+      this.warnLowStock(order?.stockWarnings);
       await Promise.all([this.loadKitchen(), this.loadOrders()]);
     });
   }
@@ -1281,7 +1329,8 @@ export class Store {
 
   async barStatus(orderId: string, status: OrderStatus): Promise<Result> {
     return await this.guard(async () => {
-      await this.api.patch(`/bar/orders/${orderId}/status`, { status });
+      const order = await this.api.patch<{ stockWarnings?: StockWarning[] }>(`/bar/orders/${orderId}/status`, { status });
+      this.warnLowStock(order?.stockWarnings);
       await Promise.all([this.loadBar(), this.loadOrders()]);
     });
   }
@@ -1289,7 +1338,11 @@ export class Store {
   async readyItem(orderId: string, itemId: string, station: Station): Promise<Result> {
     return await this.guard(async () => {
       const base = station === Station.Bar ? '/bar' : '/kitchen';
-      await this.api.patch(`${base}/orders/${orderId}/items/${itemId}/status`, { status: OrderStatus.Ready });
+      const order = await this.api.patch<{ stockWarnings?: StockWarning[] }>(
+        `${base}/orders/${orderId}/items/${itemId}/status`,
+        { status: OrderStatus.Ready },
+      );
+      this.warnLowStock(order?.stockWarnings);
       await Promise.all([station === Station.Bar ? this.loadBar() : this.loadKitchen(), this.loadOrders()]);
     });
   }
@@ -1370,7 +1423,10 @@ export class Store {
         billId: request.billId,
         method: request.method,
         receiptUrl: request.receiptUrl || null,
+        qrData: request.qrData || null,
         transactionNumber: request.transactionNumber || null,
+        accountNumber: request.accountNumber || null,
+        phoneNumber: request.phoneNumber || null,
         amountPaid: request.amountPaid ?? null,
         payerName: request.payerName || null,
       });
@@ -1609,6 +1665,7 @@ export class Store {
         webhookSecret: settings.webhookSecret || null,
         telebirr: settings.telebirr || null,
         cbe: settings.cbe || null,
+        providerAccounts: settings.providerAccounts,
         accountName: settings.accountName || null,
         paymentQr: settings.paymentQr || null,
         ...target,
@@ -1634,6 +1691,7 @@ export class Store {
         webhookSecret: saved.webhookSecret ?? '',
         telebirr: saved.telebirr ?? '',
         cbe: saved.cbe ?? '',
+        providerAccounts: Object.fromEntries(Object.entries(saved.providerAccounts ?? {}).map(([code, value]) => [code, value ?? ''])),
         accountName: saved.accountName ?? '',
         paymentQr: saved.paymentQr ?? '',
         inventoryAllowed: saved.inventoryAllowed,

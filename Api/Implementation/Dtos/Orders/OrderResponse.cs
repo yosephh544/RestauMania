@@ -26,4 +26,6 @@ public class OrderResponse
     public DateTime? ReadyAt { get; init; }
     public DateTime? ServedAt { get; init; }
     public List<OrderItemResponse> Items { get; init; } = new();
+    /// <summary>Filled only when starting a ticket ran an ingredient short or down to its minimum.</summary>
+    public List<StockWarningDto> StockWarnings { get; set; } = new();
 }

@@ -371,7 +371,7 @@ public class InventoryCatalogService : IInventoryCatalogService
             .ToListAsync(ct);
 
         if (query.LowOnly)
-            rows = rows.Where(b => b.Item.MinQuantity > 0 && b.Quantity <= b.Item.MinQuantity).ToList();
+            rows = rows.Where(b => IsLow(b.Quantity, b.Item.MinQuantity)).ToList();
 
         return rows.Select(b => MapBalance(b, b.Item, location)).ToList();
     }
@@ -388,8 +388,7 @@ public class InventoryCatalogService : IInventoryCatalogService
             .Include(b => b.Item).ThenInclude(i => i.BaseUnit)
             .Where(b => storeIds.Contains(b.LocationId)
                 && b.Item.IsActive
-                && b.Item.MinQuantity > 0
-                && b.Quantity <= b.Item.MinQuantity)
+                && (b.Quantity < 0 || (b.Item.MinQuantity > 0 && b.Quantity <= b.Item.MinQuantity)))
             .ToListAsync(ct);
 
         var storesById = stores.Select((store, index) => (store, index))
@@ -622,6 +621,10 @@ public class InventoryCatalogService : IInventoryCatalogService
             .ToList()
     };
 
+    // Below zero is always low: preparation went ahead without enough stock.
+    private static bool IsLow(decimal quantity, decimal minimum)
+        => quantity < 0 || (minimum > 0 && quantity <= minimum);
+
     private static InventoryBalanceDto MapBalance(
         InventoryBalance balance,
         InventoryItem item,
@@ -639,7 +642,7 @@ public class InventoryCatalogService : IInventoryCatalogService
         AverageCost = balance.AverageCost,
         StockValue = Math.Round(balance.Quantity * balance.AverageCost, 2),
         MinQuantity = item.MinQuantity,
-        IsLow = item.MinQuantity > 0 && balance.Quantity <= item.MinQuantity,
+        IsLow = IsLow(balance.Quantity, item.MinQuantity),
         IsActive = item.IsActive
     };
 }

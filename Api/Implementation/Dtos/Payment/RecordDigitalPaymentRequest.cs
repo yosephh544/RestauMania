@@ -3,9 +3,8 @@ using System.ComponentModel.DataAnnotations;
 namespace RestaurantManagement.Implementation.Dtos.Payment;
 
 /// <summary>
-/// Records a customer transfer made directly to the restaurant's Telebirr/CBE
-/// account. The waiter scans the customer's receipt QR and the server
-/// confirms it with the bank before marking the bill paid.
+/// Records a customer transfer to a configured bank or wallet account. The server
+/// confirms the receipt with the provider before marking the bill paid.
 /// </summary>
 public class RecordDigitalPaymentRequest
 {
@@ -16,7 +15,7 @@ public class RecordDigitalPaymentRequest
     [MaxLength(4096)]
     public string? QrData { get; set; }
 
-    [RegularExpression("^(TELEBIRR|CBE)$", ErrorMessage = "Method must be TELEBIRR or CBE.")]
+    [RegularExpression("^(TELEBIRR|CBE|BOA|DASHEN|AWASH|ZEMEN|CBE_BIRR|SIINQEE|EBIRR|WEGAGEN|KAAFI|ABAY|AMHARA|BUNNA|ZAMZAM|HIJRA)$")]
     public string? Method { get; set; }
 
     /// <summary>Receipt link decoded from the customer's transaction QR.</summary>
@@ -36,4 +35,10 @@ public class RecordDigitalPaymentRequest
 
     [MaxLength(120)]
     public string? PayerName { get; set; }
+
+    [MaxLength(30)]
+    public string? AccountNumber { get; set; }
+
+    [MaxLength(30)]
+    public string? PhoneNumber { get; set; }
 }

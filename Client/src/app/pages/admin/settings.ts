@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import {
   BankReachabilityItem,
   BankReachabilityResponse,
+  CHEKI_PAYMENT_METHODS,
   Role,
   Settings,
   Table,
@@ -196,7 +197,7 @@ interface SettingsTabItem {
                       step="0.01"
                       [(ngModel)]="form.inventoryAdjustmentApprovalThreshold"
                     />
-                    <span class="hint">{{ 'Adjustments and count variances above this value wait for manager approval. Zero requires approval for every adjustment. Waste is always recorded immediately.' | t }}</span>
+                    <span class="hint">{{ 'Waste, counts and corrections above this value wait for manager approval. Zero means all of them wait.' | t }}</span>
                   </div>
 
                   <app-branch-picker [(value)]="inventoryTarget" />
@@ -331,6 +332,18 @@ interface SettingsTabItem {
                     <label class="label" for="cbe">{{ 'CBE account number' | t }}</label>
                     <input id="cbe" class="input" [(ngModel)]="form.cbe" inputmode="numeric" placeholder="1000xxxxxxxxx" maxlength="13" data-format="digits" pattern="[0-9]{10,13}" />
                   </div>
+                  @for (provider of chekiMethods; track provider.code) {
+                    <div class="field">
+                      <label class="label" [for]="'provider-' + provider.code">{{ provider.label }} {{ 'account number' | t }}</label>
+                      <input
+                        class="input"
+                        [id]="'provider-' + provider.code"
+                        [(ngModel)]="form.providerAccounts[provider.code]"
+                        maxlength="30"
+                        autocomplete="off"
+                      />
+                    </div>
+                  }
                   <div class="field">
                     <label class="label" for="account-name">{{ 'Account holder name' | t }}</label>
                     <input id="account-name" class="input" [(ngModel)]="form.accountName" maxlength="80" />
@@ -357,8 +370,8 @@ interface SettingsTabItem {
               <div class="card">
                 <div class="card-head">
                   <div>
-                    <div class="card-title">{{ 'Bank connectivity' | t }}</div>
-                    <div class="card-sub">{{ 'Probes the Telebirr and CBE receipt hosts from this server.' | t }}</div>
+                    <div class="card-title">{{ 'Payment connectivity' | t }}</div>
+                    <div class="card-sub">{{ 'Checks CBE and Telebirr receipt hosts, the shared Cheki verifier, and the ArifPay checkout host from this server.' | t }}</div>
                   </div>
                   <span class="pill pill-grey no-dot">
                     <app-icon name="shield" /> {{ 'Super admin' | t }}
@@ -367,7 +380,7 @@ interface SettingsTabItem {
                 <div class="card-pad stack">
                   <button class="btn btn-secondary" type="button" [disabled]="bankCheckBusy()" (click)="checkBanks()">
                     <app-icon name="retract" />
-                    {{ bankCheckBusy() ? ('Checking…' | t) : ('Check bank status' | t) }}
+                    {{ bankCheckBusy() ? ('Checking…' | t) : ('Check payment connections' | t) }}
                   </button>
 
                   @if (bankCheckError()) {
@@ -381,7 +394,7 @@ interface SettingsTabItem {
                     @for (bank of result.banks; track bank.bank) {
                       <div class="divider"></div>
                       <div class="between">
-                        <strong class="small">{{ bank.bank }}</strong>
+                        <strong class="small">{{ bankLabel(bank.bank) }}</strong>
                         <span [class]="'pill ' + (bank.reachable ? 'pill-green' : 'pill-red')">
                           {{ bank.reachable ? ('Reachable' | t) : ('Unreachable' | t) }}
                         </span>
@@ -429,6 +442,7 @@ interface SettingsTabItem {
 })
 export class SettingsPage {
   protected readonly TableStatus = TableStatus;
+  protected readonly chekiMethods = CHEKI_PAYMENT_METHODS;
 
   protected readonly store = inject(Store);
   private readonly toast = inject(ToastService);
@@ -473,7 +487,11 @@ export class SettingsPage {
   protected readonly editingTableNumber = signal('');
   protected readonly confirmOpen = signal(false);
   protected readonly confirmMessage = signal('');
-  protected form: Settings = { ...this.store.settings(), tipPresets: [...this.store.settings().tipPresets] };
+  protected form: Settings = {
+    ...this.store.settings(),
+    tipPresets: [...this.store.settings().tipPresets],
+    providerAccounts: { ...this.store.settings().providerAccounts },
+  };
   protected tableNumber = '';
   protected tableName = '';
   protected tableCapacity: number | null = 4;
@@ -494,7 +512,11 @@ export class SettingsPage {
   }
 
   private syncForm(): void {
-    this.form = { ...this.store.settings(), tipPresets: [...this.store.settings().tipPresets] };
+    this.form = {
+      ...this.store.settings(),
+      tipPresets: [...this.store.settings().tipPresets],
+      providerAccounts: { ...this.store.settings().providerAccounts },
+    };
   }
 
   protected async save(): Promise<void> {
@@ -528,7 +550,7 @@ export class SettingsPage {
       this.toast.show(result.error, 'error');
       return;
     }
-    this.form = { ...this.store.settings(), tipPresets: [...this.store.settings().tipPresets] };
+    this.syncForm();
     this.toast.show(translate('Settings saved'));
   }
 
@@ -548,7 +570,7 @@ export class SettingsPage {
       this.toast.show(result.error, 'error');
       return;
     }
-    this.form = { ...this.store.settings(), tipPresets: [...this.store.settings().tipPresets] };
+    this.syncForm();
     this.toast.show(translate('Inventory settings saved'));
   }
 
@@ -583,6 +605,12 @@ export class SettingsPage {
       );
     }
     return parts.join(' · ');
+  }
+
+  protected bankLabel(code: string): string {
+    if (code === 'CHEKI') return translate('Cheki shared verifier');
+    if (code === 'ARIFPAY') return translate('ArifPay checkout');
+    return code;
   }
 
   protected checkedAtLabel(value: string): string {

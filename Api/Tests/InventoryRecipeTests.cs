@@ -240,11 +240,31 @@ public class InventoryRecipeTests
         await using var fixture = new Fixture(blockNegative: false, riceBalance: 0.1m);
         var order = await fixture.LoadOrderAsync();
 
-        await fixture.Consumption.StageConsumptionAsync(order, order.OrderItems.ToList());
+        var warning = Assert.Single(await fixture.Consumption.StageConsumptionAsync(order, order.OrderItems.ToList()));
         await fixture.Db.SaveChangesAsync();
 
+        Assert.True(warning.IsShort);
+        Assert.Equal(("Rice", "Kitchen", 0.1m, 0.5m), (warning.ItemName, warning.StoreName, warning.Available, warning.Required));
         Assert.Equal(-0.4m, await KitchenQuantityAsync(fixture, fixture.RiceId));
         Assert.Equal(1, await ConsumptionCountAsync(fixture));
+    }
+
+    [Fact]
+    public async Task StartingATicket_WarnsOnlyWhenItReachesTheMinimum()
+    {
+        await using var fixture = new Fixture(riceBalance: 2m);
+        (await fixture.Db.InventoryItems.SingleAsync(i => i.Id == fixture.RiceId)).MinQuantity = 1.5m;
+        await fixture.Db.SaveChangesAsync();
+        fixture.Db.ChangeTracker.Clear();
+
+        var response = await fixture.Station.UpdateOrderStatusAsync(PreparationStation.Kitchen, fixture.OrderId,
+            new UpdateStationOrderStatusRequest { Status = "PREPARING" });
+        Assert.False(Assert.Single(response.StockWarnings).IsShort);
+
+        // Finishing the same ticket takes no more stock, so it does not warn again.
+        response = await fixture.Station.UpdateOrderStatusAsync(PreparationStation.Kitchen, fixture.OrderId,
+            new UpdateStationOrderStatusRequest { Status = "READY" });
+        Assert.Empty(response.StockWarnings);
     }
 
     [Fact]

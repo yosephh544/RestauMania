@@ -23,13 +23,13 @@ public class DiagnosticsController : ApiControllerBase
     public DiagnosticsController(IBankReachabilityService bankReachability) => _bankReachability = bankReachability;
 
     /// <summary>
-    /// Probes every registered payment integration from this server: DNS, TLS version
-    /// and certificate, HTTP status, response size and throttling headers. Use it to
-    /// check whether a deployed server can reach a provider before blaming a receipt.
+    /// Probes each configured payment connection from this server: DNS, TLS version
+    /// and certificate, HTTP status, response size and throttling headers. Cheki-backed
+    /// banks and wallets share one verifier probe. These checks do not submit payments.
     /// </summary>
     [HttpGet("banks")]
     [Authorize(Roles = Roles.SuperAdmin)]
     [ProducesResponseType(typeof(ApiResponse<BankReachabilityResponse>), 200)]
     public async Task<IActionResult> GetBankReachability([FromQuery] string? reference, CancellationToken ct)
-        => OkResponse(await _bankReachability.CheckAsync(reference, ct), "Bank receipt hosts probed from this server.");
+        => OkResponse(await _bankReachability.CheckAsync(reference, ct), "Payment service connections probed from this server.");
 }

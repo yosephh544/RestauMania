@@ -1,7 +1,7 @@
 namespace RestaurantManagement.Implementation.Dtos.Payment;
 
 /// <summary>
-/// Read-only result of probing the bank receipt hosts from the API server itself,
+/// Read-only result of probing payment connection endpoints from the API server itself,
 /// so deployment network/TLS/throttling problems can be told apart from receipt problems.
 /// </summary>
 public sealed class BankReachabilityResponse
@@ -11,7 +11,7 @@ public sealed class BankReachabilityResponse
     public IReadOnlyList<BankReachabilityItem> Banks { get; init; } = [];
 }
 
-/// <summary>One bank receipt host probed from the server.</summary>
+/// <summary>One payment endpoint probe; Cheki represents its shared bank and wallet verifier.</summary>
 public sealed record BankReachabilityItem
 {
     public string Bank { get; init; } = "";

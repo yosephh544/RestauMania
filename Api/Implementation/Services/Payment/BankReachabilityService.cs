@@ -33,11 +33,19 @@ public sealed class BankReachabilityService : IBankReachabilityService
         var probe = Sanitize(reference);
         var providers = await _db.PaymentProviderSettings
             .AsNoTracking()
-            .Where(p => p.ProbeUrl != null && p.ProbeUrl != "")
+            .Where(p => p.IsIntegrated)
             .OrderBy(p => p.SortOrder)
             .ToListAsync(ct);
 
-        var banks = await Task.WhenAll(providers.Select(provider => ProbeProviderAsync(provider, probe, ct)));
+        var checks = providers
+            .Where(provider => !string.IsNullOrWhiteSpace(provider.ProbeUrl))
+            .Select(provider => ProbeProviderAsync(provider, probe, ct))
+            .ToList();
+        // Cheki-backed banks and wallets share one remote verifier, so probe it once.
+        if (providers.Any(provider => ChekiBankCodes.TryGetApiCode(provider.Code, out _)))
+            checks.Add(ProbeAsync("CHEKI", new Uri(ChekiBankCodes.VerificationUrl), ct));
+
+        var banks = await Task.WhenAll(checks);
         return new() { CheckedAt = DateTime.UtcNow, Reference = probe, Banks = banks };
     }
 

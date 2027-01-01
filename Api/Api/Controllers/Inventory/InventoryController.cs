@@ -127,7 +127,14 @@ public class InventoryController : ApiControllerBase
     [HttpPost("adjustments/waste")]
     [Permission(Permissions.InventoryWaste)]
     public async Task<IActionResult> RecordWaste([FromBody] RecordWasteRequest request, CancellationToken ct)
-        => CreatedResponse(await _adjustments.RecordWasteAsync(request, ct), "Waste recorded successfully.");
+    {
+        var waste = await _adjustments.RecordWasteAsync(request, ct);
+        return CreatedResponse(
+            waste,
+            string.Equals(waste.Status, "PENDING", StringComparison.Ordinal)
+                ? "Waste sent for approval."
+                : "Waste recorded successfully.");
+    }
 
     [HttpPost("adjustments/count")]
     [Permission(Permissions.InventoryAdjust)]
@@ -140,6 +147,16 @@ public class InventoryController : ApiControllerBase
                 ? "Count correction sent for approval."
                 : "Count correction posted successfully.");
     }
+
+    [HttpPost("adjustments/stock-count")]
+    [Permission(Permissions.InventoryAdjust)]
+    public async Task<IActionResult> RecordStockCount([FromBody] RecordStockCountRequest request, CancellationToken ct)
+        => CreatedResponse(await _adjustments.RecordStockCountAsync(request, ct), "Stock count recorded successfully.");
+
+    [HttpPost("adjustments/correction")]
+    [Permission(Permissions.InventoryAdjust)]
+    public async Task<IActionResult> RecordCorrection([FromBody] RecordCorrectionRequest request, CancellationToken ct)
+        => CreatedResponse(await _adjustments.RecordCorrectionAsync(request, ct), "Stock correction recorded successfully.");
 
     [HttpPost("adjustments/{id:guid}/approve")]
     [Permission(Permissions.InventoryApprove)]

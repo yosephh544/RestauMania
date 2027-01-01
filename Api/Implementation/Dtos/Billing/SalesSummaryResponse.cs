@@ -57,12 +57,14 @@ public class SalesSummaryResponse
     public decimal CashAmount { get; init; }
     public decimal TelebirrAmount { get; init; }
     public decimal CbeAmount { get; init; }
+    public decimal OtherBankAmount { get; init; }
 
     public int PhonePushVolume { get; init; }
     public int QrScanVolume { get; init; }
     public int CashVolume { get; init; }
     public int TelebirrVolume { get; init; }
     public int CbeVolume { get; init; }
+    public int OtherBankVolume { get; init; }
 
     public List<FinancialDailyPoint> Daily { get; init; } = new();
 

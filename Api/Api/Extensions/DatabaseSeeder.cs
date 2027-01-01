@@ -3,16 +3,41 @@ using Microsoft.Extensions.Logging;
 using RestaurantManagement.Infrustructure.Common.Constants;
 using RestaurantManagement.Infrustructure.Common.Tenancy;
 using RestaurantManagement.Infrustructure.Data;
+using RestaurantManagement.Infrustructure.Enums;
 using RestaurantManagement.Infrustructure.Enums.Identity;
 using RestaurantManagement.Infrustructure.Models.Identity;
+using RestaurantManagement.Infrustructure.Models.Configuration;
 
 using RestaurantManagement.Implementation.Services.Common;
+using RestaurantManagement.Implementation.Services.Payment;
 
 namespace RestaurantManagement.Api.Extensions;
 
 public static class DatabaseSeeder
 {
     private static readonly Guid BootstrapAdminId = Guid.Parse("b4b4f0d8-0d10-4a9c-9e77-0fcd6cda1001");
+
+    private static readonly (string Code, string Name, string Kind, string? ProbeUrl, bool IsIntegrated, bool IsAvailable)[] PaymentProviders =
+    [
+        (WireFormat.BankCbe, "CBE", PaymentProviderKind.Bank, "https://mbreciept.cbe.com.et/{reference}", true, true),
+        ("BOA", "BOA", PaymentProviderKind.Bank, null, true, true),
+        ("DASHEN", "Dashen", PaymentProviderKind.Bank, null, true, true),
+        ("AWASH", "Awash", PaymentProviderKind.Bank, null, true, true),
+        ("ZEMEN", "Zemen", PaymentProviderKind.Bank, null, true, true),
+        ("CBE_BIRR", "CBE Birr", PaymentProviderKind.Wallet, null, true, true),
+        ("SIINQEE", "Siinqee", PaymentProviderKind.Wallet, null, true, true),
+        ("EBIRR", "eBirr", PaymentProviderKind.Wallet, null, true, true),
+        ("WEGAGEN", "Wegagen", PaymentProviderKind.Bank, null, true, true),
+        ("KAAFI", "KAAFI", PaymentProviderKind.Bank, null, true, true),
+        ("ABAY", "Abay", PaymentProviderKind.Bank, null, true, true),
+        ("AMHARA", "Amhara", PaymentProviderKind.Bank, null, true, true),
+        ("BUNNA", "Bunna", PaymentProviderKind.Bank, null, true, true),
+        ("ZAMZAM", "ZamZam", PaymentProviderKind.Bank, null, true, true),
+        ("HIJRA", "Hijra", PaymentProviderKind.Bank, null, true, true),
+        (WireFormat.BankTelebirr, "Telebirr", PaymentProviderKind.Wallet, "https://transactioninfo.ethiotelecom.et/receipt/{reference}", true, true),
+        (WireFormat.BankArifPay, "ArifPay", PaymentProviderKind.Gateway, "https://checkout.arifpay.net/", true, true),
+        ("SKYPAY", "SkyPay", PaymentProviderKind.Gateway, null, false, false)
+    ];
 
     // Inventory is handled by the Owner and Manager only until a dedicated
     // store-manager role exists, so no other role may keep these grants.
@@ -45,6 +70,8 @@ public static class DatabaseSeeder
 
         var tenant = scope.ServiceProvider.GetRequiredService<TenantContext>();
         tenant.BypassFilters = true;
+
+        await EnsurePaymentProvidersAsync(db, ct);
 
         var permissionNames = typeof(Permissions).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
             .Select(f => f.GetValue(null) as string)
@@ -237,6 +264,57 @@ public static class DatabaseSeeder
         await db.SaveChangesAsync(ct);
     }
 
+    private static async Task EnsurePaymentProvidersAsync(RestaurantDbContext db, CancellationToken ct)
+    {
+        var existing = await db.PaymentProviderSettings.ToDictionaryAsync(provider => provider.Code, ct);
+        var now = DateTime.UtcNow;
+
+        for (var index = 0; index < PaymentProviders.Length; index++)
+        {
+            var seed = PaymentProviders[index];
+            var sortOrder = (index + 1) * 10;
+            if (!existing.TryGetValue(seed.Code, out var provider))
+            {
+                db.PaymentProviderSettings.Add(new PaymentProviderSetting
+                {
+                    Code = seed.Code,
+                    Name = seed.Name,
+                    Kind = seed.Kind,
+                    ProbeUrl = seed.ProbeUrl,
+                    IsIntegrated = seed.IsIntegrated,
+                    IsAvailable = seed.IsIntegrated && seed.IsAvailable,
+                    SortOrder = sortOrder,
+                    UpdatedAt = now
+                });
+                continue;
+            }
+
+            var wasIntegrated = provider.IsIntegrated;
+            var changed = provider.Name != seed.Name ||
+                provider.Kind != seed.Kind ||
+                provider.ProbeUrl != seed.ProbeUrl ||
+                provider.IsIntegrated != seed.IsIntegrated ||
+                provider.SortOrder != sortOrder ||
+                (!seed.IsIntegrated && provider.IsAvailable);
+            if (!changed)
+                continue;
+
+            provider.Name = seed.Name;
+            provider.Kind = seed.Kind;
+            provider.ProbeUrl = seed.ProbeUrl;
+            provider.IsIntegrated = seed.IsIntegrated;
+            provider.SortOrder = sortOrder;
+            // CBE, Telebirr and ArifPay worked before IsIntegrated existed, so keep what the admin chose for them.
+            if (!wasIntegrated && seed.IsIntegrated && ChekiBankCodes.TryGetApiCode(seed.Code, out _))
+                provider.IsAvailable = seed.IsAvailable;
+            if (!seed.IsIntegrated)
+                provider.IsAvailable = false;
+            provider.UpdatedAt = now;
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+
     private static async Task EnsureRolePermissionsAsync(
         Role role,
         IEnumerable<string> permissionNames,
@@ -286,16 +364,8 @@ public static class DatabaseSeeder
         if (stale.Count > 0)
             db.RolePermissions.RemoveRange(stale);
 
-        // Restaurants' own copies of the role must lose these grants too.
-        var customStale = (await db.RestaurantRolePermissions
-                .IgnoreQueryFilters()
-                .Where(p => p.RestaurantRole.RoleId == role.Id)
-                .ToListAsync(ct))
-            .Where(p => ids.Contains(p.PermissionId))
-            .ToList();
-
-        if (customStale.Count > 0)
-            db.RestaurantRolePermissions.RemoveRange(customStale);
+        // Only the platform defaults lose these grants. A restaurant's own copy of the role is
+        // what its owner chose in Role permissions, so it must survive a restart.
     }
 
     private static void AssignRolePermissions(

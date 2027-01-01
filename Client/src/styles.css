@@ -1989,6 +1989,7 @@ svg {
 
 .toast-message {
   color: rgba(255, 255, 255, 0.88);
+  white-space: pre-line;
 }
 
 .toast-action {
@@ -3013,6 +3014,19 @@ svg {
 .method-btn app-icon {
   font-size: 20px;
   color: var(--ink-2);
+}
+
+.method-btn .provider-mark {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: var(--brand-soft);
+  color: var(--brand-dark);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
 }
 
 .method-btn:hover {

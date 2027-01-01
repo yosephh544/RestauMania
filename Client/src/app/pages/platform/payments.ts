@@ -1,5 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ApiService } from '../../core/api.service';
+import { CHEKI_PAYMENT_METHODS } from '../../core/models';
 import type { BankReachabilityItem, BankReachabilityResponse } from '../../core/models';
 import { ToastService } from '../../core/toast.service';
 import { Icon } from '../../shared/icon';
@@ -9,9 +10,18 @@ interface PaymentProvider {
   name: string;
   kind: string;
   probeUrl?: string | null;
+  isIntegrated: boolean;
   isAvailable: boolean;
   sortOrder: number;
   updatedAt: string;
+}
+
+interface ProviderGroup {
+  key: 'receipt-verification' | 'payment-integrations';
+  title: string;
+  description: string;
+  providers: PaymentProvider[];
+  availableCount: number;
 }
 
 interface Banner {
@@ -35,7 +45,7 @@ const KIND_LABEL: Record<string, string> = {
         <div>
           <div class="eyebrow">Platform administration</div>
           <h1 class="page-title">Payments</h1>
-          <p class="page-sub">Choose how restaurants can take payment, and check each service is online.</p>
+          <p class="page-sub">Choose which payment methods restaurants can use and check their service connections.</p>
         </div>
         <div class="head-actions">
           <button class="btn btn-primary" type="button" [disabled]="checking()" (click)="runCheck()">
@@ -62,7 +72,7 @@ const KIND_LABEL: Record<string, string> = {
       </div>
 
       <div class="list-head">
-        <h2 class="section-title">Integrations</h2>
+        <h2 class="section-title">Payment providers</h2>
         @if (!loading()) {
           <span class="hint">{{ offeredCount() }} of {{ providers().length }} available to restaurants</span>
         }
@@ -88,86 +98,107 @@ const KIND_LABEL: Record<string, string> = {
           </div>
         </div>
       } @else {
-        <div class="provider-list">
-          @for (provider of providers(); track provider.code) {
-            <div class="card provider" [class.hidden-provider]="!provider.isAvailable">
-              <div class="provider-row">
-                <span class="provider-mark">{{ provider.code.slice(0, 2) }}</span>
-                <div class="provider-id">
-                  <strong>{{ provider.name }}</strong>
-                  <span class="hint">{{ kindLabel(provider.kind) }}</span>
+        <div class="provider-groups">
+          @for (group of providerGroups(); track group.key) {
+            @if (group.providers.length) {
+              <section class="provider-group">
+                <div class="group-head">
+                  <div>
+                    <h3 class="group-title">{{ group.title }}</h3>
+                    <p class="hint group-description">{{ group.description }}</p>
+                  </div>
+                  <span class="hint group-count">{{ group.availableCount }} of {{ group.providers.length }} available</span>
                 </div>
-                <div class="provider-switch">
-                  <span class="switch-label">{{ provider.isAvailable ? 'Available' : 'Hidden' }}</span>
-                  <button
-                    class="switch"
-                    type="button"
-                    role="switch"
-                    [class.on]="provider.isAvailable"
-                    [attr.aria-checked]="provider.isAvailable"
-                    [attr.aria-label]="provider.name + ': available to restaurants'"
-                    [attr.aria-busy]="toggling() === provider.code"
-                    [disabled]="toggling() === provider.code"
-                    (click)="toggle(provider)"
-                  ><span></span></button>
-                </div>
-              </div>
+                <div class="provider-list">
+                  @for (provider of group.providers; track provider.code) {
+                    <div class="card provider" [class.hidden-provider]="!provider.isAvailable">
+                      <div class="provider-row">
+                        <span class="provider-mark">{{ provider.code.slice(0, 2) }}</span>
+                        <div class="provider-id">
+                          <strong>{{ provider.name }}</strong>
+                          <span class="hint">{{ kindLabel(provider.kind) }}</span>
+                        </div>
+                        <div class="provider-switch">
+                          @if (provider.isIntegrated) {
+                            <span class="integration-status">Integrated</span>
+                            <span class="switch-label">{{ provider.isAvailable ? 'Available' : 'Hidden' }}</span>
+                            <button
+                              class="switch"
+                              type="button"
+                              role="switch"
+                              [class.on]="provider.isAvailable"
+                              [attr.aria-checked]="provider.isAvailable"
+                              [attr.aria-label]="provider.name + ': available to restaurants'"
+                              [attr.aria-busy]="toggling() === provider.code"
+                              [disabled]="toggling() === provider.code"
+                              (click)="toggle(provider)"
+                            ><span></span></button>
+                          } @else {
+                            <span class="integration-status planned">Planned</span>
+                          }
+                        </div>
+                      </div>
 
-              <div class="provider-foot">
-                @if (probeFor(provider.code); as probe) {
-                  <span class="conn" [class.ok]="probe.reachable" [class.bad]="!probe.reachable">
-                    <app-icon [name]="probe.reachable ? 'check-circle' : 'alert-circle'" />
-                    {{
-                      probe.reachable
-                        ? 'Online — answered in ' + probe.elapsedMs + ' ms'
-                        : 'Offline — could not reach this service'
-                    }}
-                  </span>
-                  <details class="details">
-                    <summary>Details</summary>
-                    <dl class="detail-grid">
-                      <div>
-                        <dt>Latency</dt>
-                        <dd [class.slow]="probe.elapsedMs > 900">{{ probe.elapsedMs }} ms</dd>
+                      <div class="provider-foot">
+                        @if (!provider.isIntegrated) {
+                          <span class="conn idle">
+                            <app-icon name="clock" />
+                            Not yet integrated; unavailable to restaurants
+                          </span>
+                        } @else if (probeFor(provider.code); as probe) {
+                          <span class="conn" [class.ok]="probe.reachable" [class.bad]="!probe.reachable">
+                            <app-icon [name]="probe.reachable ? 'check-circle' : 'alert-circle'" />
+                            {{ probeLabel(probe) }}
+                          </span>
+                          <details class="details">
+                            <summary>Details</summary>
+                            <dl class="detail-grid">
+                              <div>
+                                <dt>Latency</dt>
+                                <dd [class.slow]="probe.elapsedMs > 900">{{ probe.elapsedMs }} ms</dd>
+                              </div>
+                              <div>
+                                <dt>HTTP status</dt>
+                                <dd>{{ probe.httpStatus ?? '—' }}</dd>
+                              </div>
+                              <div>
+                                <dt>TLS</dt>
+                                <dd>{{ probe.tlsProtocol ?? '—' }}</dd>
+                              </div>
+                              <div>
+                                <dt>Certificate</dt>
+                                <dd [class.slow]="probe.certificateValid === false">
+                                  {{ probe.certificateValid === false ? 'Invalid' : probe.certificateValid ? 'Valid' : '—' }}
+                                </dd>
+                              </div>
+                            </dl>
+                            @if (probe.certificateExpires) {
+                              <p class="detail-line">Certificate expires {{ probe.certificateExpires }}</p>
+                            }
+                            @if (probe.server) {
+                              <p class="detail-line">Server {{ probe.server }}</p>
+                            }
+                            @if (probe.error) {
+                              <p class="detail-error">{{ probe.error }}</p>
+                            }
+                          </details>
+                        } @else if (provider.probeUrl) {
+                          <span class="conn idle">
+                            <app-icon name="clock" />
+                            Not checked yet
+                          </span>
+                        } @else {
+                          <span class="conn idle">
+                            <app-icon name="clock" />
+                            No automatic check for this service
+                          </span>
+                        }
                       </div>
-                      <div>
-                        <dt>HTTP status</dt>
-                        <dd>{{ probe.httpStatus ?? '—' }}</dd>
-                      </div>
-                      <div>
-                        <dt>TLS</dt>
-                        <dd>{{ probe.tlsProtocol ?? '—' }}</dd>
-                      </div>
-                      <div>
-                        <dt>Certificate</dt>
-                        <dd [class.slow]="probe.certificateValid === false">
-                          {{ probe.certificateValid === false ? 'Invalid' : probe.certificateValid ? 'Valid' : '—' }}
-                        </dd>
-                      </div>
-                    </dl>
-                    @if (probe.certificateExpires) {
-                      <p class="detail-line">Certificate expires {{ probe.certificateExpires }}</p>
-                    }
-                    @if (probe.server) {
-                      <p class="detail-line">Server {{ probe.server }}</p>
-                    }
-                    @if (probe.error) {
-                      <p class="detail-error">{{ probe.error }}</p>
-                    }
-                  </details>
-                } @else if (provider.probeUrl) {
-                  <span class="conn idle">
-                    <app-icon name="clock" />
-                    Not checked yet
-                  </span>
-                } @else {
-                  <span class="conn idle">
-                    <app-icon name="clock" />
-                    No automatic check for this service
-                  </span>
-                }
-              </div>
-            </div>
+                    </div>
+                  }
+                </div>
+              </section>
+            }
           }
         </div>
 
@@ -228,13 +259,36 @@ const KIND_LABEL: Record<string, string> = {
         flex-wrap: wrap;
         margin-bottom: 12px;
       }
+      .provider-groups {
+        display: grid;
+        gap: 24px;
+      }
+      .group-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 12px;
+      }
+      .group-title {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 700;
+      }
+      .group-description {
+        margin: 3px 0 0;
+      }
+      .group-count {
+        flex: none;
+        white-space: nowrap;
+      }
       .section-title {
         font-size: 15px;
         font-weight: 700;
       }
       .provider-list {
-        display: flex;
-        flex-direction: column;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 12px;
       }
       .provider {
@@ -283,6 +337,20 @@ const KIND_LABEL: Record<string, string> = {
         align-items: center;
         gap: 10px;
         flex: none;
+      }
+      .integration-status {
+        padding: 4px 8px;
+        border: 1px solid var(--green-line);
+        border-radius: 999px;
+        background: var(--green-soft);
+        color: var(--green);
+        font-size: 11px;
+        font-weight: 700;
+      }
+      .integration-status.planned {
+        border-color: var(--line);
+        background: var(--bg);
+        color: var(--muted);
       }
       .switch-label {
         font-size: 12px;
@@ -391,12 +459,18 @@ const KIND_LABEL: Record<string, string> = {
         margin: 16px 2px 0;
       }
       @media (max-width: 720px) {
+        .provider-list {
+          grid-template-columns: 1fr;
+        }
         .banner {
           align-items: flex-start;
           flex-wrap: wrap;
         }
         .banner-when {
           width: 100%;
+        }
+        .group-head {
+          flex-wrap: wrap;
         }
         .detail-grid {
           grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -408,6 +482,11 @@ const KIND_LABEL: Record<string, string> = {
           display: none;
         }
       }
+      @media (min-width: 721px) and (max-width: 1020px) {
+        .provider-list {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
     `,
   ],
 })
@@ -416,6 +495,26 @@ export class PlatformPaymentsPage implements OnInit {
   private readonly toast = inject(ToastService);
 
   protected readonly providers = signal<PaymentProvider[]>([]);
+  protected readonly providerGroups = computed<ProviderGroup[]>(() => {
+    const receiptProviders = this.providers().filter((provider) => provider.kind !== 'GATEWAY');
+    const gatewayProviders = this.providers().filter((provider) => provider.kind === 'GATEWAY');
+    return [
+      {
+        key: 'receipt-verification',
+        title: 'Receipt verification',
+        description: 'Banks and wallets verified from a receipt before recording payment.',
+        providers: receiptProviders,
+        availableCount: receiptProviders.filter((provider) => provider.isAvailable).length,
+      },
+      {
+        key: 'payment-integrations',
+        title: 'Payment integrations',
+        description: 'Payment gateways that handle checkout and provider status updates.',
+        providers: gatewayProviders,
+        availableCount: gatewayProviders.filter((provider) => provider.isAvailable).length,
+      },
+    ];
+  });
   protected readonly health = signal<BankReachabilityResponse | null>(null);
   protected readonly loading = signal(false);
   protected readonly checking = signal(false);
@@ -429,7 +528,7 @@ export class PlatformPaymentsPage implements OnInit {
       return {
         tone: 'idle',
         title: 'Connections not checked yet',
-        detail: 'Run a check to see if each payment service answers from this server.',
+        detail: 'Run a check to test the configured payment connection endpoints.',
       };
     }
 
@@ -438,15 +537,15 @@ export class PlatformPaymentsPage implements OnInit {
     if (down === 0) {
       return {
         tone: 'ok',
-        title: `All ${total} services are online`,
-        detail: 'Restaurants can accept these payments right now.',
+        title: `All ${total} payment connections are reachable`,
+        detail: 'This checks network reachability only; it does not test a payment or restaurant account.',
       };
     }
 
     return {
       tone: 'bad',
-      title: `${down} of ${total} services unreachable`,
-      detail: 'Open Details on the affected integration to see what failed.',
+      title: `${down} of ${total} payment connections unreachable`,
+      detail: 'Cheki-backed banks and wallets share one connection check. Open Details to see what failed.',
     };
   });
 
@@ -467,7 +566,24 @@ export class PlatformPaymentsPage implements OnInit {
   }
 
   protected probeFor(code: string): BankReachabilityItem | null {
-    return this.health()?.banks.find((bank) => bank.bank === code) ?? null;
+    const probeCode = CHEKI_PAYMENT_METHODS.some((provider) => provider.code === code) ? 'CHEKI' : code;
+    return this.health()?.banks.find((bank) => bank.bank === probeCode) ?? null;
+  }
+
+  protected probeLabel(probe: BankReachabilityItem): string {
+    if (probe.bank === 'CHEKI') {
+      return probe.reachable
+        ? `Cheki shared verifier reachable — ${probe.elapsedMs} ms`
+        : 'Cheki shared verifier unreachable';
+    }
+    if (probe.bank === 'ARIFPAY') {
+      return probe.reachable
+        ? `ArifPay checkout host reachable — ${probe.elapsedMs} ms`
+        : 'ArifPay checkout host unreachable';
+    }
+    return probe.reachable
+      ? `Online — answered in ${probe.elapsedMs} ms`
+      : 'Offline — could not reach this service';
   }
 
   protected async runCheck(): Promise<void> {

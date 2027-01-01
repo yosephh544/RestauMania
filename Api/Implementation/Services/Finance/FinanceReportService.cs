@@ -197,6 +197,7 @@ public class FinanceReportService : IFinanceReportService
                 p.TipAmount,
                 p.TotalAmount,
                 p.Status,
+                p.VerifiedBank,
                 SettledAt = p.SettledAt ?? p.CreatedAt,
                 RefundedAt = p.UpdatedAt ?? p.CreatedAt,
                 // A bill's own totals carry its discount rules; older payments only have the order.
@@ -218,6 +219,10 @@ public class FinanceReportService : IFinanceReportService
                 PaymentMethod.Cash => FinancePaymentMethod.Cash.ToWire(),
                 PaymentMethod.Telebirr => FinancePaymentMethod.Telebirr.ToWire(),
                 PaymentMethod.Cbe => FinancePaymentMethod.Cbe.ToWire(),
+                PaymentMethod.Boa or PaymentMethod.Dashen or PaymentMethod.Awash or PaymentMethod.Zemen or
+                    PaymentMethod.CbeBirr or PaymentMethod.Siinqee or PaymentMethod.Ebirr or PaymentMethod.Wegagen or
+                    PaymentMethod.Kaafi or PaymentMethod.Abay or PaymentMethod.Amhara or PaymentMethod.Bunna or
+                    PaymentMethod.Zamzam or PaymentMethod.Hijra => payment.VerifiedBank ?? FinancePaymentMethod.Bank.ToWire(),
                 _ => ArifPay
             };
 

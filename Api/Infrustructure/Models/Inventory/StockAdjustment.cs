@@ -4,10 +4,10 @@ using RestaurantManagement.Infrustructure.Models.Common;
 namespace RestaurantManagement.Infrustructure.Models.Inventory;
 
 /// <summary>
-/// A manual stock change: waste (spoiled, damaged or lost) or a count correction.
-/// Waste is posted immediately; a count correction whose value exceeds the restaurant's
-/// approval threshold is stored as Pending until someone with the approval permission
-/// accepts it. Only Posted rows have moved the balance and written a stock movement.
+/// A manual stock change: waste (spoiled, damaged or lost), a physical count or a
+/// correction. One whose value exceeds the restaurant's approval threshold is stored as
+/// Pending until someone with the approval permission accepts it. Only Posted rows have
+/// moved the balance and written a stock movement.
 /// </summary>
 public class StockAdjustment : BranchScopedEntity
 {

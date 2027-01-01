@@ -1091,6 +1091,7 @@ export class ReportsPage implements OnInit {
       { amount: summary?.phonePushAmount ?? 0, count: summary?.phonePushVolume ?? 0, key: 'Phone', label: translate('Phone'), icon: 'phone', tone: 'amber' },
       { amount: summary?.telebirrAmount ?? 0, count: summary?.telebirrVolume ?? 0, key: 'Telebirr', label: translate('Telebirr'), icon: 'phone', tone: 'blue' },
       { amount: summary?.cbeAmount ?? 0, count: summary?.cbeVolume ?? 0, key: 'CBE', label: translate('CBE'), icon: 'bill', tone: 'blue' },
+      { amount: summary?.otherBankAmount ?? 0, count: summary?.otherBankVolume ?? 0, key: 'Other banks and wallets', label: translate('Other banks and wallets'), icon: 'bill', tone: 'blue' },
     ];
     const gross = entries.reduce((sum, entry) => sum + entry.amount, 0) || 1;
     return entries.map((entry) => ({ ...entry, share: Math.round((entry.amount / gross) * 100) }));

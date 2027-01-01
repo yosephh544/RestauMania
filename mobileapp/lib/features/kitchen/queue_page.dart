@@ -35,7 +35,9 @@ class _QueuePageState extends ConsumerState<QueuePage> {
         throw const ApiException(
             'This ticket changed. Check its current status before continuing.');
       }
-      await api.kitchenStatus(order.orderId, next, station: staff.station);
+      final warnings = await api.kitchenStatus(order.orderId, next,
+          station: staff.station);
+      if (mounted) showStockWarnings(context, warnings);
     } catch (e) {
       if (mounted) showError(context, e);
     } finally {
